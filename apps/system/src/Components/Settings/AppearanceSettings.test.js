@@ -27,7 +27,7 @@ test("three choices: colours, display and text size; the current one is checked"
   window.localStorage.setItem(APPEARANCE_KEY, JSON.stringify({ preset: "black-gold", textSize: "large" }));
   const q = await open();
   expect([...group(q, "ערכת צבעים").querySelectorAll("[role=radio]")].map((o) => o.textContent))
-    .toEqual(["קרם וזהב", "אמרלד וזהב", "שחור וזהב", "צבעים משלי"]);
+    .toEqual(["קרם וזהב", "שחור וזהב", "צבעים משלי"]);
   expect([...group(q, "תצוגה").querySelectorAll("[role=radio]")].map((o) => o.textContent)).toEqual(["בהיר", "כהה", "לפי המכשיר"]);
   expect([...group(q, "גודל טקסט").querySelectorAll("[role=radio]")].map((o) => o.textContent)).toEqual(["רגיל", "גדול", "גדול מאוד"]);
   expect(option(q, "ערכת צבעים", "שחור וזהב").getAttribute("aria-checked")).toBe("true");
@@ -36,10 +36,10 @@ test("three choices: colours, display and text size; the current one is checked"
 
 test("a preset is applied at once and saved for the user", async () => {
   const q = await open();
-  await click(option(q, "ערכת צבעים", "אמרלד"));
+  await click(option(q, "ערכת צבעים", "שחור וזהב"));
   await settle();
-  expect(root().style.getPropertyValue("--color-primary-500")).toBe("#0f5b45");
-  expect(savePreferences).toHaveBeenCalledWith(expect.objectContaining({ preset: "emerald-gold" }));
+  expect(root().style.getPropertyValue("--color-primary-500")).toBe("#1f1b16");
+  expect(savePreferences).toHaveBeenCalledWith(expect.objectContaining({ preset: "black-gold" }));
   expect(byText(view.container, "נשמר")).not.toBeNull();
 });
 

@@ -24,3 +24,8 @@ test("each bad value falls back to its own default; good ones are kept", () => {
 test("custom without a primary colour falls back to the default preset", () => {
   assert.equal(normalizePreferences({ preset: "custom", primary: "" }).preset, "cream-gold");
 });
+
+test("the former emerald preset (no green any more) falls back to cream and gold", () => {
+  assert.equal(normalizePreferences({ preset: "emerald-gold" }).preset, "cream-gold");
+  assert.equal(normalizePreferences({ preset: "black-gold" }).preset, "black-gold");
+});

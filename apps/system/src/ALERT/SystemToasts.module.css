@@ -75,12 +75,6 @@
   width: 30px; height: 30px; border-radius: 50%;
   background: var(--tone-bg); color: var(--tone);
   flex: none;
-  animation: toast-icon-pop var(--dur-slow, 320ms) var(--ease-spring, ease) both;
-  animation-delay: 80ms;
-}
-@keyframes toast-icon-pop{
-  from{ transform: scale(.4); opacity: 0; }
-  to{ transform: none; opacity: 1; }
 }
 .toastAction{
   display: inline-flex; align-items: center; gap: 6px;
@@ -120,7 +114,7 @@
 /* Toasts slide in; the device's "reduce motion" setting turns that off. */
 .toast { animation: toast-in 0.18s ease-out; }
 @keyframes toast-in {
-  from { opacity: 0; transform: translateY(-8px) scale(0.98); }
+  from { opacity: 0; transform: translateY(-6px); }
   to { opacity: 1; transform: none; }
 }
 @media (prefers-reduced-motion: reduce) {

@@ -1,13 +1,11 @@
+/* The page frame: the side menu and the main column, over the background picture. */
 .shell {
   display: flex;
   min-height: 100vh;
-  background:
-    radial-gradient(ellipse at top left, var(--color-accent-50), transparent 55%),
-    var(--color-background);
   color: var(--color-text-primary);
 }
 .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.page { flex: 1; padding: var(--space-5) var(--space-6) var(--space-6); }
+.page { flex: 1; min-width: 0; padding: var(--space-5) var(--space-6) var(--space-7); }
 @media (max-width: 900px) {
-  .page { padding: var(--space-4) var(--space-3); }
+  .page { padding: var(--space-4) var(--space-3) var(--space-6); }
 }

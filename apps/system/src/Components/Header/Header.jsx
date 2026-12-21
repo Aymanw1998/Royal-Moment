@@ -5,6 +5,7 @@ import { useI18n } from '../../i18n/I18nContext';
 import app from '../../i18n/strings/app.he';
 import { getStoredUserName } from '../../utils/session';
 import Icon from '../UI/Icon';
+import logo from '../../images/logo.png';
 import styles from './Header.module.css';
 
 // "שני, 21 בדצמבר 2026"
@@ -25,6 +26,7 @@ export default function Header({ menuOpen = false, onOpenMenu }) {
         aria-label={t('app.nav.open')} aria-expanded={menuOpen} aria-controls="main-menu">
         <Icon name="menu" />
       </button>
+      <img src={logo} alt={t('common.appName')} className={styles.logo} />
       <span className={styles.date}>{formatToday(new Date())}</span>
       <span className={styles.user}>
         <span className={styles.greeting}>{name ? t('common.greeting', { name }) : t('common.appName')}</span>

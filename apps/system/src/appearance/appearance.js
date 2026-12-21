@@ -14,43 +14,47 @@ export const TEXT_SIZES = [
 ];
 export const DEFAULT_PREFERENCES = Object.freeze({ preset: "cream-gold", primary: "", accent: "", mode: "light", textSize: "normal" });
 
-const GOLD = "#c9a45c";
+// The Royal Moment palette: cream background, white cards, dark warm text,
+// soft gold for main buttons and dark gold for highlights. No green.
+const GOLD = "#d5b36d";
+const DARK_GOLD = "#96702f";
+const DARK_TEXT = "#302820";
+const CREAM_LIGHT = { bg: "#faf6ef", surface: "#ffffff", raised: "#ffffff", text: DARK_TEXT, text2: "#756b60", muted: "#756b60", border: "#e6d9c5", borderStrong: "#d8c6a6", hover: "#f3e8d5" };
 export const PRESETS = {
   "cream-gold": {
     name: "קרם וזהב",
-    primary: "#5a3a22",
-    accent: GOLD,
-    light: { bg: "#f8f1e4", surface: "#fffaf1", raised: "#ffffff", text: "#3b2a1e", text2: "#6b5544", muted: "#8f7a68", border: "#ecdcc0", borderStrong: "#d9c08e" },
-    dark: { primary: "#8a5a36", bg: "#17110c", surface: "#211912", raised: "#2a2017", text: "#f3e9d8", text2: "#cdbba3", muted: "#9c8a76", border: "#3a2d21", borderStrong: "#5a4630" },
-  },
-  "emerald-gold": {
-    name: "אמרלד וזהב",
-    primary: "#0f5b45",
-    accent: GOLD,
-    light: { bg: "#f2f4ee", surface: "#fbfcf7", raised: "#ffffff", text: "#17302a", text2: "#4c6159", muted: "#7d8f88", border: "#dbe3d6", borderStrong: "#b9c9b5" },
-    dark: { primary: "#1d7a5e", bg: "#0c1613", surface: "#12201b", raised: "#182a24", text: "#e6efe9", text2: "#b2c4bb", muted: "#7f948b", border: "#223630", borderStrong: "#345047" },
+    primary: GOLD,
+    accent: DARK_GOLD,
+    light: CREAM_LIGHT,
+    dark: { primary: "#c9a45c", bg: "#17120d", surface: "#211a13", raised: "#2a2118", text: "#f3ece0", text2: "#cbbfae", muted: "#a99b88", border: "#3a2f24", borderStrong: "#5a4a36", hover: "#2f2519" },
   },
   "black-gold": {
     name: "שחור וזהב",
     primary: "#1f1b16",
-    accent: GOLD,
-    light: { bg: "#f5f2ec", surface: "#fffdf8", raised: "#ffffff", text: "#1f1b16", text2: "#57504a", muted: "#8a827a", border: "#e4ddd0", borderStrong: "#c9bda6" },
-    dark: { primary: "#b8914a", bg: "#0d0c0b", surface: "#171513", raised: "#201d1a", text: "#f2ece2", text2: "#c4baac", muted: "#8f867b", border: "#2c2824", borderStrong: "#474039" },
+    accent: DARK_GOLD,
+    light: { ...CREAM_LIGHT, text: "#1f1b16", text2: "#5f574f", muted: "#5f574f" },
+    dark: { primary: "#c9a45c", bg: "#0d0c0b", surface: "#171513", raised: "#201d1a", text: "#f2ece2", text2: "#c4baac", muted: "#a0968a", border: "#2c2824", borderStrong: "#474039", hover: "#25211c" },
   },
 };
 const PRESET_IDS = [...Object.keys(PRESETS), "custom"];
 
+// Status colours: soft and readable; "done / saved" is dark gold, not green.
 const STATUS = {
   light: {
-    success: ["#dcfce7", "#16a34a", "#166534"], warning: ["#fef3c7", "#d97706", "#92400e"],
-    danger: ["#fee2e2", "#dc2626", "#991b1b"], info: ["#dbeafe", "#2563eb", "#1e40af"],
+    success: ["#f3e8d5", "#96702f", "#6e5220"], warning: ["#fbefd9", "#b7791f", "#7a4e12"],
+    danger: ["#fbe9e7", "#c0453a", "#9b2c22"], info: ["#eef2f7", "#5a6f8a", "#3c4f68"],
   },
   dark: {
-    success: ["#11301f", "#2fb766", "#8ee0ae"], warning: ["#3a2a0d", "#eea23a", "#f6d08a"],
-    danger: ["#3d1818", "#e65050", "#fca5a5"], info: ["#142b4d", "#5c9cf5", "#a9c8fb"],
+    success: ["#2e2414", "#c9a45c", "#e8d3a6"], warning: ["#3a2a0d", "#e0a04a", "#f3d09a"],
+    danger: ["#3d1a17", "#e0695e", "#f3b0a8"], info: ["#1d2733", "#8ea3bd", "#c5d2e2"],
   },
 };
-const FONT_TOKENS = { "--fs-xs": 12, "--fs-sm": 14, "--fs-base": 16, "--fs-lg": 18, "--fs-xl": 20, "--fs-2xl": 24, "--fs-3xl": 32 };
+const FONT_TOKENS = {
+  "--fs-xs": 12, "--fs-sm": 14, "--fs-base": 16, "--fs-lg": 18, "--fs-xl": 20, "--fs-2xl": 24, "--fs-3xl": 32,
+  "--fs-h1": 28, "--fs-h2": 22, "--fs-h3": 18, "--fs-table": 15, "--fs-button": 15, "--fs-price": 18,
+};
+// Text on a coloured background: white, or the dark warm text (never pure black).
+const textOn = (color) => (readableOn(color) === "#ffffff" ? "#ffffff" : DARK_TEXT);
 
 const pick = (value, allowed, fallback) => (allowed.includes(value) ? value : fallback);
 const hex = (value) => (isHex(value) ? value.toLowerCase() : "");
@@ -75,7 +79,7 @@ export const resolveMode = (mode) => (mode === "auto" ? (deviceIsDark() ? "dark"
 // The primary and accent colours of a choice (custom colours fall back to cream and gold's).
 function colorsOf(prefs) {
   const base = PRESETS[prefs.preset] || PRESETS["cream-gold"];
-  if (prefs.preset === "custom") return { primary: prefs.primary, accent: prefs.accent || GOLD, neutrals: PRESETS["cream-gold"] };
+  if (prefs.preset === "custom") return { primary: prefs.primary, accent: prefs.accent || DARK_GOLD, neutrals: PRESETS["cream-gold"] };
   return { primary: base.primary, accent: base.accent, neutrals: base };
 }
 
@@ -114,16 +118,19 @@ export function buildTheme(preferences) {
     "--color-text-primary": n.text,
     "--color-text-secondary": n.text2,
     "--color-text-muted": n.muted,
-    "--color-text-on-primary": readableOn(primary),
-    "--color-text-on-accent": readableOn(accent),
-    "--color-link": p[700],
+    "--color-text-on-primary": textOn(primary),
+    "--color-text-on-accent": textOn(accent),
+    "--color-link": mode === "dark" ? mix(GOLD, "#ffffff", 0.2) : mix(DARK_GOLD, "#000000", 0.15),
+    "--color-gold": mode === "dark" ? "#c9a45c" : GOLD,
+    "--color-gold-dark": mode === "dark" ? GOLD : DARK_GOLD,
+    "--color-hover": n.hover,
     "--color-overlay": mode === "dark" ? "rgba(0, 0, 0, 0.6)" : "rgba(40, 28, 18, 0.45)",
     "--background-header": n.surface,
     "--background-navbar": n.surface,
-    "--gradient-gold": `linear-gradient(135deg, ${mix(accent, "#ffffff", 0.35)} 0%, ${accent} 55%, ${mix(accent, "#000000", 0.18)} 100%)`,
-    "--shadow-sm": mode === "dark" ? "0 1px 2px rgba(0, 0, 0, 0.4)" : "0 1px 2px rgba(59, 42, 30, 0.06)",
-    "--shadow-md": mode === "dark" ? "0 4px 14px rgba(0, 0, 0, 0.45)" : "0 6px 18px rgba(59, 42, 30, 0.08)",
-    "--shadow-lg": mode === "dark" ? "0 14px 36px rgba(0, 0, 0, 0.55)" : "0 16px 40px rgba(59, 42, 30, 0.14)",
+    "--gradient-gold": `linear-gradient(135deg, ${mix(GOLD, "#ffffff", 0.25)} 0%, ${GOLD} 100%)`,
+    "--shadow-sm": mode === "dark" ? "0 1px 2px rgba(0, 0, 0, 0.4)" : "0 1px 2px rgba(48, 40, 32, 0.05)",
+    "--shadow-md": mode === "dark" ? "0 2px 10px rgba(0, 0, 0, 0.4)" : "0 2px 10px rgba(48, 40, 32, 0.06)",
+    "--shadow-lg": mode === "dark" ? "0 12px 32px rgba(0, 0, 0, 0.5)" : "0 12px 32px rgba(48, 40, 32, 0.12)",
   });
   return { mode, vars, prefs };
 }

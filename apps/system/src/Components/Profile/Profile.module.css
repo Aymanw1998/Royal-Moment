@@ -2,43 +2,19 @@
 .form {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2, 8px);
-  max-width: 420px;
+  gap: var(--space-2);
+  max-width: 440px;
 }
-.form label { font-weight: 600; font-size: var(--fs-sm, 14px); }
-.form input:not([type="checkbox"]) {
-  width: 100%;
-  padding: 8px 10px;
-  border: 1px solid var(--color-border, #cfd4da);
-  border-radius: var(--radius-md, 8px);
-  font: inherit;
-  background: var(--color-surface, #fff);
-  color: inherit;
-}
-.form .check { display: flex; align-items: center; gap: 8px; font-weight: 400; cursor: pointer; }
-.form .check input { width: 18px; height: 18px; margin: 0; }
-.form small { color: var(--color-text-muted, #5b6575); }
-.actions { display: flex; gap: var(--space-2, 8px); margin-top: var(--space-2, 8px); }
-/* Classed, so the global hover of class-less buttons does not apply. */
-.primary, .secondary {
-  padding: 8px 14px;
-  border-radius: var(--radius-md, 8px);
-  border: 1px solid var(--color-border, #cfd4da);
-  background: var(--color-surface, #fff);
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-.primary {
-  background: var(--color-primary, #1d2433);
-  color: var(--color-on-primary, #fff);
-  border-color: transparent;
-}
-.primary:hover:not(:disabled) { filter: brightness(1.15); }
-.secondary:hover:not(:disabled) { background: var(--color-primary-50, #eaf5f9); }
-.primary:disabled, .secondary:disabled { opacity: 0.55; cursor: default; }
-.error { margin: 0; color: var(--color-danger, #b42318); }
-.status { margin: 0; color: var(--color-text-muted, #5b6575); }
+.form label { font-weight: 600; font-size: var(--fs-sm); color: var(--color-text-primary); }
+.form input:not([type="checkbox"]) { width: 100%; }
+.form .check { display: flex; align-items: center; gap: 8px; font-weight: 400; font-size: var(--fs-base); cursor: pointer; }
+.form .check input { width: 20px; height: 20px; margin: 0; accent-color: var(--color-gold-dark); }
+.form small { font-size: var(--fs-small); color: var(--color-text-secondary); }
+.actions { display: flex; gap: var(--space-3); margin-top: var(--space-3); }
+.primary { composes: btn btn-primary from global; }
+.secondary { composes: btn btn-secondary from global; }
+.error { margin: 0; font-size: var(--fs-sm); font-weight: 500; color: var(--color-danger-700); }
+.status { margin: 0; font-size: var(--fs-sm); color: var(--color-text-secondary); }
 .passwordWrapper { position: relative; }
 .passwordWrapper input { padding-inline-end: 40px; }
 .passwordWrapper button.togglePassword {

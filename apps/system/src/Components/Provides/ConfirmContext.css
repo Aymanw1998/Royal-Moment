@@ -1,5 +1,4 @@
-/* Confirm dialog (2026-11-08): brand colors, the app's font, and a short
-   entrance: the backdrop fades in and the card grows from 94%. */
+/* Confirm and delete dialogs: a white card, the app's buttons, a short fade. */
 .c-overlay {
   position: fixed; inset: 0; z-index: 1000;
   display: flex; align-items: center; justify-content: center;
@@ -11,17 +10,18 @@
   width: min(480px, 100%);
   background: var(--color-surface);
   color: var(--color-text-primary);
-  border-radius: var(--radius-lg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
   box-shadow: var(--shadow-lg);
   overflow: hidden;
   font-family: inherit;
-  border-top: 4px solid var(--color-primary-500);
-  animation: c-grow var(--dur-slow) var(--ease-spring) both;
+  border-top: 3px solid var(--color-gold);
+  animation: c-grow var(--dur-base) ease both;
 }
 .c-dialog-danger { border-top-color: var(--color-danger-500); }
-.c-header { padding: var(--space-4) var(--space-5) 0; }
-.c-header h3 { margin: 0; font-size: var(--fs-lg); }
-.c-body { padding: var(--space-3) var(--space-5) var(--space-4); line-height: 1.6; color: var(--color-text-secondary); }
+.c-header { padding: var(--space-5) var(--space-5) 0; }
+.c-header h3 { margin: 0; font-size: var(--fs-h3); font-weight: 600; }
+.c-body { padding: var(--space-3) var(--space-5) var(--space-4); line-height: 1.6; color: var(--color-text-primary); }
 .c-body p { margin: 0; }
 .c-actions {
   display: flex; gap: var(--space-2); justify-content: flex-end; flex-wrap: wrap;
@@ -29,19 +29,20 @@
   background: var(--color-background);
 }
 .c-btn {
-  min-height: 40px; padding: 8px 18px;
-  border-radius: var(--radius-md); border: 1px solid var(--color-border-strong);
+  min-height: 44px; padding: 10px 20px;
+  border-radius: var(--radius-button); border: 1px solid var(--color-gold);
   background: var(--color-surface); color: var(--color-text-primary);
-  font: inherit; font-weight: 600; cursor: pointer;
-  transition: filter var(--dur-fast) ease, transform var(--dur-fast) ease;
+  font: inherit; font-size: var(--fs-button); font-weight: 600; cursor: pointer;
+  transition: background-color var(--dur-fast) ease;
 }
-.c-btn:hover { filter: brightness(0.96); }
-.c-btn:active { transform: scale(0.97); }
+.c-btn:hover { background: var(--color-hover); }
 .c-btn-primary { background: var(--color-primary-500); border-color: transparent; color: var(--color-text-on-primary); }
+.c-btn-primary:hover { background: var(--color-primary-600); }
 .c-btn-danger { background: var(--color-danger-500); border-color: transparent; color: #fff; }
+.c-btn-danger:hover { background: var(--color-danger-700); }
 
 @keyframes c-fade { from { opacity: 0; } to { opacity: 1; } }
-@keyframes c-grow { from { opacity: 0; transform: translateY(8px) scale(0.94); } to { opacity: 1; transform: none; } }
+@keyframes c-grow { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 
 @media (max-width: 560px) {
   .c-overlay { align-items: flex-end; padding: 0; }

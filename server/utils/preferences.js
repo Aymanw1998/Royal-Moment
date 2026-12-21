@@ -1,7 +1,7 @@
 // A user's appearance preferences, kept on the user (the source of truth; the
 // browser only caches them). Mirrored by apps/system/src/appearance/appearance.js:
 // the same rules on both sides. An unknown or malformed value falls back to its default.
-const PRESETS = ["cream-gold", "emerald-gold", "black-gold", "custom"];
+const PRESETS = ["cream-gold", "black-gold", "custom"]; // no green
 const MODES = ["light", "dark", "auto"];
 const TEXT_SIZES = ["normal", "large", "xlarge"];
 const DEFAULT_PREFERENCES = Object.freeze({ preset: "cream-gold", primary: "", accent: "", mode: "light", textSize: "normal" });

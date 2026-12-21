@@ -34,7 +34,7 @@
   height: 135px; /* 35:45, a portrait photo */
   margin: 0 auto var(--space-3);
   border-radius: var(--radius-md);
-  background: var(--color-primary-50);
+  background: var(--color-hover);
   color: var(--color-primary-400);
   display: flex;
   align-items: center;

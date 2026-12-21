@@ -1,67 +1,13 @@
-.button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-  min-height: 40px;
-  padding: 10px 16px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-md);
-  font-family: inherit;
-  font-size: var(--fs-sm);
-  font-weight: 600;
-  line-height: 1;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: filter var(--transition-fast), border-color var(--transition-fast),
-    box-shadow var(--transition-fast), opacity var(--transition-fast),
-    transform var(--dur-fast) ease, background-color var(--dur-base) ease, color var(--dur-base) ease;
-}
-
-.button:hover:not(:disabled) {
-  filter: brightness(0.96);
-}
-
-.button:active:not(:disabled) {
-  filter: brightness(0.92);
-  transform: scale(0.97);
-}
-
-.button:focus-visible {
-  outline: 2px solid var(--color-primary-400);
-  outline-offset: 2px;
-}
-
-.button:disabled {
-  cursor: not-allowed;
-  opacity: 0.55;
-}
-
-.sm {
-  min-height: 32px;
-  padding: 6px 12px;
-  font-size: var(--fs-xs);
-}
-
-.primary {
-  background: var(--color-primary-500);
-  color: var(--color-text-on-primary);
-}
-
-.secondary {
-  background: var(--color-surface);
-  color: var(--color-text-primary);
-  border-color: var(--color-border-strong);
-}
+/* The shared button (Button.jsx): the app's buttons from index.css (.btn …). */
+.button { composes: btn from global; }
+.sm { composes: btn-sm from global; }
+.primary { composes: btn-primary from global; }
+.secondary { composes: btn-secondary from global; }
+.danger { composes: btn-danger from global; }
 
 .success {
   background: var(--color-success-100);
   color: var(--color-success-700);
-}
-
-.danger {
-  background: var(--color-danger-100);
-  color: var(--color-danger-700);
 }
 
 .warning {
@@ -75,7 +21,7 @@
 }
 
 .ghost:hover:not(:disabled) {
-  background: var(--color-primary-50);
+  background: var(--color-hover);
 }
 
 .spinner {
@@ -99,7 +45,7 @@
   align-items: center;
 }
 
-/* Just saved: green with a check that pops in. */
+/* Just saved: dark gold with a check. */
 .done,
 .done:disabled,
 .done:hover:not(:disabled) {
@@ -112,11 +58,11 @@
 }
 .check {
   display: inline-flex;
-  animation: check-pop var(--dur-slow) var(--ease-spring) both;
+  animation: check-in var(--dur-base) ease both;
 }
-@keyframes check-pop {
-  from { transform: scale(0.3) rotate(-25deg); opacity: 0; }
-  to { transform: none; opacity: 1; }
+@keyframes check-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 @keyframes spin {
@@ -125,8 +71,7 @@
   }
 }
 
-/* Touch screens: a finger-sized target (44px; small buttons 40px). */
+/* Touch screens: small buttons are finger-sized too. */
 @media (pointer: coarse) {
-  .button { min-height: 44px; }
-  .sm { min-height: 40px; padding-inline: 14px; }
+  .sm { min-height: 40px; }
 }

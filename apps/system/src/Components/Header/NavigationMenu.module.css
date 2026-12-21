@@ -1,3 +1,5 @@
+/* The side menu: white, the logo on top, dark text, minimal gold icons; the
+   current page in soft gold. On narrow screens it opens over the page. */
 .menu {
   width: 270px;
   flex-shrink: 0;
@@ -7,9 +9,9 @@
   margin: var(--space-4) var(--space-4) var(--space-4) 0;
   padding: var(--space-5) var(--space-4);
   background: var(--color-surface);
-  border: 1px solid var(--color-accent-300);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-xl);
-  box-shadow: var(--shadow-md);
+  box-shadow: var(--shadow-sm);
   position: sticky;
   top: var(--space-4);
   align-self: flex-start;
@@ -17,47 +19,42 @@
   overflow-y: auto;
 }
 .brand { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); padding-bottom: var(--space-2); }
-.logo { width: 170px; height: auto; }
-.tagline { font-family: var(--font-heading); font-size: var(--fs-sm); color: var(--color-text-secondary); }
+.logo { width: 180px; height: auto; }
+.tagline { font-size: var(--fs-small); color: var(--color-text-secondary); }
 .ornament {
   width: 70%;
   height: 1px;
   margin-top: var(--space-2);
-  background: linear-gradient(90deg, transparent, var(--color-accent-500), transparent);
+  background: linear-gradient(90deg, transparent, var(--color-gold), transparent);
 }
-.links { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.links li + li { border-top: 1px solid var(--color-border); }
+.links { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
 .link {
   width: 100%;
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  min-height: 52px;
+  min-height: 48px;
   padding: var(--space-2) var(--space-4);
-  border: 0;
-  border-radius: var(--radius-lg);
+  border: 1px solid transparent;
+  border-radius: var(--radius-button);
   background: none;
   color: var(--color-text-primary);
   font: inherit;
-  font-size: var(--fs-lg);
+  font-size: var(--fs-nav);
   font-weight: 500;
   text-align: start;
   text-decoration: none;
   cursor: pointer;
-  transition: background-color var(--dur-base) ease, color var(--dur-base) ease;
+  transition: background-color var(--dur-fast) ease;
 }
-.link:hover:not(.active) { background: var(--color-accent-50); }
+.link:hover:not(.active) { background: var(--color-hover); }
 .link:disabled { opacity: 0.6; cursor: default; }
-.icon { color: var(--color-accent-600); flex-shrink: 0; }
+.icon { color: var(--color-gold-dark); flex-shrink: 0; }
 .active {
-  margin-block: var(--space-1);
-  background: var(--gradient-gold);
-  color: var(--color-text-on-accent);
-  font-weight: 700;
-  box-shadow: var(--shadow-sm);
+  background: var(--color-hover);
+  border-color: var(--color-gold);
+  font-weight: 600;
 }
-.active .icon { color: var(--color-primary-700); }
-.links li:has(.active) + li, .links li:has(+ li .active) { border-color: transparent; }
 .backdrop { display: none; }
 
 @media (max-width: 900px) {
@@ -71,8 +68,9 @@
     border-radius: 0;
     border-width: 0 0 0 1px;
     transform: translateX(100%);
-    transition: transform var(--dur-base) var(--ease-out);
+    visibility: hidden;
+    transition: transform var(--dur-base) var(--ease-out), visibility 0s linear var(--dur-base);
   }
-  .open { transform: none; }
+  .open { transform: none; visibility: visible; transition: transform var(--dur-base) var(--ease-out); }
   .backdrop { display: block; position: fixed; inset: 0; z-index: 40; background: var(--color-overlay); }
 }

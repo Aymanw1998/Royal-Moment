@@ -13,10 +13,9 @@ beforeEach(() => {
   window.matchMedia = jest.fn().mockReturnValue({ matches: false, addEventListener: jest.fn(), removeEventListener: jest.fn() });
 });
 
-test("the three presets, cream and gold first", () => {
-  expect(Object.keys(PRESETS)).toEqual(["cream-gold", "emerald-gold", "black-gold"]);
+test("two presets, cream and gold first; no green", () => {
+  expect(Object.keys(PRESETS)).toEqual(["cream-gold", "black-gold"]);
   expect(PRESETS["cream-gold"].name).toBe("קרם וזהב");
-  expect(PRESETS["emerald-gold"].name).toBe("אמרלד וזהב");
   expect(PRESETS["black-gold"].name).toBe("שחור וזהב");
 });
 
@@ -30,13 +29,31 @@ test("normalizePreferences: the same rules as the server; anything broken → it
     .toEqual({ preset: "custom", primary: "#123456", accent: "", mode: "auto", textSize: "xlarge" });
 });
 
-test("buildTheme: cream and gold, light, uses the brown and the champagne gold", () => {
-  const theme = buildTheme(DEFAULT_PREFERENCES);
-  expect(theme.mode).toBe("light");
-  expect(theme.vars["--color-primary-500"]).toBe("#5a3a22");
-  expect(theme.vars["--color-accent-500"]).toBe("#c9a45c");
-  expect(theme.vars["--color-background"]).toBe("#f8f1e4");
-  expect(theme.vars["--color-text-on-primary"]).toBe("#ffffff");
+test("buildTheme: cream and gold, light, is the Royal Moment palette", () => {
+  const { mode, vars } = buildTheme(DEFAULT_PREFERENCES);
+  expect(mode).toBe("light");
+  expect(vars["--color-background"]).toBe("#faf6ef");
+  expect(vars["--color-surface"]).toBe("#ffffff");
+  expect(vars["--color-text-primary"]).toBe("#302820");
+  expect(vars["--color-text-secondary"]).toBe("#756b60");
+  expect(vars["--color-gold"]).toBe("#d5b36d");
+  expect(vars["--color-gold-dark"]).toBe("#96702f");
+  expect(vars["--color-border"]).toBe("#e6d9c5");
+  expect(vars["--color-hover"]).toBe("#f3e8d5");
+  // Main buttons: soft gold with dark text.
+  expect(vars["--color-primary-500"]).toBe("#d5b36d");
+  expect(vars["--color-text-on-primary"]).toBe("#302820");
+});
+
+test("no green anywhere: success is shown in dark gold", () => {
+  for (const mode of ["light", "dark"]) {
+    const { vars } = buildTheme({ ...DEFAULT_PREFERENCES, mode });
+    for (const step of [100, 500, 700]) {
+      const [r, g, b] = vars[`--color-success-${step}`].match(/[0-9a-f]{2}/g).map((h) => parseInt(h, 16));
+      expect(g > r && g > b).toBe(false);
+    }
+  }
+  expect(buildTheme(DEFAULT_PREFERENCES).vars["--color-success-500"]).toBe("#96702f");
 });
 
 test("buildTheme: custom colours replace the preset's; dark mode darkens the surfaces", () => {
@@ -45,7 +62,7 @@ test("buildTheme: custom colours replace the preset's; dark mode darkens the sur
   expect(custom.vars["--color-accent-500"]).toBe("#aa7700");
   const dark = buildTheme({ ...DEFAULT_PREFERENCES, mode: "dark" });
   expect(dark.mode).toBe("dark");
-  expect(dark.vars["--color-background"]).not.toBe("#f8f1e4");
+  expect(dark.vars["--color-background"]).not.toBe("#faf6ef");
 });
 
 test("auto follows the device", () => {
@@ -56,7 +73,7 @@ test("auto follows the device", () => {
 test("applyAppearance: CSS variables, data-theme and the text size on <html>, and the cache", () => {
   applyAppearance({ ...DEFAULT_PREFERENCES, mode: "dark", textSize: "large" });
   expect(root().dataset.theme).toBe("dark");
-  expect(cssVar("--color-primary-500")).toBe("#8a5a36"); // the dark preset's lighter brown
+  expect(cssVar("--color-primary-500")).toBe("#c9a45c"); // gold buttons on the dark background
   expect(root().style.fontSize).toBe("112.5%");
   expect(cssVar("--fs-base")).toBe("18px");
   expect(JSON.parse(window.localStorage.getItem(APPEARANCE_KEY)).mode).toBe("dark");
@@ -71,8 +88,9 @@ test("the cache: a broken or missing value reads as the defaults", () => {
   expect(readCachedAppearance()).toEqual(DEFAULT_PREFERENCES);
   window.localStorage.setItem(APPEARANCE_KEY, JSON.stringify({ preset: "black-gold", mode: 7 }));
   expect(readCachedAppearance()).toEqual({ ...DEFAULT_PREFERENCES, preset: "black-gold" });
-  cacheAppearance({ preset: "emerald-gold" });
-  expect(readCachedAppearance().preset).toBe("emerald-gold");
+  // The former emerald preset (no green any more) reads as cream and gold.
+  window.localStorage.setItem(APPEARANCE_KEY, JSON.stringify({ preset: "emerald-gold" }));
+  expect(readCachedAppearance().preset).toBe("cream-gold");
 });
 
 test("clearing storage on sign-out keeps the appearance", () => {

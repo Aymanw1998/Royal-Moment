@@ -34,10 +34,10 @@ test("login posts { identifier, password }, keeps the token and remembers the us
 });
 
 test("the user's appearance from the server is applied at sign-in and on /me", async () => {
-  api.post.mockResolvedValueOnce({ status: 200, data: { ok: true, accessToken: "a.b.c", user: { ...USER, preferences: { preset: "emerald-gold", mode: "dark" } } } });
+  api.post.mockResolvedValueOnce({ status: 200, data: { ok: true, accessToken: "a.b.c", user: { ...USER, preferences: { preset: "black-gold", mode: "dark" } } } });
   await auth.login("123456782", "pw");
   expect(document.documentElement.dataset.theme).toBe("dark");
-  expect(JSON.parse(window.localStorage.getItem("rm.appearance")).preset).toBe("emerald-gold");
+  expect(JSON.parse(window.localStorage.getItem("rm.appearance")).preset).toBe("black-gold");
   api.post.mockResolvedValueOnce({ status: 200, data: { ok: true, user: { ...USER, preferences: { preset: "black-gold", mode: "light" } } } });
   await auth.getMeChecked();
   expect(document.documentElement.dataset.theme).toBe("light");

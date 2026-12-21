@@ -191,11 +191,11 @@ export default function UsersSettings({ onDirty = () => {} }) {
           <tbody>
             {users.map((user) => (
               <tr key={user.id}>
-                <td>{user.firstName} {user.lastName}{user.id === me ? ` (${t("settings.users.you")})` : ""}</td>
-                <td><span className={styles.ltr}>{showPhone(user.phone)}</span></td>
-                <td><span className={styles.ltr}>{user.tz}</span></td>
-                <td><span className={styles.ltr}>{user.email}</span></td>
-                <td>
+                <td data-label={t("settings.users.columns.name")}>{user.firstName} {user.lastName}{user.id === me ? ` (${t("settings.users.you")})` : ""}</td>
+                <td data-label={t("settings.users.fields.phone")}><span className={styles.ltr}>{showPhone(user.phone)}</span></td>
+                <td data-label={t("settings.users.fields.tz")}><span className={styles.ltr}>{user.tz}</span></td>
+                <td data-label={t("settings.users.fields.email")}><span className={styles.ltr}>{user.email}</span></td>
+                <td data-label={t("settings.users.columns.status")}>
                   <span className={user.active ? styles.badgeOn : styles.badgeOff}>
                     {t(user.active ? "settings.users.active" : "settings.users.inactive")}
                   </span>

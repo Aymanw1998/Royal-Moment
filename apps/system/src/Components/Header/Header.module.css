@@ -1,3 +1,5 @@
+/* The top bar: today's date and the user; on narrow screens also the menu
+   button and the logo (the side menu, with its logo, is closed there). */
 .bar {
   display: flex;
   align-items: center;
@@ -5,15 +7,15 @@
   margin: var(--space-4) var(--space-6) 0;
   padding: var(--space-3) var(--space-5);
   background: var(--color-surface);
-  border: 1px solid var(--color-accent-300);
-  border-radius: var(--radius-full);
-  box-shadow: var(--shadow-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-sm);
 }
+.logo { display: none; height: 40px; width: auto; }
 .date {
   flex: 1;
-  font-family: var(--font-heading);
-  font-size: var(--fs-lg);
-  font-weight: 700;
+  font-size: var(--fs-h3);
+  font-weight: 600;
   color: var(--color-text-primary);
 }
 .user {
@@ -21,31 +23,32 @@
   align-items: center;
   gap: var(--space-3);
   padding-inline-start: var(--space-4);
-  border-inline-start: 1px solid var(--color-accent-300);
+  border-inline-start: 1px solid var(--color-border);
 }
-.greeting { font-size: var(--fs-sm); font-weight: 500; color: var(--color-text-primary); }
+.greeting { font-size: var(--fs-base); font-weight: 500; color: var(--color-text-primary); }
 .avatar {
   display: inline-grid;
   place-items: center;
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   border-radius: 50%;
-  background: var(--color-accent-100);
-  color: var(--color-accent-700);
-  border: 1px solid var(--color-accent-300);
+  background: var(--color-hover);
+  color: var(--color-gold-dark);
+  border: 1px solid var(--color-gold);
 }
 .menuButton {
   display: none;
   border: 0;
   background: none;
   padding: 6px;
-  color: var(--color-accent-700);
+  color: var(--color-gold-dark);
   cursor: pointer;
 }
 @media (max-width: 900px) {
   .menuButton { display: inline-flex; }
+  .logo { display: block; }
   .bar { margin: var(--space-3) var(--space-3) 0; padding: var(--space-2) var(--space-3); gap: var(--space-2); }
-  .date { font-size: var(--fs-base); }
+  .date { font-size: var(--fs-sm); text-align: center; }
   .greeting { display: none; }
   .user { padding-inline-start: var(--space-2); }
 }
