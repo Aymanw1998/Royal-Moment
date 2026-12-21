@@ -52,6 +52,11 @@ const publicUser = (user) => ({
   firstName: String(user.firstName || ""),
   lastName: String(user.lastName || ""),
   email: String(user.email || ""),
+  // The rest of the profile, shown (read only) on the user's own account page.
+  birth_date: user.birth_date ? new Date(user.birth_date).toISOString().slice(0, 10) : null,
+  gender: String(user.gender || ""),
+  city: String(user.city || ""),
+  street: String(user.street || ""),
   notify: { push: user.notify?.push !== false, email: user.notify?.email === true },
   preferences: normalizePreferences(user.preferences),
 });
@@ -136,7 +141,11 @@ function createAuthController({ users = UserModelDef, mailer = require("../../ut
     return res.status(200).json({ ok: true });
   });
 
-  const me = guard("me", async (req, res) => res.status(200).json({ ok: true, user: publicUser(req.actor) }));
+  // The whole profile (the actor carries only what the other routes need).
+  const me = guard("me", async (req, res) => {
+    const user = (await users.findById(req.actor.id)) || req.actor;
+    res.status(200).json({ ok: true, user: publicUser({ ...user, _id: req.actor.id }) });
+  });
 
   const forgotPassword = guard("forgotPassword", async (req, res) => {
     const email = normalizeEmail(req.body?.email);

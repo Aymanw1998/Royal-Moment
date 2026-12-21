@@ -18,11 +18,11 @@ const { memoryUsers } = require("./helpers/memoryUsers");
 const TZ = "123456782";
 const PHONE = "0501234567";
 const DEFAULT_PREFERENCES = { preset: "cream-gold", primary: "", accent: "", mode: "light", textSize: "normal" };
-const PUBLIC_DANA = { id: "u1", phone: PHONE, tz: TZ, firstName: "דנה", lastName: "כהן", email: "dana@example.com", notify: { push: true, email: false }, preferences: DEFAULT_PREFERENCES };
+const PUBLIC_DANA = { id: "u1", phone: PHONE, tz: TZ, firstName: "דנה", lastName: "כהן", email: "dana@example.com", birth_date: "1990-05-01", gender: "נקבה", city: "חיפה", street: "הרצל 1", notify: { push: true, email: false }, preferences: DEFAULT_PREFERENCES };
 const PASSWORD = "Correct-Horse-1";
 const BAD_CREDENTIALS = "פרטי ההתחברות שגויים";
 const hash = bcrypt.hashSync(PASSWORD, 4);
-const dana = () => ({ _id: "u1", phone: PHONE, tz: TZ, firstName: "דנה", lastName: "כהן", email: "dana@example.com", password: hash, active: true, credentialVersion: 0 });
+const dana = () => ({ _id: "u1", phone: PHONE, tz: TZ, firstName: "דנה", lastName: "כהן", email: "dana@example.com", birth_date: new Date("1990-05-01T00:00:00Z"), gender: "נקבה", city: "חיפה", street: "הרצל 1", password: hash, active: true, credentialVersion: 0 });
 
 function fakeMailer() {
   const sent = [];

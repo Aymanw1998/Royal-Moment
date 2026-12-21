@@ -4,6 +4,7 @@ import { render, click, settle } from "../../testing/render";
 
 jest.mock("react-router-dom", () => jest.requireActual("react-router"));
 jest.mock("../Profile/ChangeOwnPassword", () => () => <form data-testid="change-password" />);
+jest.mock("../Profile/MyDetails", () => () => <dl data-testid="my-details" />);
 jest.mock("../Profile/PhoneNotifications", () => () => <div data-testid="phone-notifications" />);
 jest.mock("./NotifyChoices", () => () => <div data-testid="notify-choices" />);
 jest.mock("./BusinessSettings", () => ({ section, onDirty }) => (
@@ -31,10 +32,11 @@ const tab = (name) => [...view.container.querySelectorAll("[role=tab]")].find((b
 beforeEach(() => jest.resetAllMocks());
 afterEach(async () => { await view.unmount(); });
 
-test("three tabs, my account first: password and notifications", async () => {
+test("three tabs, my account first: my details, password and notifications", async () => {
   const q = await open();
   expect([...view.container.querySelectorAll("[role=tab]")].map((b) => b.textContent)).toEqual(["החשבון שלי", "מחירים", "תזכורות"]);
   expect(tab("החשבון שלי").getAttribute("aria-selected")).toBe("true");
+  expect(q("[data-testid=my-details]")).not.toBeNull();
   expect(q("[data-testid=change-password]")).not.toBeNull();
   expect(q("[data-testid=notify-choices]")).not.toBeNull();
   expect(q("[data-testid=phone-notifications]")).not.toBeNull();

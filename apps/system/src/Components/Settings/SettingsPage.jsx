@@ -1,10 +1,11 @@
-// Settings, in tabs: my account (password and notifications), prices and
+// Settings, in tabs: my account (my details to read, password and notifications), prices and
 // reminders. The open tab is kept in the address (?tab=…); leaving a tab with
 // unsaved edits asks first. Users and event types have their own pages.
 import { useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useI18n } from '../../i18n/I18nContext';
 import ChangeOwnPassword from '../Profile/ChangeOwnPassword';
+import MyDetails from '../Profile/MyDetails';
 import PhoneNotifications from '../Profile/PhoneNotifications';
 import BusinessSettings from './BusinessSettings';
 import NotifyChoices from './NotifyChoices';
@@ -53,6 +54,8 @@ export default function SettingsPage() {
       <section id="settings-panel" role="tabpanel" aria-labelledby={`settings-tab-${current}`} className={styles.section}>
         {current === 'account' && (
           <>
+            <h2>{t('settings.myDetails')}</h2>
+            <MyDetails />
             <h2>{t('settings.password')}</h2>
             <ChangeOwnPassword />
             <h2>{t('settings.notifications')}</h2>

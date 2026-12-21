@@ -2,6 +2,13 @@
 const settings = {
   title: "הגדרות",
   password: "שינוי סיסמה",
+  myDetails: "הפרטים שלי",
+  details: {
+    firstName: "שם פרטי", lastName: "שם משפחה", tz: "תעודת זהות", phone: "טלפון", email: "אימייל",
+    birth_date: "תאריך לידה", gender: "מגדר", city: "עיר", street: "רחוב",
+    readOnly: "אי אפשר לשנות את הפרטים כאן. לשינוי פונים למי שמנהל את המשתמשים",
+    failed: "לא הצלחנו לטעון את הפרטים. נסו לרענן את הדף",
+  },
   appearance: "מראה",
   notifications: "התראות",
   tabs: {
