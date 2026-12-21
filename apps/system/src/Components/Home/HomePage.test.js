@@ -100,3 +100,54 @@ test("a failed load says so and can try again", async () => {
   await settle();
   expect(view.container.textContent).toContain("אירועים החודש");
 });
+
+const deferred = () => { let resolve; let reject; const promise = new Promise((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; };
+
+test("a late answer for another month never replaces the month the user moved to", async () => {
+  const q = await open();
+  const late = deferred();
+  getDashboard.mockReturnValueOnce(late.promise); // a live refresh for December, still on its way
+  const refresh = useLiveRefresh.mock.calls.at(-1)[1];
+  const { act } = require("react");
+  await act(async () => { refresh(); });
+  getDashboard.mockResolvedValueOnce({ ...DASHBOARD, month: "2027-01", calendar: [] });
+  await click(q("button[aria-label='החודש הבא']"));
+  await settle();
+  await act(async () => { late.resolve(JSON.parse(JSON.stringify(DASHBOARD))); });
+  await settle();
+  expect(q("h2").textContent).toBe("ינואר 2027");
+});
+
+test("moving to another month selects a day in it, never a day it has no events for", async () => {
+  const q = await open();
+  await click(q("[data-date='2026-12-24'] button"));
+  getDashboard.mockResolvedValueOnce({ ...DASHBOARD, month: "2027-01", calendar: [item("c", "2027-01-01", "20:00", "משפחת אבו")] });
+  await click(q("button[aria-label='החודש הבא']"));
+  await settle();
+  const panel = q("[data-panel=day]");
+  expect(panel.textContent).toContain("01.01.2027");
+  expect(panel.textContent).toContain("משפחת אבו");
+});
+
+test("a day outside the month opens its own month", async () => {
+  const q = await open();
+  getDashboard.mockResolvedValueOnce({ ...DASHBOARD, month: "2027-01", calendar: [item("c", "2027-01-02", "20:00", "משפחת אבו")] });
+  await click(q("[data-date='2027-01-02'] button"));
+  await settle();
+  expect(getDashboard).toHaveBeenLastCalledWith("2027-01");
+  expect(q("h2").textContent).toBe("ינואר 2027");
+  expect(q("[data-panel=day]").textContent).toContain("משפחת אבו");
+});
+
+test("a failed month change says so, offers to retry, and keeps showing the month it has", async () => {
+  const q = await open();
+  getDashboard.mockRejectedValueOnce(new Error("אין חיבור לשרת. נסו שוב"));
+  await click(q("button[aria-label='החודש הבא']"));
+  await settle();
+  expect(q("[role=alert]").textContent).toContain("אין חיבור לשרת");
+  expect(q("h2").textContent).toBe("דצמבר 2026");
+  getDashboard.mockResolvedValueOnce({ ...DASHBOARD, month: "2027-01", calendar: [] });
+  await click(byText(view.container, "נסו שוב"));
+  await settle();
+  expect(q("[role=alert]")).toBeNull();
+});

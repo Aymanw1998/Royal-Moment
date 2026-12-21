@@ -9,6 +9,12 @@ const UPCOMING_LIMIT = 6;
 const isMonth = (value) => /^\d{4}-(0[1-9]|1[0-2])$/.test(String(value));
 const money = (value) => (Number.isFinite(Number(value)) ? Math.round(Number(value)) : 0);
 const inMonth = (date, month) => String(date || "").slice(0, 7) === month;
+// A payment date is "YYYY-MM-DD" (Israel); a Date or an ISO time is read as its Israel day.
+const dayOf = (value) => {
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const date = value instanceof Date ? value : new Date(String(value || ""));
+  return Number.isNaN(date.getTime()) ? "" : israelNow(date).date;
+};
 const byStart = (a, b) => stamp(eventStart(a.event)).localeCompare(stamp(eventStart(b.event)));
 
 // What the calendar and the lists show of a booking.
@@ -36,7 +42,7 @@ function buildDashboard({ bookings = [], payments = [], month, now = new Date() 
     .sort(byStart);
 
   const incomeThisMonth = payments
-    .filter((p) => !p.deletedAt && liveIds.has(String(p.bookingId)) && inMonth(p.paymentDate, here.month))
+    .filter((p) => !p.deletedAt && liveIds.has(String(p.bookingId)) && inMonth(dayOf(p.paymentDate), here.month))
     .reduce((sum, p) => sum + (PAYMENT_SIGN[p.type] || 0) * money(p.amount), 0);
 
   const openBalances = live.reduce((sum, b) => sum + Math.max(0, money(b.summary?.balance)), 0);

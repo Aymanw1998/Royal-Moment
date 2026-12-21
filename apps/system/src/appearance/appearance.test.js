@@ -106,3 +106,11 @@ test("contrast warning for a primary colour white text cannot be read on", () =>
   expect(contrastWarning({ ...DEFAULT_PREFERENCES, preset: "custom", primary: "#f5e9c9" }))
     .toBe("הצבע הראשי בהיר מדי: טקסט עליו יהיה קשה לקריאה. אפשר לשמור, אבל מומלץ לבחור צבע כהה יותר");
 });
+
+test("the menu and input text sizes grow with the text-size setting", () => {
+  const { applyAppearance: applyPreferences } = require("./appearance");
+  applyPreferences({ preset: "cream-gold", mode: "light", textSize: "large" });
+  const css = document.documentElement.style;
+  expect(parseFloat(css.getPropertyValue("--fs-nav"))).toBeGreaterThan(16);
+  expect(parseFloat(css.getPropertyValue("--fs-input"))).toBeGreaterThan(16);
+});

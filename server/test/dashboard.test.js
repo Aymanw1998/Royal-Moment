@@ -126,3 +126,13 @@ test("GET /api/dashboard: signed in only; this month by default; a bad month is 
   const out = await startApp({ signedIn: false });
   try { assert.equal((await out.get()).status, 401); } finally { out.server.close(); }
 });
+
+test("income: a payment date stored as a Date or an ISO time counts in its Israel month", () => {
+  const b = booking("2026-12-30");
+  const d = build([b], [
+    payment(b._id, new Date("2026-11-30T22:30:00Z"), 1000, "deposit"), // 00:30 on 1.12 in Israel
+    payment(b._id, "2026-11-30T22:30:00.000Z", 2000, "partial"),
+    payment(b._id, new Date("2026-11-30T12:00:00Z"), 4000, "partial"), // still November
+  ]);
+  assert.equal(d.cards.incomeThisMonth, 3000);
+});

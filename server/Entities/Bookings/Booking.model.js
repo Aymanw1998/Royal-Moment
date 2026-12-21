@@ -4,7 +4,9 @@ const api = require("../api");
 
 const BookingModelDef = { dbName: process.env.DB_NAME || "royal_moment", collection: "bookings" };
 
-// Every booking not in the recycle bin.
+// Every booking not in the recycle bin. A deleted booking normally leaves this
+// collection for the recycle bin; the deletedAt filter is a second guard, and
+// the dashboard also drops payments whose booking is not in this list.
 BookingModelDef.listActive = async function () {
   const res = await api.read({ dbName: this.dbName, collection: this.collection, filter: { deletedAt: { $exists: false } } });
   return res?.result || [];
