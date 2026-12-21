@@ -25,6 +25,14 @@ function memoryUsers(rows = []) {
       Object.assign(doc, copy(patch));
       return copy(doc);
     },
+    async list() { return docs.map(copy); },
+    async countActive() { return docs.filter((d) => d.active === true).length; },
+    async unset(id, fields) {
+      const doc = byId(id);
+      if (!doc) return null;
+      for (const field of fields) delete doc[field];
+      return copy(doc);
+    },
     async incrementFailures(id) {
       const doc = byId(id);
       if (!doc) return null;

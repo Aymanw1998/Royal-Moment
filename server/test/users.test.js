@@ -1,0 +1,190 @@
+// /api/users: user management. Every user is a manager and may manage the others.
+const assert = require("node:assert/strict");
+const http = require("node:http");
+const test = require("node:test");
+const express = require("express");
+const bcrypt = require("bcryptjs");
+
+process.env.JWT_ACCESS_SECRET = "test-access-secret";
+process.env.JWT_REFRESH_SECRET = "test-refresh-secret";
+
+const { createUsersRouter } = require("../Entities/Users/Users.route");
+const { requireAuth } = require("../middleware/authMiddleware");
+const { createLoadActor } = require("../middleware/loadActor");
+const { signAccessToken } = require("../utils/jwt");
+const { memoryUsers } = require("./helpers/memoryUsers");
+
+const ID = (n) => String(n).repeat(24);
+const hash = bcrypt.hashSync("Old-Password-1", 4);
+const row = (n, extra = {}) => ({ _id: ID(n), phone: `05${String(n).repeat(8)}`, firstName: `שם${n}`, lastName: "כהן", email: "", password: hash, active: true, credentialVersion: 0, refreshHashes: ["h"], ...extra });
+const NEW_USER = { firstName: "יוסי", lastName: "לוי", phone: "052-765-4321", password: "Strong-Pass-1" };
+
+async function startApp(rows = [row(1), row(2)]) {
+  const users = memoryUsers(rows);
+  const changes = [];
+  const app = express();
+  app.use(express.json());
+  app.use("/api/users", createUsersRouter({ users, protect: [requireAuth, createLoadActor({ users })], notify: (entity, id) => changes.push([entity, id]) }));
+  const server = http.createServer(app);
+  await new Promise((resolve) => server.listen(0, resolve));
+  const base = `http://127.0.0.1:${server.address().port}/api/users`;
+  const tokenFor = (n) => signAccessToken({ id: ID(n), cv: users.docs.find((d) => d._id === ID(n))?.credentialVersion ?? 0 });
+  const call = async (method, path = "", { body, as = 1 } = {}) => {
+    const headers = { "content-type": "application/json" };
+    if (as) headers.authorization = `Bearer ${tokenFor(as)}`;
+    const res = await fetch(base + path, { method, headers, body: body && method !== "GET" ? JSON.stringify(body) : undefined });
+    return { status: res.status, body: await res.json() };
+  };
+  return { server, users, call, changes };
+}
+
+test("not signed in → 401 on every route", async () => {
+  const { server, call } = await startApp();
+  try {
+    for (const [method, path] of [["GET", ""], ["POST", ""], ["GET", `/${ID(2)}`], ["PUT", `/${ID(2)}`], ["PUT", `/${ID(2)}/password`]]) {
+      assert.equal((await call(method, path, { as: 0, body: {} })).status, 401, `${method} ${path}`);
+    }
+  } finally { server.close(); }
+});
+
+test("list: every user, by name, without passwords or sessions", async () => {
+  const { server, call } = await startApp([row(2, { firstName: "תמר" }), row(1, { firstName: "אבי" })]);
+  try {
+    const res = await call("GET");
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.body.users.map((u) => u.firstName), ["אבי", "תמר"]);
+    for (const u of res.body.users) {
+      assert.deepEqual(Object.keys(u).sort(), ["active", "createdAt", "email", "firstName", "id", "lastName", "phone", "tz"]);
+    }
+  } finally { server.close(); }
+});
+
+test("get one: 200, and a malformed or unknown id → 404", async () => {
+  const { server, call } = await startApp();
+  try {
+    assert.equal((await call("GET", `/${ID(2)}`)).body.user.firstName, "שם2");
+    assert.equal((await call("GET", "/nope")).status, 404);
+    assert.equal((await call("GET", `/${ID(9)}`)).status, 404);
+  } finally { server.close(); }
+});
+
+test("create: an active user with a bcrypt password; the phone is normalized", async () => {
+  const { server, call, users, changes } = await startApp();
+  try {
+    const res = await call("POST", "", { body: NEW_USER });
+    assert.equal(res.status, 201);
+    assert.equal(res.body.user.phone, "0527654321");
+    assert.equal(res.body.user.active, true);
+    assert.equal("password" in res.body.user, false);
+    const saved = users.docs.find((d) => d.phone === "0527654321");
+    assert.equal(await bcrypt.compare(NEW_USER.password, saved.password), true);
+    assert.equal("tz" in saved, false);
+    assert.deepEqual(changes, [["user", res.body.user.id]]);
+  } finally { server.close(); }
+});
+
+test("create: missing or bad fields → 400 with the field and a Hebrew message", async () => {
+  const { server, call, users } = await startApp();
+  try {
+    const cases = [
+      [{ firstName: "" }, "firstName"], [{ lastName: " " }, "lastName"], [{ phone: "" }, "phone"], [{ phone: "123" }, "phone"],
+      [{ tz: "123456789" }, "tz"], [{ email: "x@" }, "email"], [{ password: "short" }, "password"], [{ firstName: "א".repeat(61) }, "firstName"],
+    ];
+    for (const [patch, field] of cases) {
+      const res = await call("POST", "", { body: { ...NEW_USER, ...patch } });
+      assert.equal(res.status, 400, JSON.stringify(patch));
+      assert.equal(res.body.field, field);
+      assert.match(res.body.message, /[א-ת]/);
+    }
+    assert.equal(users.docs.length, 2);
+  } finally { server.close(); }
+});
+
+test("create or edit to another user's phone, ID number or email → 409, in any form", async () => {
+  const { server, call } = await startApp([row(1), row(2, { tz: "123456782", email: "b@example.com" })]);
+  try {
+    const phone2 = "05" + "2".repeat(8);
+    const dashed = `${phone2.slice(0, 3)}-${phone2.slice(3)}`;
+    assert.deepEqual((await call("POST", "", { body: { ...NEW_USER, phone: dashed } })).body.code, "PHONE_TAKEN");
+    assert.equal((await call("POST", "", { body: { ...NEW_USER, tz: "12345678-2" } })).body.code, "TZ_TAKEN");
+    assert.equal((await call("POST", "", { body: { ...NEW_USER, email: "B@example.com" } })).body.code, "EMAIL_TAKEN");
+    const edit = await call("PUT", `/${ID(1)}`, { body: { phone: `+972${phone2.slice(1)}` } });
+    assert.equal(edit.status, 409);
+    assert.equal(edit.body.message, "מספר הטלפון כבר רשום אצל משתמש אחר");
+    assert.equal((await call("PUT", `/${ID(2)}`, { body: { phone: dashed } })).status, 200, "a user's own phone is not a conflict");
+  } finally { server.close(); }
+});
+
+test("edit: name, phone, ID number and email change; an empty ID number removes it", async () => {
+  const { server, call, users } = await startApp([row(1), row(2, { tz: "123456782" })]);
+  try {
+    const res = await call("PUT", `/${ID(2)}`, { body: { firstName: " רונית ", phone: "054-111-2222", tz: "", email: "R@Example.com" } });
+    assert.equal(res.status, 200);
+    assert.deepEqual([res.body.user.firstName, res.body.user.phone, res.body.user.tz, res.body.user.email], ["רונית", "0541112222", "", "r@example.com"]);
+    const saved = users.docs.find((d) => d._id === ID(2));
+    assert.equal(saved.tz, undefined, "the field is removed, so the unique index skips it");
+    assert.equal((await call("PUT", `/${ID(9)}`, { body: { firstName: "x" } })).status, 404);
+    assert.equal((await call("PUT", `/${ID(2)}`, { body: { phone: "bad" } })).status, 400);
+  } finally { server.close(); }
+});
+
+test("deactivate: not yourself, and never the last active user", async () => {
+  const { server, call, users } = await startApp([row(1), row(2), row(3, { active: false })]);
+  try {
+    const self = await call("PUT", `/${ID(1)}`, { body: { active: false } });
+    assert.equal(self.status, 409);
+    assert.equal(self.body.code, "SELF_DEACTIVATE");
+    assert.equal(self.body.message, "אי אפשר להשבית את המשתמש שלך");
+
+    const other = await call("PUT", `/${ID(2)}`, { body: { active: false } });
+    assert.equal(other.status, 200);
+    const saved = users.docs.find((d) => d._id === ID(2));
+    assert.equal(saved.active, false);
+    assert.equal(saved.credentialVersion, 1, "the user's tokens end");
+    assert.deepEqual(saved.refreshHashes, [], "and every device is signed out");
+
+    // A deactivated user cannot act, so user 1 is now the only active one.
+    users.docs.find((d) => d._id === ID(3)).active = true;
+    users.docs.find((d) => d._id === ID(1)).active = false;
+    const last = await call("PUT", `/${ID(3)}`, { body: { active: false }, as: 3 });
+    assert.equal(last.body.code, "SELF_DEACTIVATE");
+    assert.equal((await call("PUT", `/${ID(1)}`, { body: { active: true }, as: 3 })).status, 200, "reactivating is allowed");
+  } finally { server.close(); }
+});
+
+test("a caller deactivated meanwhile is refused before anything changes", async () => {
+  const { server, call, users } = await startApp([row(1), row(2)]);
+  try {
+    users.docs.find((d) => d._id === ID(1)).active = false;
+    assert.equal((await call("PUT", `/${ID(2)}`, { body: { active: false } })).status, 401);
+    assert.equal(users.docs.find((d) => d._id === ID(2)).active, true);
+  } finally { server.close(); }
+});
+
+test("LAST_ACTIVE when deactivating would leave no active user", async () => {
+  const { server, call, users } = await startApp([row(1), row(2)]);
+  try {
+    // Simulate the count seeing only the target as active (the caller was counted out by a race).
+    users.countActive = async () => 1;
+    const res = await call("PUT", `/${ID(2)}`, { body: { active: false } });
+    assert.equal(res.status, 409);
+    assert.equal(res.body.code, "LAST_ACTIVE");
+    assert.equal(res.body.message, "חייב להישאר לפחות משתמש פעיל אחד");
+  } finally { server.close(); }
+});
+
+test("set password: a new bcrypt hash, sessions end, the lock is cleared", async () => {
+  const { server, call, users } = await startApp([row(1), row(2, { failedLoginCount: 5, lockedAt: new Date().toISOString() })]);
+  try {
+    assert.equal((await call("PUT", `/${ID(2)}/password`, { body: { password: "short" } })).status, 400);
+    const res = await call("PUT", `/${ID(2)}/password`, { body: { password: "Brand-New-Pass-2" } });
+    assert.equal(res.status, 200);
+    const saved = users.docs.find((d) => d._id === ID(2));
+    assert.equal(await bcrypt.compare("Brand-New-Pass-2", saved.password), true);
+    assert.equal(saved.credentialVersion, 1);
+    assert.deepEqual(saved.refreshHashes, []);
+    assert.equal(saved.failedLoginCount, 0);
+    assert.equal(saved.lockedAt, null);
+    assert.equal((await call("PUT", `/${ID(9)}/password`, { body: { password: "Brand-New-Pass-2" } })).status, 404);
+  } finally { server.close(); }
+});

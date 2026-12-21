@@ -37,6 +37,21 @@ UserModelDef.update = async function (id, patch) {
   const res = await api.updateExisting({ ...where(this), filter, newData: { ...patch, updatedAt: new Date() } });
   return res?.result || null;
 };
+UserModelDef.list = async function () {
+  const res = await api.read({ ...where(this), filter: {} });
+  return res?.result || [];
+};
+UserModelDef.countActive = async function () {
+  const res = await api.read({ ...where(this), filter: { active: true } });
+  return (res?.result || []).length;
+};
+// Removes fields (an ID number taken off a user), so the partial unique index skips them.
+UserModelDef.unset = async function (id, fields) {
+  const filter = idFilter(id);
+  if (!filter) return null;
+  await api.unsetMany({ ...where(this), filter, fields });
+  return this.findById(id);
+};
 // One atomic +1, so two failed sign-ins at once both count. Returns the user after it.
 UserModelDef.incrementFailures = async function (id) {
   const filter = idFilter(id);
