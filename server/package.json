@@ -8,17 +8,7 @@
     "start": "nodemon server.js",
     "start:prod": "node server.js",
     "dev": "nodemon",
-    "data:clear": "node scripts/clearAllData.js --force",
-    "data:audit": "node scripts/auditData.js",
-    "data:seed": "node scripts/seedLoadData.js",
-    "data:admin": "node scripts/createAdminUser.js",
-    "storage:migrate-users": "node scripts/migrateUserStorageFolders.js",
-    "storage:sync-permissions": "node scripts/syncStoragePermissions.js",
-    "storage:sync-metadata": "node scripts/syncStorageMetadata.js",
-    "user:unlock": "node scripts/unlockUser.js",
-    "system:recover": "node scripts/systemRecover.js",
-    "permissions:migrate": "node scripts/migratePermissions.js",
-    "users:encrypt-plain-passwords": "node scripts/encryptPlainPasswords.js"
+    "admin:create": "node scripts/createAdminUser.js"
   },
   "keywords": [],
   "author": "",

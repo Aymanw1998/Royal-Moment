@@ -5,7 +5,7 @@ const api = require("../api");
 // switch-on are kept here too. The private key never leaves the server: no
 // route returns this row.
 const PushSettingsModelDef = {
-    dbName: process.env.DB_NAME || "tamheed_db",
+    dbName: process.env.DB_NAME || "royal_moment",
 
     collections: {
         active: "PushSettings",
@@ -18,7 +18,7 @@ const PushSettingsModelDef = {
         privateKey: { type: "string", required: false },
         subject: { type: "string", required: false },
         updatedAt: { type: "date", required: false, default: () => new Date() },
-        updatedBy: { type: "string", required: false }, // tz of the admin who switched it
+        updatedBy: { type: "string", required: false }, // id of the user who switched it
     },
 };
 

@@ -6,9 +6,9 @@ const getClientKey = (req, scope) => `${scope}:${req.ip || req.socket?.remoteAdd
 
 const waitText = (seconds) => {
   const minutes = Math.ceil(seconds / 60);
-  if (minutes === 1) return "دقيقة";
-  if (minutes === 2) return "دقيقتين";
-  return minutes <= 10 ? `${minutes} دقائق` : `${minutes} دقيقة`;
+  if (minutes === 1) return "דקה";
+  if (minutes === 2) return "שתי דקות";
+  return `${minutes} דקות`;
 };
 
 const rateLimit = ({ windowMs = 60 * 1000, max = 60, scope = "global", keyFn } = {}) => {
@@ -30,7 +30,7 @@ const rateLimit = ({ windowMs = 60 * 1000, max = 60, scope = "global", keyFn } =
       return res.status(429).json({
         ok: false,
         code: "RATE_LIMITED",
-        message: `عدد الطلبات كبير. حاول مرة أخرى بعد ${waitText(retryAfter)}.`,
+        message: `יותר מדי בקשות. נסו שוב בעוד ${waitText(retryAfter)}.`,
       });
     }
 

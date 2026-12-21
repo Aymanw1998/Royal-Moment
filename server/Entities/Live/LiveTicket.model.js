@@ -3,10 +3,10 @@ const { ensureIndexes, collectionOf } = require("../../utils/ensureIndexes");
 
 // Short-lived tickets that open the live stream (EventSource cannot send the
 // Authorization header). Shape: ticketHash (sha256 of the ticket; the ticket
-// itself is never stored), tz, tokenIat (iat of the access token it was issued
-// for), createdAt, usedAt (set on first use). Kept in MongoDB so any server
-// process can redeem a ticket issued by another.
-const dbName = process.env.DB_NAME || "tamheed_db";
+// itself is never stored), userId, tz, cv (the credentials version of the
+// access token it was issued for), createdAt, usedAt (set on first use). Kept
+// in MongoDB so any server process can redeem a ticket issued by another.
+const dbName = process.env.DB_NAME || "royal_moment";
 const LIVE_TICKET_TTL_SECONDS = 60;
 
 const LiveTicketModelDef = { dbName, collection: "LiveTickets" };

@@ -1,59 +1,23 @@
-// Failed-login lockout rules. Pure functions: the caller persists the result.
-// Owner, 2026-11-16: 5 (was 10), since a password may be one character.
+// Failed sign-in lockout rules. Pure functions: the caller persists the result.
+// 5 failures in a row lock the account for LOCK_MINUTES; with one manager there
+// is nobody to unlock it, so the lock ends by itself (a password reset ends it too).
 const LOCK_THRESHOLD = 5;
-const SYSTEM_ALERT_EVERY = 5;
-const LOCKED_MESSAGE =
-  "تم حظر الحساب بسبب محاولات دخول فاشلة متكررة. يرجى التوجه إلى قسم تكنولوجيا المعلومات في الجمعية.";
+const LOCK_MINUTES = 10;
+const LOCKED_MESSAGE = `החשבון ננעל בעקבות ניסיונות התחברות כושלים. אפשר לנסות שוב בעוד ${LOCK_MINUTES} דקות, או לאפס את הסיסמה.`;
 
-// The system account is never locked: a lock would leave nobody able to unlock others.
-function isLocked(user, { isSystem } = {}) {
-  if (isSystem) return false;
-  return Boolean(user && user.lockedAt);
+function isLocked(user, now = new Date()) {
+  if (!user?.lockedAt) return false;
+  return now.getTime() - new Date(user.lockedAt).getTime() < LOCK_MINUTES * 60 * 1000;
 }
 
-// Decide the outcome from a failure count that was already incremented
-// atomically in the database.
-function afterFailureCount(count, { isSystem, lockedAt: existingLockedAt = null, now = new Date() } = {}) {
+// The outcome of a failure count that was already incremented atomically in the database.
+function afterFailureCount(count, { lockedAt = null, now = new Date() } = {}) {
   const failedLoginCount = Number(count) || 0;
-  let lockedAt = existingLockedAt || null;
-  if (isSystem) {
-    lockedAt = null;
-  } else if (!lockedAt && failedLoginCount >= LOCK_THRESHOLD) {
-    lockedAt = now;
-  }
-  const alertSystem = Boolean(isSystem) && failedLoginCount > 0 && failedLoginCount % SYSTEM_ALERT_EVERY === 0;
-  return { failedLoginCount, lockedAt, alertSystem };
-}
-
-function afterFailure(user, { isSystem, now = new Date() } = {}) {
-  const failedLoginCount = (Number(user?.failedLoginCount) || 0) + 1;
-  let lockedAt = user?.lockedAt || null;
-  if (isSystem) {
-    lockedAt = null;
-  } else if (!lockedAt && failedLoginCount >= LOCK_THRESHOLD) {
-    lockedAt = now;
-  }
-  const alertSystem = Boolean(isSystem) && failedLoginCount > 0 && failedLoginCount % SYSTEM_ALERT_EVERY === 0;
-  return { failedLoginCount, lockedAt, alertSystem };
-}
-
-// What a failed password answers: how many tries are left before the lock.
-function attemptsLeftMessage(left) {
-  const tries = left === 1 ? "محاولة واحدة" : left === 2 ? "محاولتان" : `${left} محاولات`;
-  return `رقم الهوية أو كلمة المرور غير صحيحة. تبقّى لك ${tries} قبل الحظر.`;
+  return { failedLoginCount, lockedAt: lockedAt || (failedLoginCount >= LOCK_THRESHOLD ? now : null) };
 }
 
 function afterSuccess() {
   return { failedLoginCount: 0, lockedAt: null };
 }
 
-module.exports = {
-  LOCK_THRESHOLD,
-  SYSTEM_ALERT_EVERY,
-  LOCKED_MESSAGE,
-  isLocked,
-  afterFailure,
-  afterFailureCount,
-  afterSuccess,
-  attemptsLeftMessage,
-};
+module.exports = { LOCK_THRESHOLD, LOCK_MINUTES, LOCKED_MESSAGE, isLocked, afterFailureCount, afterSuccess };

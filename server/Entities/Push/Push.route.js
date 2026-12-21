@@ -1,19 +1,19 @@
 const express = require("express");
 const { requireAuth } = require("../../middleware/authMiddleware");
-const { loadActor } = require("../../middleware/permissionMiddleware");
+const { loadActor } = require("../../middleware/loadActor");
 const { logWithSource } = require("../../middleware/logger");
 
-// Web push subscriptions.
+// Web push subscriptions and the phone-notifications switch.
 //   GET    /key         public: the VAPID public key -> { ok, key }; key is
 //                        null while phone notifications are off
-//   POST   /subscribe   staff (signed in): { subscription } -> upsert by endpoint
-//   DELETE /subscribe   staff: remove the caller's own subscription
-// The switch (GET|PUT /settings, permissions.manage: { ok, enabled, keysFrom })
-// is createPushSettingsRouter, on /api/it/push only.
-// The sport site has the same pair under /api/sport-portal/push (see
-// SportPortal.route.js); both use subscribeHandlers.
-const SERVER_ERROR = "حدث خطأ غير متوقع، حاول مرة أخرى";
-const BAD_SUBSCRIPTION = { ok: false, code: "BAD_SUBSCRIPTION", message: "اشتراك الإشعارات غير صالح" };
+//   POST   /subscribe   signed in: { subscription } -> upsert by endpoint
+//   DELETE /subscribe   signed in: remove the caller's own subscription
+//   GET    /settings    signed in: { ok, enabled, keysFrom } (never the keys)
+//   PUT    /settings    signed in: { enabled: boolean }
+// Every user is a manager, so every signed-in user may switch.
+const SERVER_ERROR = "אירעה שגיאה בלתי צפויה. נסו שוב";
+const BAD_SUBSCRIPTION = { ok: false, code: "BAD_SUBSCRIPTION", message: "המינוי להתראות אינו תקין" };
+const NO_OWNER = { ok: false, code: "NO_OWNER" };
 
 const MAX_ENDPOINT = 1000;
 const MAX_KEY = 200;
@@ -31,8 +31,6 @@ const allowedEndpoint = (endpoint) => {
   return PUSH_HOSTS.has(host) || PUSH_SUFFIXES.some((suffix) => host.endsWith(suffix) && host.length > suffix.length);
 };
 
-const NO_OWNER = { ok: false, code: "NO_OWNER" };
-
 const clean = (subscription) => {
   const endpoint = subscription?.endpoint;
   const p256dh = subscription?.keys?.p256dh;
@@ -43,107 +41,61 @@ const clean = (subscription) => {
   return { endpoint, keys: { p256dh, auth } };
 };
 
-// `owner(req)` returns { kind, tz } or { kind, studentId } for the caller.
-function subscribeHandlers({ store, owner, source }) {
-  return {
-    subscribe: async (req, res) => {
-      try {
-        const sub = clean(req.body?.subscription);
-        if (!sub) return res.status(400).json(BAD_SUBSCRIPTION);
-        const who = owner(req);
-        if (!who) return res.status(401).json(NO_OWNER);
-        await store.upsert({
-          kind: who.kind,
-          tz: who.tz ?? null,
-          studentId: who.studentId ?? null,
-          ...sub,
-          createdAt: new Date(),
-        });
-        await store.trimOwner(who, MAX_PER_OWNER);
-        return res.status(200).json({ ok: true });
-      } catch (error) {
-        logWithSource(`${source}.subscribe`, error);
-        return res.status(500).json({ ok: false, message: SERVER_ERROR });
-      }
-    },
-    unsubscribe: async (req, res) => {
-      try {
-        const endpoint = req.body?.subscription?.endpoint;
-        if (typeof endpoint !== "string" || !endpoint) return res.status(400).json(BAD_SUBSCRIPTION);
-        const who = owner(req);
-        if (!who) return res.status(401).json(NO_OWNER);
-        await store.remove(endpoint, who.kind === "staff" ? { tz: who.tz } : { studentId: who.studentId });
-        return res.status(200).json({ ok: true });
-      } catch (error) {
-        logWithSource(`${source}.unsubscribe`, error);
-        return res.status(500).json({ ok: false, message: SERVER_ERROR });
-      }
-    },
-  };
-}
-
-const staffOwner = (req) => (req.actor?.tz ? { kind: "staff", tz: String(req.actor.tz) } : null);
-const sportOwner = (req) => (req.sportStudent?._id ? { kind: "sport", studentId: String(req.sportStudent._id) } : null);
-
 // VAPID needs a contact (mailto: or https:). The site's own address is used:
 // it is known on every server and is never a person's private address.
 const contactFor = (req) => {
   const host = String(req.get("host") || "").toLowerCase();
-  return /^[a-z0-9.-]+(:\d+)?$/.test(host) ? `https://${host}` : "https://tamheed.local";
+  return /^[a-z0-9.-]+(:\d+)?$/.test(host) ? `https://${host}` : "https://royal-moment.local";
 };
 
 function createPushRouter({ requireAuth, loadActor, store, push }) {
   const router = express.Router();
-  const handlers = subscribeHandlers({ store, owner: staffOwner, source: "Push" });
-
-  router.get("/key", async (req, res) => {
+  const ownerOf = (req) => (req.actor?.id ? String(req.actor.id) : null);
+  const guard = (name, fn) => async (req, res) => {
     try {
-      res.set("Cache-Control", "no-store");
-      return res.status(200).json({ ok: true, key: await push.publicKey() });
+      return await fn(req, res);
     } catch (error) {
-      logWithSource("Push.key", error);
+      logWithSource(`Push.${name}`, error);
       return res.status(500).json({ ok: false, message: SERVER_ERROR });
     }
-  });
-  router.post("/subscribe", requireAuth, loadActor, handlers.subscribe);
-  router.delete("/subscribe", requireAuth, loadActor, handlers.unsubscribe);
-  return router;
-}
+  };
 
-// The phone-notifications switch is an IT action («الإعدادات» on the IT
-// site): mounted only on /api/it. loadActor signs the caller in and sets
-// req.actor (requireIt there).
-function createPushSettingsRouter({ loadActor, requirePermission, push }) {
-  const router = express.Router();
-  router.get("/settings", loadActor, requirePermission("permissions.manage"), async (req, res) => {
-    try {
-      return res.status(200).json({ ok: true, ...(await push.status()) });
-    } catch (error) {
-      logWithSource("Push.settings", error);
-      return res.status(500).json({ ok: false, message: SERVER_ERROR });
-    }
-  });
-  router.put("/settings", loadActor, requirePermission("permissions.manage"), async (req, res) => {
-    try {
-      const enabled = req.body?.enabled;
-      if (typeof enabled !== "boolean") return res.status(400).json({ ok: false, code: "BAD_SETTING" });
-      const state = await push.setEnabled(enabled, { subject: contactFor(req), by: req.actor?.tz });
-      logWithSource("Push.settings", `phone notifications ${enabled ? "on" : "off"} by ${req.actor?.tz}`);
-      return res.status(200).json({ ok: true, ...state });
-    } catch (error) {
-      logWithSource("Push.settings", error);
-      return res.status(500).json({ ok: false, message: SERVER_ERROR });
-    }
-  });
-  return router;
-}
+  router.get("/key", guard("key", async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    return res.status(200).json({ ok: true, key: await push.publicKey() });
+  }));
 
-// The sport pair, mountable on its own (the real site wires the same
-// handlers straight into SportPortal.route.js).
-function createSportSubscribeRouter({ requireSportStudent, store }) {
-  const router = express.Router();
-  const handlers = subscribeHandlers({ store, owner: sportOwner, source: "SportPush" });
-  router.route("/subscribe").post(requireSportStudent, handlers.subscribe).delete(requireSportStudent, handlers.unsubscribe);
+  router.post("/subscribe", requireAuth, loadActor, guard("subscribe", async (req, res) => {
+    const sub = clean(req.body?.subscription);
+    if (!sub) return res.status(400).json(BAD_SUBSCRIPTION);
+    const userId = ownerOf(req);
+    if (!userId) return res.status(401).json(NO_OWNER);
+    await store.upsert({ userId, ...sub, createdAt: new Date() });
+    await store.trimOwner(userId, MAX_PER_OWNER);
+    return res.status(200).json({ ok: true });
+  }));
+
+  router.delete("/subscribe", requireAuth, loadActor, guard("unsubscribe", async (req, res) => {
+    const endpoint = req.body?.subscription?.endpoint;
+    if (typeof endpoint !== "string" || !endpoint) return res.status(400).json(BAD_SUBSCRIPTION);
+    const userId = ownerOf(req);
+    if (!userId) return res.status(401).json(NO_OWNER);
+    await store.remove(endpoint, userId);
+    return res.status(200).json({ ok: true });
+  }));
+
+  router.get("/settings", requireAuth, loadActor, guard("settings", async (req, res) => (
+    res.status(200).json({ ok: true, ...(await push.status()) })
+  )));
+
+  router.put("/settings", requireAuth, loadActor, guard("settings", async (req, res) => {
+    const enabled = req.body?.enabled;
+    if (typeof enabled !== "boolean") return res.status(400).json({ ok: false, code: "BAD_SETTING" });
+    const state = await push.setEnabled(enabled, { subject: contactFor(req), by: req.actor?.id });
+    logWithSource("Push.settings", `phone notifications ${enabled ? "on" : "off"} by ${req.actor?.id}`);
+    return res.status(200).json({ ok: true, ...state });
+  }));
+
   return router;
 }
 
@@ -153,8 +105,4 @@ const router = createPushRouter({ requireAuth, loadActor, store, push: require("
 
 module.exports = router;
 module.exports.createPushRouter = createPushRouter;
-module.exports.createPushSettingsRouter = createPushSettingsRouter;
-module.exports.createSportSubscribeRouter = createSportSubscribeRouter;
-module.exports.subscribeHandlers = subscribeHandlers;
-module.exports.sportOwner = sportOwner;
 module.exports.store = store;

@@ -5,7 +5,7 @@ const { ensureIndexes, collectionOf } = require("../../utils/ensureIndexes");
 // "alert"), payload, at. Every server process's stream reads its user's new
 // rows from here, so publishing works across processes. Rows expire after
 // 10 minutes; a client that was away longer reloads its data anyway.
-const dbName = process.env.DB_NAME || "tamheed_db";
+const dbName = process.env.DB_NAME || "royal_moment";
 const LIVE_EVENT_TTL_SECONDS = 10 * 60;
 
 const LiveEventModelDef = { dbName, collection: "LiveEvents" };

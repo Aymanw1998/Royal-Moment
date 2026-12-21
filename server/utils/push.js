@@ -1,6 +1,6 @@
 // Web push sender. The keys come from the environment (VAPID_*) or, when it
-// has none, from the PushSettings row, made on the first switch-on by an
-// admin. The admin switch turns every send off for both. `webpush`,
+// has none, from the PushSettings row, made on the first switch-on. The
+// switch turns every send off for both. `webpush`,
 // `subscriptions` and `settings` are injected so tests never touch the
 // network or the database.
 const { logWithSource } = require("../middleware/logger");
@@ -49,7 +49,7 @@ function createPush({ webpush, subscriptions, settings = null, env = process.env
 
   const publicKey = async () => (await current())?.publicKey || null;
 
-  // For the admin screen: never the keys themselves.
+  // For the settings screen: never the keys themselves.
   async function status() {
     const { keys, keysFrom } = describe(await readRow());
     return { enabled: Boolean(keys), keysFrom };
@@ -116,13 +116,9 @@ function createPush({ webpush, subscriptions, settings = null, env = process.env
     publicKey,
     status,
     setEnabled,
-    sendToStaff: async (tzs, payload) => {
-      const keys = tzs?.length ? await current() : null;
-      return keys ? deliver(keys, await subscriptions.listStaff(tzs.map(String)), payload) : NONE;
-    },
-    sendToStudents: async (studentIds, payload) => {
-      const keys = studentIds?.length ? await current() : null;
-      return keys ? deliver(keys, await subscriptions.listStudents(studentIds.map(String)), payload) : NONE;
+    sendToUsers: async (userIds, payload) => {
+      const keys = userIds?.length ? await current() : null;
+      return keys ? deliver(keys, await subscriptions.listUsers(userIds.map(String)), payload) : NONE;
     },
   };
 }

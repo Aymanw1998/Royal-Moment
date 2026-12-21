@@ -1,31 +1,29 @@
-// The recycle bin (owner, 2026-11-16). A delete puts the record here and
-// removes it from its own collection; for 30 days it can be restored (also by
-// the "تراجع" button shown for 8 seconds after the delete) or deleted for good.
-// After 30 days the daily job deletes it for good.
+// The recycle bin. A delete puts the record here and removes it from its own
+// collection; for 30 days it can be restored or deleted for good. After 30
+// days the daily job deletes it for good.
 //
-// Each kind's controller supplies the two steps that depend on it:
+// Each kind of record registers the two steps that depend on it
+// (registerTrashKind), from the module that owns that kind:
 //   restore(entry, req) -> { ok: true } | { ok: false, status, message }
-//   purge(entry)        -> { failed }  (files that could not be removed; 0 = done)
-// Files (a student's photo, a vehicle's Drive documents) stay until the purge,
-// so a restored record comes back whole.
-const { TrashModelDef, KEEP_DAYS, KINDS } = require("../Entities/Trash/Trash.model");
+//   purge(entry)        -> { failed }  (parts that could not be removed; 0 = done)
+const { TrashModelDef, KEEP_DAYS } = require("../Entities/Trash/Trash.model");
 const { logWithSource } = require("../middleware/logger");
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-const DEFAULT_HOOKS = {
-  student: () => require("../Entities/Student/Student.controller").trashHooks,
-  vehicle: () => require("../Entities/Vehicle/Vehicle.controller").trashHooks,
-  user: () => require("../Entities/User/User.controller").trashHooks,
-  nasheed: () => require("./nasheeds").nasheedLibrary().trashHooks,
-};
+// kind -> { restore, purge }. Empty until a kind registers.
+const TRASH_KINDS = {};
+function registerTrashKind(kind, hooks) {
+  TRASH_KINDS[kind] = hooks;
+}
 
-function createRecycleBin({ model = TrashModelDef, hooks = DEFAULT_HOOKS, now = () => new Date(), log = logWithSource } = {}) {
-  const hooksOf = (kind) => (typeof hooks[kind] === "function" ? hooks[kind]() : hooks[kind]);
+function createRecycleBin({ model = TrashModelDef, hooks = TRASH_KINDS, now = () => new Date(), log = logWithSource } = {}) {
+  const hooksOf = (kind) => hooks[kind];
+  const kindsNow = () => Object.keys(hooks);
 
   // The record as it was, before its own delete runs. Returns the bin row's id.
   async function put(kind, { refId, label, data, extras = {}, actor }) {
-    if (!KINDS.includes(kind)) throw new Error(`unknown recycle bin kind: ${kind}`);
+    if (!Object.hasOwn(hooks, kind)) throw new Error(`unknown recycle bin kind: ${kind}`);
     const created = await model.create({
       kind,
       refId: String(refId),
@@ -52,7 +50,8 @@ function createRecycleBin({ model = TrashModelDef, hooks = DEFAULT_HOOKS, now = 
     }
   }
 
-  async function list(kinds = KINDS) {
+  async function list(kinds = kindsNow()) {
+    if (!kinds.length) return [];
     const found = await model.get({ kind: { $in: kinds } });
     return (found?.result || [])
       .filter((entry) => kinds.includes(entry.kind))
@@ -98,7 +97,7 @@ const recycleBin = createRecycleBin();
 
 // Once a day (and once shortly after start).
 function startRecycleBinJob({ bin = recycleBin, setIntervalFn = setInterval, setTimeoutFn = setTimeout } = {}) {
-  // One run at a time (Codex efficiency review, 2026-12-03).
+  // One run at a time.
   const once = require("../utils/singleRun").singleRun(() => bin.purgeExpired());
   const run = () => once()
     .then((n) => n && console.log(`Recycle bin: ${n} deleted for good`))
@@ -110,4 +109,4 @@ function startRecycleBinJob({ bin = recycleBin, setIntervalFn = setInterval, set
   return timer;
 }
 
-module.exports = { createRecycleBin, recycleBin, startRecycleBinJob, KEEP_DAYS, KINDS };
+module.exports = { createRecycleBin, recycleBin, startRecycleBinJob, registerTrashKind, TRASH_KINDS, KEEP_DAYS };

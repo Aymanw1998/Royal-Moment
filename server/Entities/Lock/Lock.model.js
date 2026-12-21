@@ -3,7 +3,7 @@ const { ensureIndexes, collectionOf } = require("../../utils/ensureIndexes");
 
 // One row per locked item; `key` is unique, so only one tab can hold it.
 const LockModelDef = {
-    dbName: process.env.DB_NAME || "tamheed_db",
+    dbName: process.env.DB_NAME || "royal_moment",
 
     collections: {
         active: "Locks",

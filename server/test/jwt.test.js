@@ -24,8 +24,7 @@ function parseCookieHeader(header) {
   };
 }
 
-// The owner's rule (2026-11-01): signed in until signing out, like a phone
-// app. The refresh cookie outlives closing the browser (it has a lifetime,
+// Signed in until signing out, like a phone app. The refresh cookie outlives closing the browser (it has a lifetime,
 // the refresh token's), and each refresh starts that lifetime again.
 test('the refresh cookie is kept after the browser closes, for the refresh token lifetime', () => {
   const response = createResponse();
@@ -76,10 +75,11 @@ for (const environment of ['production', 'development']) {
 
     for (const cookie of [loginCookie, logoutCookie]) {
       assert.equal(cookie.attributes.httponly, true);
+      // The app and its API share one origin: a host-only, same-site cookie.
+      assert.equal(cookie.attributes.domain, undefined);
       if (environment === 'production') {
-        assert.equal(cookie.attributes.domain, '.tamheed-ramla.org');
         assert.equal(cookie.attributes.secure, true);
-        assert.equal(cookie.attributes.samesite, 'None');
+        assert.equal(cookie.attributes.samesite, 'Lax');
       } else {
         assert.equal(cookie.attributes.domain, undefined);
         assert.equal(cookie.attributes.secure, undefined);

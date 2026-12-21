@@ -1,19 +1,16 @@
 const api = require("../api");
 const { ensureIndexes, collectionOf } = require("../../utils/ensureIndexes");
 
-// PushSubscriptions: one row per browser/device endpoint.
-//   kind "staff" -> tz is the user's ID number; kind "sport" -> studentId.
+// PushSubscriptions: one row per browser/device endpoint, owned by a user (userId).
 const PushSubscriptionModelDef = {
-    dbName: process.env.DB_NAME || "tamheed_db",
+    dbName: process.env.DB_NAME || "royal_moment",
 
     collections: {
         active: "PushSubscriptions",
     },
 
     fields: {
-        kind: { type: "string", required: true },
-        tz: { type: "string", required: false, default: null },
-        studentId: { type: "string", required: false, default: null },
+        userId: { type: "string", required: true },
         endpoint: { type: "string", required: true },
         keys: { type: "object", required: true },
         createdAt: { type: "date", required: true },
@@ -22,19 +19,11 @@ const PushSubscriptionModelDef = {
 
 const rows = (res) => res?.result || [];
 
-PushSubscriptionModelDef.listStaff = async function (tzs) {
-    if (!tzs?.length) return [];
+PushSubscriptionModelDef.listUsers = async function (userIds) {
+    if (!userIds?.length) return [];
     return rows(await api.read({
         dbName: this.dbName, collection: this.collections.active,
-        filter: { kind: "staff", tz: { $in: tzs.map(String) } },
-    }));
-};
-
-PushSubscriptionModelDef.listStudents = async function (studentIds) {
-    if (!studentIds?.length) return [];
-    return rows(await api.read({
-        dbName: this.dbName, collection: this.collections.active,
-        filter: { kind: "sport", studentId: { $in: studentIds.map(String) } },
+        filter: { userId: { $in: userIds.map(String) } },
     }));
 };
 
@@ -47,18 +36,16 @@ PushSubscriptionModelDef.upsert = async function (doc) {
     });
 };
 
-// `owner` ({ tz } or { studentId }) limits the delete to the caller's own row.
-PushSubscriptionModelDef.remove = async function (endpoint, owner = {}) {
+// `userId`, when given, limits the delete to the caller's own row.
+PushSubscriptionModelDef.remove = async function (endpoint, userId = null) {
     const filter = { endpoint };
-    if (owner.tz) filter.tz = String(owner.tz);
-    if (owner.studentId) filter.studentId = String(owner.studentId);
+    if (userId) filter.userId = String(userId);
     return await api.delete({ dbName: this.dbName, collection: this.collections.active, filter });
 };
 
-// Keeps the owner's newest `max` subscriptions; the oldest are deleted.
-PushSubscriptionModelDef.trimOwner = async function (owner, max) {
-    const filter = owner.kind === "staff" ? { kind: "staff", tz: String(owner.tz) } : { kind: "sport", studentId: String(owner.studentId) };
-    const list = rows(await api.read({ dbName: this.dbName, collection: this.collections.active, filter }));
+// Keeps the user's newest `max` subscriptions; the oldest are deleted.
+PushSubscriptionModelDef.trimOwner = async function (userId, max) {
+    const list = rows(await api.read({ dbName: this.dbName, collection: this.collections.active, filter: { userId: String(userId) } }));
     if (list.length <= max) return 0;
     const oldest = list.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt)).slice(0, list.length - max);
     for (const row of oldest) await this.remove(row.endpoint);

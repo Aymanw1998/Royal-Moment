@@ -3,23 +3,23 @@
 //     when another browser tab (X-Client-Id) holds the item's lock.
 //   checkVersion(current, req): null, or the 409 STALE body when the save is
 //     based on an older `updatedAt` than the stored one.
-//   assertFree(key): for callers without a tab (the assistant): throws an
-//     Error with status 423 and `holder` when anyone holds the key.
-const { actorRef, lockOwner, SYSTEM_ACTOR, SYSTEM_ACTOR_NAME } = require("../utils/permissions");
-const LOCKED_MESSAGE = "هذا العنصر مفتوح الآن لدى مستخدم آخر";
+//   assertFree(key): for callers without a tab (a job): throws an Error with
+//     status 423 and `holder` when anyone holds the key.
+const { actorRef, lockOwner, SYSTEM_ACTOR, SYSTEM_ACTOR_NAME } = require("../utils/actor");
+const LOCKED_MESSAGE = "הפריט פתוח כרגע אצל משתמש אחר";
 
-// «هذا العنصر مفتوح الآن لدى <الاسم الكامل> (<رقم الهوية>)», without «()» when tz is empty.
+// "<the holder's full name> (<ID number>)", without "()" when tz is empty.
 function lockedMessage(holder) {
   const name = String(holder?.name || "").trim();
   if (!name) return LOCKED_MESSAGE;
   const tz = String(holder?.tz || "").trim();
-  return `هذا العنصر مفتوح الآن لدى ${name}${tz ? ` (${tz})` : ""}`;
+  return `הפריט פתוח כרגע אצל ${name}${tz ? ` (${tz})` : ""}`;
 }
 
-// «تم تعديل هذا العنصر من قِبل <الاسم> أثناء غيابك.»
+// Who changed the item while this tab was away.
 function staleMessage(current) {
-  const name = String(current?.updatedByName || "").trim() || "مستخدم آخر";
-  return `تم تعديل هذا العنصر من قِبل ${name} أثناء غيابك.`;
+  const name = String(current?.updatedByName || "").trim() || "משתמש אחר";
+  return `הפריט נערך על ידי ${name} בזמן שלא היית כאן.`;
 }
 
 function createLockGuard({ locks, logError = () => {} }) {
@@ -34,7 +34,7 @@ function createLockGuard({ locks, logError = () => {} }) {
       return next();
     } catch (error) {
       logError("lockGuard.requireFreeOrMine", error);
-      return res.status(500).json({ ok: false, message: "حدث خطأ غير متوقع، حاول مرة أخرى" });
+      return res.status(500).json({ ok: false, message: "אירעה שגיאה בלתי צפויה. נסו שוב" });
     }
   };
 
@@ -122,13 +122,12 @@ const guard = createLockGuard({
 });
 
 // Who holds `key`, unless it is free or held by this tab (clientId): for a
-// controller that also writes items other than its route's own (a player
-// save changes the rosters of sport lessons). lockedAnswer is the 423 body.
+// controller that also writes items other than its route's own.
+// lockedAnswer is the 423 body.
 const holderOf = (key, clientId) => lazyLocks().holderOf(key, clientId ?? null);
 const lockedAnswer = (holder) => ({ ok: false, code: "LOCKED", holder, message: lockedMessage(holder) });
 
-// Hold all affected programs before changing a student's responsible guide.
-// Sorting avoids lock-order inversions; preserve a lock already held by this tab.
+// Hold several items for one write. Sorting avoids lock-order inversions; preserve a lock already held by this tab.
 async function holdItemLocks(locks, keys, req) {
   const clientId = req.get?.("X-Client-Id") || require("crypto").randomUUID();
   const release = [];

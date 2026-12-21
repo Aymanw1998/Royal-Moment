@@ -1,8 +1,5 @@
-// The authenticated live channel: POST /api/live/ticket hands a signed-in user
-// a single-use 60 s ticket; GET /api/live/stream?ticket= streams only that
-// user's LiveEvents (read from the database, so any server process works).
-// The old open /api/events channel is gone, and storage changes reach only
-// the people who can see the entry.
+// The signed-in live channel: tickets, the SSE stream, the bus and the
+// overlap cursor, and the fatal shutdown that ends the open streams.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const http = require("node:http");
@@ -10,18 +7,13 @@ const path = require("node:path");
 const test = require("node:test");
 const express = require("express");
 
-const { createLoadActor } = require("../middleware/permissionMiddleware");
+const { createLoadActor } = require("../middleware/loadActor");
 const { createLiveRouter } = require("../Entities/Live/Live.route");
 const { LIVE_TICKET_INDEXES } = require("../Entities/Live/LiveTicket.model");
 const { LIVE_EVENT_INDEXES } = require("../Entities/Live/LiveEvent.model");
 const { createLiveBus } = require("../services/liveBus");
-const { createStorageRecipients } = require("../services/storageRecipients");
 const { ensureIndexes } = require("../utils/ensureIndexes");
 const { createOverlapCursor } = require("../services/overlapCursor");
-const { actorFor } = require("./helpers/actors");
-const { loadStorageController } = require("./helpers/storageController");
-
-const SYSTEM_TZ = "SYS-TEST";
 
 /* ---------------- in-memory stand-ins for the two collections ---------------- */
 
@@ -59,17 +51,18 @@ async function startApp({ users, clock = { now: Date.now() }, options = {} }) {
   const tickets = ticketStore();
   const events = eventStore();
   const bus = createLiveBus({ model: events, now: () => new Date(clock.now) });
-  const loadActor = createLoadActor({ systemTz: SYSTEM_TZ, findActiveUserByTz: async (tz) => users[tz] || null });
+  const findById = async (id) => Object.values(users).find((u) => u._id === id) || null;
+  const loadActor = createLoadActor({ users: { findById } });
   const requireAuth = (req, res, next) => {
     const tz = req.headers["x-tz"];
     if (!tz) return res.status(401).json({ code: "NO_TOKEN" });
-    req.user = { tz, iat: Math.floor(clock.now / 1000) };
+    req.user = { id: users[tz]?._id || "nobody", cv: 0 };
     return next();
   };
   const app = express();
   const router = createLiveRouter({
     requireAuth, loadActor, tickets, events,
-    now: () => clock.now, pollMs: 15, pingMs: 30, startAt: () => 0, visibleStudentIds: async () => null, ...options,
+    now: () => clock.now, pollMs: 15, pingMs: 30, startAt: () => 0, ...options,
   });
   app.use("/api/live", router);
   const server = http.createServer(app);
@@ -105,8 +98,8 @@ const parseEvents = (text) => text.split("\n\n").map((block) => {
   return event && { event: event.slice(7), data: JSON.parse(data.slice(6)) };
 }).filter(Boolean);
 
-const userA = { tz: "u-a", firstname: "Aa", lastname: "Aa", role: "مرشد" };
-const userB = { tz: "u-b", firstname: "Bb", lastname: "Bb", role: "مرشد" };
+const userA = { _id: "a".repeat(24), tz: "u-a", firstName: "Aa", lastName: "Aa", active: true, credentialVersion: 0 };
+const userB = { _id: "b".repeat(24), tz: "u-b", firstName: "Bb", lastName: "Bb", active: true, credentialVersion: 0 };
 
 /* ---------------- tickets and the stream ---------------- */
 
@@ -119,6 +112,8 @@ test("a signed-in user gets a ticket; only its hash is stored", async () => {
     assert.ok(typeof body.ticket === "string" && body.ticket.length >= 32);
     assert.equal(tickets.docs.length, 1);
     assert.equal(tickets.docs[0].tz, userA.tz);
+    assert.equal(tickets.docs[0].userId, userA._id);
+    assert.equal(tickets.docs[0].cv, 0);
     assert.ok(!JSON.stringify(tickets.docs).includes(body.ticket), "raw ticket stored");
     assert.equal((await fetch(`${base}/api/live/ticket`, { method: "POST" })).status, 401);
   } finally { server.close(); }
@@ -127,12 +122,12 @@ test("a signed-in user gets a ticket; only its hash is stored", async () => {
 test("a ticket works once; the second use is 401", async () => {
   const { server, base, bus } = await startApp({ users: { [userA.tz]: { ...userA } } });
   try {
-    await bus.publish(userA.tz, "storage", { action: "file_renamed" });
+    await bus.publish(userA.tz, "change", { action: "file_renamed" });
     const { body } = await getTicket(base, userA.tz);
     const first = await readStream(base, body.ticket);
     assert.equal(first.status, 200);
     assert.match(first.type, /text\/event-stream/);
-    assert.deepEqual(parseEvents(first.text), [{ event: "storage", data: { action: "file_renamed" } }]);
+    assert.deepEqual(parseEvents(first.text), [{ event: "change", data: { action: "file_renamed" } }]);
     const second = await readStream(base, body.ticket);
     assert.equal(second.status, 401);
     assert.equal(second.body.code, "TICKET_INVALID");
@@ -163,8 +158,8 @@ test("user A's ticket never yields user B's events", async () => {
   const users = { [userA.tz]: { ...userA }, [userB.tz]: { ...userB } };
   const { server, base, bus } = await startApp({ users });
   try {
-    await bus.publish(userB.tz, "storage", { action: "secret-b" });
-    await bus.publish(userA.tz, "storage", { action: "mine-a" });
+    await bus.publish(userB.tz, "change", { action: "secret-b" });
+    await bus.publish(userA.tz, "change", { action: "mine-a" });
     const { body } = await getTicket(base, userA.tz);
     const res = await readStream(base, body.ticket, 350);
     assert.equal(res.status, 200);
@@ -177,29 +172,35 @@ test("events published while connected arrive, and a ping comment keeps the stre
   const { server, base, bus } = await startApp({ users: { [userA.tz]: { ...userA } } });
   try {
     const { body } = await getTicket(base, userA.tz);
-    setTimeout(() => bus.publish(userA.tz, "storage", { action: "later" }), 40);
+    setTimeout(() => bus.publish(userA.tz, "change", { action: "later" }), 40);
     const res = await readStream(base, body.ticket, 350);
     assert.deepEqual(parseEvents(res.text).map((e) => e.data.action), ["later"]);
     assert.match(res.text, /^: ping$/m);
   } finally { server.close(); }
 });
 
-test("a locked or no-longer-active user's ticket is refused", async () => {
-  const users = { [userA.tz]: { ...userA }, [userB.tz]: { ...userB } };
+test("a disabled or deleted user's ticket is refused, and a password change ends it", async () => {
+  const c = { ...userA, _id: "c".repeat(24), tz: "u-c" };
+  const users = { [userA.tz]: { ...userA }, [userB.tz]: { ...userB }, [c.tz]: c };
   const { server, base } = await startApp({ users });
   try {
     const a = (await getTicket(base, userA.tz)).body.ticket;
     const b = (await getTicket(base, userB.tz)).body.ticket;
-    users[userA.tz].lockedAt = new Date();
+    const cTicket = (await getTicket(base, c.tz)).body.ticket;
+    users[userA.tz].active = false;
     delete users[userB.tz];
-    const locked = await readStream(base, a);
-    assert.equal(locked.status, 423);
-    assert.equal(locked.body.code, "ACCOUNT_LOCKED");
+    users[c.tz].credentialVersion = 1;
+    const disabled = await readStream(base, a);
+    assert.equal(disabled.status, 401);
+    assert.equal(disabled.body.code, "USER_NOT_FOUND");
     const gone = await readStream(base, b);
     assert.equal(gone.status, 401);
-    assert.equal(gone.body.code, "NO_ACTIVE");
-    // A locked user cannot get a ticket either.
-    assert.equal((await getTicket(base, userA.tz)).status, 423);
+    assert.equal(gone.body.code, "USER_NOT_FOUND");
+    const changed = await readStream(base, cTicket);
+    assert.equal(changed.status, 401);
+    assert.equal(changed.body.code, "SESSION_ENDED");
+    // A disabled user cannot get a ticket either.
+    assert.equal((await getTicket(base, userA.tz)).status, 401);
   } finally { server.close(); }
 });
 
@@ -207,12 +208,12 @@ test("events whose ids arrive out of order are each delivered exactly once", asy
   const clock = { now: Date.UTC(2026, 9, 20, 10, 0, 0) };
   const { server, base, bus, events } = await startApp({ users: { [userA.tz]: { ...userA } }, clock });
   try {
-    await bus.publish(userA.tz, "storage", { action: "second" }); // _id 000001
+    await bus.publish(userA.tz, "change", { action: "second" }); // _id 000001
     const { body } = await getTicket(base, userA.tz);
     // Another process commits a row with a smaller _id and an earlier "at"
     // after this stream has already polled past it.
     setTimeout(() => {
-      events.docs.push({ _id: "000000", recipientTz: userA.tz, type: "storage", payload: { action: "first" }, at: new Date(clock.now - 5000) });
+      events.docs.push({ _id: "000000", recipientTz: userA.tz, type: "change", payload: { action: "first" }, at: new Date(clock.now - 5000) });
       clock.now += 5000;
     }, 60);
     const res = await readStream(base, body.ticket, 300);
@@ -220,18 +221,18 @@ test("events whose ids arrive out of order are each delivered exactly once", asy
   } finally { server.close(); }
 });
 
-test("the stream re-checks the user and ends once they are locked", async () => {
+test("the stream re-checks the user and ends once they are disabled", async () => {
   const users = { [userA.tz]: { ...userA } };
   const { server, base } = await startApp({ users, options: { recheckEveryPolls: 2 } });
   try {
     const { body } = await getTicket(base, userA.tz);
-    setTimeout(() => { users[userA.tz].lockedAt = new Date(); }, 40);
+    setTimeout(() => { users[userA.tz].active = false; }, 40);
     const res = await readStream(base, body.ticket, 1000);
-    assert.equal(res.ended, true, "stream still open after the user was locked");
+    assert.equal(res.ended, true, "stream still open after the user was disabled");
   } finally { server.close(); }
 });
 
-test("the stream re-checks the user and ends once they leave the active room", async () => {
+test("the stream re-checks the user and ends once they are deleted", async () => {
   const users = { [userA.tz]: { ...userA } };
   const { server, base } = await startApp({ users, options: { recheckEveryPolls: 2 } });
   try {
@@ -312,14 +313,14 @@ test("liveBus writes one LiveEvent per distinct recipient", async () => {
   const events = eventStore();
   const at = new Date(Date.UTC(2026, 9, 20));
   const bus = createLiveBus({ model: events, now: () => at });
-  await bus.publish("t1", "storage", { action: "x" });
-  await bus.publishToMany(["t2", "t3", "t2", "", null], "storage", { action: "y" });
+  await bus.publish("t1", "change", { action: "x" });
+  await bus.publishToMany(["t2", "t3", "t2", "", null], "change", { action: "y" });
   assert.deepEqual(events.docs.map(({ _id, ...d }) => d), [
-    { recipientTz: "t1", type: "storage", payload: { action: "x" }, at },
-    { recipientTz: "t2", type: "storage", payload: { action: "y" }, at },
-    { recipientTz: "t3", type: "storage", payload: { action: "y" }, at },
+    { recipientTz: "t1", type: "change", payload: { action: "x" }, at },
+    { recipientTz: "t2", type: "change", payload: { action: "y" }, at },
+    { recipientTz: "t3", type: "change", payload: { action: "y" }, at },
   ]);
-  await bus.publish("", "storage", {});
+  await bus.publish("", "change", {});
   assert.equal(events.docs.length, 3);
 });
 
@@ -334,125 +335,6 @@ test("ensureIndexes passes index options (TTL) through, and the live collections
   assert.equal(ttl(LIVE_TICKET_INDEXES), 60);
   assert.equal(ttl(LIVE_EVENT_INDEXES), 600);
   assert.ok(LIVE_EVENT_INDEXES.some((i) => i.key.recipientTz === 1 && i.key.at === 1));
-});
-
-/* ---------------- who hears about a storage change ---------------- */
-
-const OWNER = { _id: "1".repeat(24), tz: "300000007", firstname: "Ow", lastname: "Ner", roles: ["مرشد"] };
-const SHAREE = { _id: "2".repeat(24), tz: "400000005", firstname: "Sh", lastname: "Are", roles: ["مرشد"] };
-const MANAGER = { _id: "3".repeat(24), tz: "500000003", firstname: "Ma", lastname: "Nager", roles: ["ادارة"] };
-const OUTSIDER = { _id: "4".repeat(24), tz: "600000001", firstname: "Ou", lastname: "Tsider", roles: ["مرشد"] };
-const SYSTEM = { _id: "5".repeat(24), tz: SYSTEM_TZ, firstname: "Sys", lastname: "Tem", roles: ["ادارة"] };
-const PEOPLE = [OWNER, SHAREE, MANAGER, OUTSIDER, SYSTEM];
-
-test("storage recipients: folder owner, people it is shared with, files.manageAll holders; never the system account", async () => {
-  const entries = {
-    [`users/${OWNER.tz}/docs`]: [{ ownerId: OWNER._id, sharedWith: [{ userId: SHAREE._id, role: "read" }, { userId: SYSTEM._id }] }],
-  };
-  const recipients = createStorageRecipients({
-    listActiveUsers: async () => PEOPLE,
-    findEntriesByPath: async (p) => entries[p] || [],
-    folderCandidatesOf: (u) => [`users/${u.tz}`],
-    systemTz: SYSTEM_TZ,
-  });
-  const sorted = (list) => [...list].sort();
-  assert.deepEqual(sorted(await recipients([`users/${OWNER.tz}/docs/a.pdf`])), sorted([OWNER.tz, SHAREE.tz, MANAGER.tz]));
-  assert.deepEqual(sorted(await recipients(["Trips/plan.pdf"])), [MANAGER.tz]);
-  assert.deepEqual(sorted(await recipients(["Trips"], { extraTzs: [OUTSIDER.tz, SYSTEM_TZ, "nobody"] })), sorted([MANAGER.tz, OUTSIDER.tz]));
-});
-
-async function withSystemTz(fn) {
-  const had = Object.hasOwn(process.env, "SYSTEM_ADMIN_TZ");
-  const previous = process.env.SYSTEM_ADMIN_TZ;
-  process.env.SYSTEM_ADMIN_TZ = SYSTEM_TZ;
-  try { return await fn(); } finally { if (had) process.env.SYSTEM_ADMIN_TZ = previous; else delete process.env.SYSTEM_ADMIN_TZ; }
-}
-
-const ownerReq = (body) => ({ user: { tz: OWNER.tz, roles: OWNER.roles }, actor: actorFor(OWNER), body, params: {}, query: {} });
-const createRes = () => ({ statusCode: 200, status(c) { this.statusCode = c; return this; }, json(v) { this.body = v; return this; } });
-
-test("a storage rename is published only to the owner, the sharee and files.manageAll holders", async () => {
-  await withSystemTz(async () => {
-    const seed = [
-      { type: "folder", name: "docs", relativePath: `tamheed_db/root/users/${OWNER.tz}/docs`, ownerId: OWNER._id,
-        sharedWith: [{ userId: SHAREE._id, role: "read" }] },
-      { type: "file", name: "a.pdf", relativePath: `tamheed_db/root/users/${OWNER.tz}/docs/a.pdf`, ownerId: OWNER._id, sharedWith: [] },
-    ];
-    const { controller, published } = loadStorageController(seed, { users: PEOPLE });
-    const out = createRes();
-    await controller.renameFile(ownerReq({ relativePath: "docs/a.pdf", newName: "b.pdf" }), out);
-    assert.equal(out.statusCode, 200);
-    assert.equal(published.length, 1);
-    const [event] = published;
-    assert.equal(event.type, "storage");
-    assert.equal(event.payload.action, "file_renamed");
-    assert.deepEqual([...event.tzs].sort(), [OWNER.tz, SHAREE.tz, MANAGER.tz].sort());
-  });
-});
-
-test("a delete reaches the people who could see the entry before it was removed", async () => {
-  await withSystemTz(async () => {
-    const seed = [
-      { type: "file", name: "a.pdf", relativePath: `tamheed_db/root/users/${OWNER.tz}/a.pdf`, ownerId: OWNER._id,
-        sharedWith: [{ userId: SHAREE._id, role: "read" }] },
-    ];
-    const { controller, published } = loadStorageController(seed, { users: PEOPLE });
-    const out = createRes();
-    await controller.deleteEntry(ownerReq({ relativePath: "a.pdf" }), out);
-    assert.equal(out.statusCode, 200);
-    assert.equal(published.length, 1);
-    assert.equal(published[0].payload.action, "entry_deleted");
-    assert.deepEqual([...published[0].tzs].sort(), [OWNER.tz, SHAREE.tz, MANAGER.tz].sort());
-  });
-});
-
-/* ---------------- AiAlerts on the stream ---------------- */
-
-test("the stream also pushes the user's own unread AiAlerts as `alert` events, each once", async () => {
-  const rows = [];
-  const alerts = {
-    async since(recipientTz, from, limit) {
-      return rows.filter((r) => r.recipientTz === recipientTz && !r.readAt && new Date(r.at) >= new Date(from)).slice(0, limit);
-    },
-  };
-  const text = { ar: "تنبيه", he: "התראה", en: "Alert" };
-  rows.push({ _id: "a1", recipientTz: userA.tz, type: "report_missing", severity: "important", text, link: "/reports", dedupKey: "k1", readAt: null, at: new Date(1000) });
-  rows.push({ _id: "a2", recipientTz: userB.tz, type: "report_missing", severity: "important", text, link: "/reports", dedupKey: "k2", readAt: null, at: new Date(1000) });
-  rows.push({ _id: "a3", recipientTz: userA.tz, type: "report_missing", severity: "info", text, link: "/reports", dedupKey: "k3", readAt: new Date(2000), at: new Date(1000) });
-  const { server, base } = await startApp({ users: { [userA.tz]: { ...userA }, [userB.tz]: { ...userB } }, options: { alerts } });
-  try {
-    const { body } = await getTicket(base, userA.tz);
-    const res = await readStream(base, body.ticket, 120);
-    const got = parseEvents(res.text).filter((e) => e.event === "alert");
-    assert.deepEqual(got, [{ event: "alert", data: { id: "a1", type: "report_missing", severity: "important", text, link: "/reports", at: new Date(1000).toISOString() } }]);
-  } finally { server.close(); }
-});
-
-test("the stream pushes only alert types the user may still see, re-read at each re-check", async () => {
-  const rows = [];
-  const alerts = {
-    async since(recipientTz, from, limit) {
-      return rows.filter((r) => r.recipientTz === recipientTz && !r.readAt && new Date(r.at) >= new Date(from)).slice(0, limit);
-    },
-  };
-  const text = { ar: "تنبيه", he: "התראה", en: "Alert" };
-  const clock = { now: Date.UTC(2026, 9, 20, 10, 0, 0) };
-  const row = (id, type) => ({ _id: id, recipientTz: userA.tz, type, severity: "info", text, link: "/", dedupKey: id, readAt: null, at: new Date(clock.now) });
-  rows.push(row("w1", "user_waiting"), row("r1", "report_missing"));
-  const users = { [userA.tz]: { ...userA } };
-  const { server, base } = await startApp({ users, clock, options: { alerts, recheckEveryPolls: 1 } });
-  try {
-    const { body } = await getTicket(base, userA.tz);
-    // A guide (no users.approve) sees only their own report alert; once granted
-    // users.approve, the next re-check lets the new waiting-room alert through.
-    setTimeout(() => {
-      users[userA.tz].permissionGrants = ["users.approve"];
-      rows.push(row("w2", "user_waiting"));
-    }, 60);
-    const res = await readStream(base, body.ticket, 300);
-    const ids = parseEvents(res.text).filter((e) => e.event === "alert").map((e) => e.data.id);
-    assert.deepEqual(ids, ["r1", "w2"]);
-  } finally { server.close(); }
 });
 
 /* ---------------- shutdown, payloads, reads (final-review fixes) ---------------- */
@@ -514,27 +396,6 @@ test("server.js uses the fatal shutdown for unhandled rejections", () => {
   assert.match(source, /createFatalShutdown/);
   assert.doesNotMatch(source, /httpServer\.close\(\(\) => process\.exit\(1\)\)/);
 });
-
-test("a storage live event carries only module, action and ts (no tz, no path)", async () => {
-  await withSystemTz(async () => {
-    const seed = [
-      { type: "folder", name: "docs", relativePath: `tamheed_db/root/users/${OWNER.tz}/docs`, ownerId: OWNER._id, sharedWith: [] },
-      { type: "file", name: "a.pdf", relativePath: `tamheed_db/root/users/${OWNER.tz}/docs/a.pdf`, ownerId: OWNER._id, sharedWith: [] },
-    ];
-    const { controller, published } = loadStorageController(seed, { users: PEOPLE });
-    await controller.shareEntry(ownerReq({ relativePath: "docs/a.pdf", targetTz: SHAREE.tz, role: "read" }), createRes());
-    await controller.unshareEntry(ownerReq({ relativePath: "docs/a.pdf", targetTz: SHAREE.tz }), createRes());
-    await controller.renameFile(ownerReq({ relativePath: "docs/a.pdf", newName: "b.pdf" }), createRes());
-    assert.deepEqual(published.map((p) => p.payload.action), ["entry_shared", "entry_unshared", "file_renamed"]);
-    for (const { payload } of published) {
-      assert.deepEqual(Object.keys(payload).sort(), ["action", "module", "ts"]);
-      assert.equal(payload.module, "storage");
-    }
-    // The share still reaches the new sharee.
-    assert.ok(published[0].tzs.includes(SHAREE.tz));
-  });
-});
-
 test("LiveEvent.since reads with readSorted (no count on every poll)", async () => {
   const api = require("../Entities/api");
   const { LiveEventModelDef } = require("../Entities/Live/LiveEvent.model");
