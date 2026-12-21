@@ -7,7 +7,7 @@ import { ExpirationPlugin } from "workbox-expiration";
 import { shouldCache } from "./pwa/shouldCache";
 import { freshNavigation } from "./pwa/freshNavigation";
 
-const API_CACHE = "tamheed-api";
+const API_CACHE = "royal-moment-api";
 const ICON = "/icons/icon-192.png";
 
 clientsClaim();

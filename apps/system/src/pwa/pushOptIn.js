@@ -1,5 +1,5 @@
-// Phone notifications for staff: subscribes this device to Web Push and tells
-// the server. Needs the service worker (production builds only).
+// Phone notifications: subscribes this device to Web Push and tells the
+// server. Needs the service worker (production builds only).
 import api from "../WebServer/services/api";
 
 export const pushSupported = () =>
@@ -37,7 +37,7 @@ export async function isSubscribed() {
 }
 
 // Resolves { ok: true } or { ok: false, reason: "denied" | "unavailable" | "failed" }.
-export async function subscribeStaff() {
+export async function subscribeDevice() {
   try {
     if (!pushSupported()) return { ok: false, reason: "unavailable" };
     if ((await Notification.requestPermission()) !== "granted") return { ok: false, reason: "denied" };
@@ -82,7 +82,7 @@ export async function dropDevicePush() {
 
 // Re-sends an existing browser subscription (idempotent on the server), so a
 // failed earlier POST is repaired. Best effort.
-export async function resyncStaff() {
+export async function resyncDevice() {
   try {
     if (!pushSupported()) return;
     const { sub } = await currentSubscription();
@@ -91,7 +91,7 @@ export async function resyncStaff() {
 }
 
 // Best effort: the device stops receiving even if the server cannot be reached.
-export async function unsubscribeStaff() {
+export async function unsubscribeDevice() {
   try {
     if (!pushSupported()) return { ok: true };
     const { sub } = await currentSubscription();
@@ -106,14 +106,22 @@ export async function unsubscribeStaff() {
   }
 }
 
-// Whether the system sends phone notifications at all (an admin switch on the
-// server: the key is null while it is off). False on any failure.
-export async function pushOnServer() {
+// The system-wide switch (GET/PUT /push/settings). { ok, enabled }; ok:false on any failure.
+export async function getPushSettings() {
   try {
-    const { data } = await api.get("/push/key");
-    return Boolean(data?.ok && data.key);
+    const { data } = await api.get("/push/settings");
+    return { ok: Boolean(data?.ok), enabled: data?.enabled === true };
   } catch {
-    return false;
+    return { ok: false, enabled: false };
+  }
+}
+
+export async function setPushSettings(enabled) {
+  try {
+    const { data } = await api.put("/push/settings", { enabled: Boolean(enabled) });
+    return { ok: Boolean(data?.ok), enabled: data?.enabled === true };
+  } catch {
+    return { ok: false, enabled: !enabled };
   }
 }
 

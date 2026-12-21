@@ -1,6 +1,7 @@
 import React, { forwardRef } from "react";
 import styles from "./Button.module.css";
 import Icon from "./Icon";
+import { t } from "../../i18n/I18nContext";
 
 const VARIANT_CLASS = {
   primary: styles.primary,
@@ -18,7 +19,7 @@ const Button = forwardRef(function Button(
     loading = false,
     // success: a short confirmation in the button itself (useSavedFlash).
     success = false,
-    successLabel = "تم الحفظ",
+    successLabel = t("common.saved"),
     disabled = false,
     type = "button",
     className = "",

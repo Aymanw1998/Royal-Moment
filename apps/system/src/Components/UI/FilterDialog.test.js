@@ -4,8 +4,7 @@ import FilterDialog from "./FilterDialog";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-// Owner, 2026-11-03: on every screen the filters sit in a window opened by a
-// «فلتر» button, and the word is «فلتر» (not «تصفية»).
+// The filters sit in a window opened by a "סינון" button.
 let host, root;
 const render = async (ui) => {
   host = document.createElement("div");
@@ -33,52 +32,52 @@ function Live() {
   );
 }
 
-test("the filters stay hidden until «فلتر» opens them, and «إغلاق» closes the window", async () => {
+test("the filters stay hidden until «סינון» opens them, and «סגירה» closes the window", async () => {
   await render(<Live />);
   expect(dialog()).toBeNull();
   expect(document.querySelector('select[aria-label="room"]')).toBeNull();
-  await click(button("فلتر"));
+  await click(button("סינון"));
   expect(dialog()).not.toBeNull();
-  expect(dialog().querySelector("h3").textContent).toBe("فلتر");
+  expect(dialog().querySelector("h3").textContent).toBe("סינון");
   expect(dialog().querySelector('select[aria-label="room"]')).not.toBeNull();
-  await click(button("إغلاق"));
+  await click(button("סגירה"));
   expect(dialog()).toBeNull();
 });
 
-test("the button counts active filters, and «مسح الفلتر» beside it clears them", async () => {
+test("the button counts active filters, and «ניקוי הסינון» beside it clears them", async () => {
   await render(<Live />);
-  expect(button("مسح الفلتر")).toBeUndefined();
-  await click(button("فلتر"));
+  expect(button("ניקוי הסינון")).toBeUndefined();
+  await click(button("סינון"));
   const select = dialog().querySelector("select");
   await act(async () => {
     select.value = "a";
     select.dispatchEvent(new Event("change", { bubbles: true }));
   });
-  await click(button("إغلاق"));
+  await click(button("סגירה"));
   expect(document.querySelector('[data-tour="x-filter"]').textContent).toContain("1");
   await click(document.querySelector('[data-tour="x-clear"]'));
   expect(host.querySelector('[data-testid="room"]').textContent).toBe("all");
-  expect(button("مسح الفلتر")).toBeUndefined();
+  expect(button("ניקוי הסינון")).toBeUndefined();
 });
 
 test("Escape closes the window", async () => {
   await render(<Live />);
-  await click(button("فلتر"));
+  await click(button("סינון"));
   await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
   expect(dialog()).toBeNull();
 });
 
-test("with onApply the window is a form: «تطبيق» applies and closes", async () => {
+test("with onApply the window is a form: «החלה» applies and closes", async () => {
   const onApply = jest.fn();
   await render(<FilterDialog onApply={onApply}><input aria-label="q" /></FilterDialog>);
-  await click(button("فلتر"));
-  await click(button("تطبيق"));
+  await click(button("סינון"));
+  await click(button("החלה"));
   expect(onApply).toHaveBeenCalledTimes(1);
   expect(dialog()).toBeNull();
 });
 
 test("label names the button and the window (the same window, for other uses)", async () => {
-  await render(<FilterDialog label="معلومات التخزين"><p>x</p></FilterDialog>);
-  await click(button("معلومات التخزين"));
-  expect(dialog().querySelector("h3").textContent).toBe("معلومات التخزين");
+  await render(<FilterDialog label="מידע על האחסון"><p>x</p></FilterDialog>);
+  await click(button("מידע על האחסון"));
+  expect(dialog().querySelector("h3").textContent).toBe("מידע על האחסון");
 });

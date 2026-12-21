@@ -11,21 +11,9 @@ export const setUnsavedChanges = (value) => {
 
 export const getUnsavedChanges = () => state;
 
-// Pages whose edits a navigation away could lose.
-export const EDIT_PATTERNS = [
-  /^\/association-rules$/,
-  // A student, user or lesson opens on a read-only page (/x/:id); its form is
-  // /x/new or /x/:id/edit.
-  /^\/students\/(new|[^/]+\/edit)$/,
-  /^\/users\/(new|[^/]+\/edit)$/,
-  /^\/lessons\/(new|[^/]+\/edit)$/,
-  /^\/reports\/[^/]+$/,
-  /^\/weekly-tasks\/manage$/,
-  /^\/vehicles\/(new|[^/]+)$/,
-  /^\/subs\/(new|[^/]+)$/,
-  /^\/selectSubfor\/[^/]+$/,
-  /^\/regnextmonth$/,
-];
+// Pages whose edits a navigation away could lose. Every record opens on a
+// read-only page (/x/:id); its form is /x/new or /x/:id/edit.
+export const EDIT_PATTERNS = [/^\/[^/]+\/(new|(?!new\/)[^/]+\/edit)$/];
 
 // Leaving `pathname` needs a confirmation: an edit page that has unsaved edits or
 // does not report (null). Only a page that says "nothing to lose" (false) is let go.

@@ -1,4 +1,4 @@
-import { installPlatform, canPromptInstall, promptInstall, subscribeInstall, openInstallGuide, onInstallGuide } from "./installState";
+import { installPlatform, canPromptInstall, promptInstall, subscribeInstall, openInstallHelp, onInstallHelp } from "./installState";
 
 // "Install the app" for people who do not know how (owner, 2026-11-01).
 const IPHONE_SAFARI = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1";
@@ -35,12 +35,12 @@ test("the browser's install prompt is kept and used once", async () => {
   stop();
 });
 
-test("any button can open the install guide", () => {
+test("any button can open the install help", () => {
   const opened = [];
-  const stop = onInstallGuide(() => opened.push(1));
-  openInstallGuide();
+  const stop = onInstallHelp(() => opened.push(1));
+  openInstallHelp();
   expect(opened).toEqual([1]);
   stop();
-  openInstallGuide();
+  openInstallHelp();
   expect(opened).toEqual([1]);
 });

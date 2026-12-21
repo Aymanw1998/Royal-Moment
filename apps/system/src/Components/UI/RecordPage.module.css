@@ -1,4 +1,4 @@
-/* The record pages (student, user, lesson): a photo card and a tabs card.
+/* The record pages (an event, a client, a user): a photo card and a tabs card.
    Desktop: the card is a fixed column on the right. Phone: stacked. */
 .page {
   display: flex;
@@ -31,7 +31,7 @@
 
 .photo {
   width: 105px;
-  height: 135px; /* 35:45, like the passport photos */
+  height: 135px; /* 35:45, a portrait photo */
   margin: 0 auto var(--space-3);
   border-radius: var(--radius-md);
   background: var(--color-primary-50);

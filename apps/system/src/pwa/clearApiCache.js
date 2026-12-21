@@ -1,6 +1,6 @@
 // Empties the offline API cache. Called whenever a session starts or ends so
 // one person's cached answers are never shown to the next. Never throws.
-export const API_CACHE = "tamheed-api";
+export const API_CACHE = "royal-moment-api";
 
 export async function clearApiCache() {
   try {

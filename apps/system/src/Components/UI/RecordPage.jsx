@@ -1,21 +1,20 @@
-import TabIndicator from "./TabIndicator";
 import React from "react";
 import { useSearchParams } from "react-router-dom";
 import Button from "./Button";
-import { passportSrc } from "../../utils/passportPhoto";
 import styles from "./RecordPage.module.css";
+import { t as translate } from "../../i18n/I18nContext";
 
-// A read-only record page (student, user, lesson): a card with the photo,
+// A read-only record page (an event, a client, a user): a card with the photo,
 // name and the actions the viewer may use, and beside it (below on a phone)
 // the record's tabs, one shown at a time. The open tab is kept in ?tab= so
 // coming back from a linked page returns to it. With one tab there is no tab
 // bar. `actions` ({ label, onClick, variant?, tour? }) are already filtered
-// by permission; `tour` is the guided tour's data-tour name. photo={null} shows no
-// photo box (a lesson); an empty photo shows a placeholder.
+// by the screen; `tour` becomes data-tour, for tests. photo is an image URL;
+// photo={null} shows no photo box; an empty photo shows a placeholder.
 // facts ([label, value] pairs) show under the name, at a glance. Actions with
 // variant "danger" (signing out, deleting) sit apart at the bottom of the card.
 export default function RecordPage({ photo, title, subtitle, facts = [], actions = [], tabs = [], loading = false, error = "" }) {
-  if (loading) return <div className={styles.page} dir="rtl"><p className={styles.status}>جارٍ التحميل…</p></div>;
+  if (loading) return <div className={styles.page} dir="rtl"><p className={styles.status}>{translate("common.loading")}</p></div>;
   if (error) return <div className={styles.page} dir="rtl"><p className={styles.status} role="alert">{error}</p></div>;
   const safe = actions.filter((a) => a.variant !== "danger");
   const danger = actions.filter((a) => a.variant === "danger");
@@ -25,7 +24,7 @@ export default function RecordPage({ photo, title, subtitle, facts = [], actions
       <aside className={styles.card}>
         {photo !== null && <div className={styles.photo}>
           {photo
-            ? <img src={passportSrc(photo)} alt="" />
+            ? <img src={photo} alt="" />
             : <svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" strokeWidth="1.6" /><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>}
         </div>}
         <div className={styles.names}>
@@ -92,7 +91,6 @@ export function RecordTabs({ tabs = [], keepMounted = false }) {
                 {t.label}
               </button>
             ))}
-            <TabIndicator variant="underline" />
           </div>
         )}
         {keepMounted

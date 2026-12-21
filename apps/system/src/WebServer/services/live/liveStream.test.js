@@ -2,7 +2,6 @@
 jest.mock('../api', () => ({ __esModule: true, default: { post: jest.fn() }, API_BASE_URL: '/api' }));
 
 import { openLiveStream, backoffDelay, REFUSED_RETRY_MS } from './liveStream';
-import { startDemo, stopDemo } from '../../../journey/demoMode';
 
 function fakeEventSource() {
   const instances = [];
@@ -32,21 +31,22 @@ function fakeTimers() {
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-test('opens the stream with a fresh ticket and routes storage and alert events', async () => {
+test('opens the stream with a fresh ticket and routes change and lock events', async () => {
   const { FakeEventSource, instances } = fakeEventSource();
-  const onStorage = jest.fn();
-  const onAlert = jest.fn();
+  const onChange = jest.fn();
+  const onLock = jest.fn();
   const close = openLiveStream({
-    onStorage, onAlert,
+    onChange, onLock,
     deps: { requestTicket: async () => 'tk/1', EventSourceImpl: FakeEventSource, ...fakeTimers() },
   });
   await flush();
   expect(instances).toHaveLength(1);
   expect(instances[0].url).toBe('/api/live/stream?ticket=tk%2F1');
-  instances[0].emit('storage', { action: 'file_renamed' });
+  instances[0].emit('change', { entity: 'item', id: 'i1' });
+  instances[0].emit('lock', { key: 'item:i1' });
   instances[0].emit('alert', { id: 'a1' });
-  expect(onStorage).toHaveBeenCalledWith({ action: 'file_renamed' });
-  expect(onAlert).toHaveBeenCalledWith({ id: 'a1' });
+  expect(onChange).toHaveBeenCalledWith({ entity: 'item', id: 'i1' });
+  expect(onLock).toHaveBeenCalledWith({ key: 'item:i1' });
   close();
   expect(instances[0].closed).toBe(true);
 });
@@ -119,37 +119,3 @@ test('onOpen runs each time the stream (re)opens, so the caller can reload what 
   close();
 });
 
-test('no connection in demo, and it reconnects when demo ends', async () => {
-  const { FakeEventSource, instances } = fakeEventSource();
-  const timers = fakeTimers();
-  const requestTicket = jest.fn(async () => 't');
-  startDemo();
-  try {
-    const close = openLiveStream({ deps: { requestTicket, EventSourceImpl: FakeEventSource, ...timers } });
-    await flush();
-    expect(requestTicket).not.toHaveBeenCalled();
-    expect(instances).toHaveLength(0);
-    stopDemo();
-    await flush();
-    expect(instances).toHaveLength(1);
-    close();
-  } finally {
-    stopDemo();
-  }
-});
-
-test('an open stream closes when demo turns on', async () => {
-  const { FakeEventSource, instances } = fakeEventSource();
-  const timers = fakeTimers();
-  const close = openLiveStream({ deps: { requestTicket: async () => 't', EventSourceImpl: FakeEventSource, ...timers } });
-  await flush();
-  expect(instances).toHaveLength(1);
-  startDemo();
-  try {
-    expect(instances[0].closed).toBe(true);
-    expect(timers.pending).toHaveLength(0);
-  } finally {
-    stopDemo();
-    close();
-  }
-});

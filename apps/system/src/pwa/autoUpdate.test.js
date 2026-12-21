@@ -166,7 +166,7 @@ test("blocked session storage does not permanently disable automatic updates", (
 
 test("typing after a route change before the first update stays protected after the settling delay", () => {
   const { guard, page } = setup();
-  page.path = "/students/new"; type();
+  page.path = "/events/new"; type();
   expect(guard.safeNow()).toBe(false); page.at += SETTLE_MS + 10000;
   expect(guard.safeNow()).toBe(false); guard.stop();
 });

@@ -20,7 +20,7 @@ export function scheduleAccessRefresh(accessToken, skewMs = 60_000) {
   const expMs = getAccessExpiryMs(accessToken);
   if (!expMs) return;
 
-  const logoutAt = getLogoutDeadline(); // epoch ms الأحدالجمعة null
+  const logoutAt = getLogoutDeadline(); // epoch ms, or null
   const nextPlanned = expMs - Date.now() - skewMs;
   const timeToLogout = logoutAt ? logoutAt - Date.now() : Infinity;
 
@@ -49,12 +49,10 @@ async function refreshNow(accessToken, skewMs) {
         window.removeEventListener('online', retryWhenOnline);
         setAuthTokens(data.accessToken, data.expirationTime);
 
-        // ملاحظة عربية
         window.dispatchEvent(new CustomEvent('ACCESS_TOKEN_REFRESHED', {
           detail: { accessToken: data.accessToken }
         }));
 
-        // ملاحظة عربية
         scheduleAccessRefresh(data.accessToken, skewMs);
       } else {
         hardResetToLogin();

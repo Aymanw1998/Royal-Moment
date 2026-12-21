@@ -28,10 +28,10 @@ afterEach(async () => {
 describe("useLiveRefresh", () => {
   test("reloads once, 300 ms after a burst of changes to a listed entity", async () => {
     const reload = jest.fn();
-    await mount(["student"], reload);
+    await mount(["event"], reload);
     act(() => {
-      liveEvents.emit("change", { entity: "student", id: "1" });
-      liveEvents.emit("change", { entity: "student", id: "2" });
+      liveEvents.emit("change", { entity: "event", id: "1" });
+      liveEvents.emit("change", { entity: "event", id: "2" });
     });
     act(() => jest.advanceTimersByTime(299));
     expect(reload).not.toHaveBeenCalled();
@@ -41,15 +41,15 @@ describe("useLiveRefresh", () => {
 
   test("ignores entities that are not listed", async () => {
     const reload = jest.fn();
-    await mount(["student"], reload);
-    act(() => liveEvents.emit("change", { entity: "vehicle", id: "1" }));
+    await mount(["event"], reload);
+    act(() => liveEvents.emit("change", { entity: "client", id: "1" }));
     act(() => jest.advanceTimersByTime(1000));
     expect(reload).not.toHaveBeenCalled();
   });
 
   test("reloads whenever the stream reopens", async () => {
     const reload = jest.fn();
-    await mount(["student"], reload);
+    await mount(["event"], reload);
     act(() => liveEvents.emit("open"));
     act(() => liveEvents.emit("open"));
     expect(reload).toHaveBeenCalledTimes(2);
@@ -57,8 +57,8 @@ describe("useLiveRefresh", () => {
 
   test("stops listening once unmounted", async () => {
     const reload = jest.fn();
-    await mount(["student"], reload);
-    act(() => liveEvents.emit("change", { entity: "student", id: "1" }));
+    await mount(["event"], reload);
+    act(() => liveEvents.emit("change", { entity: "event", id: "1" }));
     await act(async () => root.unmount());
     act(() => jest.advanceTimersByTime(1000));
     act(() => liveEvents.emit("open"));

@@ -4,7 +4,6 @@ import { act } from "react";
 
 import { ConfirmProvider } from "./ConfirmContext";
 import { ask, cancelOpenConfirm } from "./confirmBus";
-import { startDemo, stopDemo } from "../../journey/demoMode";
 
 global.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -22,7 +21,6 @@ beforeEach(async () => {
 afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
-  stopDemo();
   jest.restoreAllMocks();
 });
 
@@ -37,21 +35,6 @@ async function open() {
   expect(dialog()).not.toBeNull();
   return { answer };
 }
-
-test("stopping training mode cancels an open confirm: it answers false and closes", async () => {
-  startDemo();
-  const { answer } = await open();
-  await act(async () => stopDemo());
-  await expect(answer).resolves.toBe(false);
-  expect(dialog()).toBeNull();
-});
-
-test("starting training mode cancels a confirm opened on real data", async () => {
-  const { answer } = await open();
-  await act(async () => startDemo());
-  await expect(answer).resolves.toBe(false);
-  expect(dialog()).toBeNull();
-});
 
 test("cancelOpenConfirm() cancels the open confirm, and does nothing when none is open", async () => {
   const { answer } = await open();

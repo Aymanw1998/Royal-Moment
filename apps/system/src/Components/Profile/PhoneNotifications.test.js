@@ -1,79 +1,69 @@
-import React from "react";
-import { createRoot } from "react-dom/client";
-import { act } from "react";
-
 import PhoneNotifications from "./PhoneNotifications";
+import { I18nProvider } from "../../i18n/I18nContext";
+import { render, click, settle } from "../../testing/render";
 import * as optIn from "../../pwa/pushOptIn";
 
-// No getPushSettings / setPushSettings: the system-wide switch is an IT
-// setting, on the IT site (owner, 2026-11-03).
 jest.mock("../../pwa/pushOptIn", () => ({
+  getPushSettings: jest.fn(),
+  setPushSettings: jest.fn(),
   isSubscribed: jest.fn(),
   needsHomeScreen: jest.fn(),
-  pushOnServer: jest.fn(),
   pushSupported: jest.fn(),
-  resyncStaff: jest.fn(),
-  subscribeStaff: jest.fn(),
-  unsubscribeStaff: jest.fn(),
+  resyncDevice: jest.fn(),
+  subscribeDevice: jest.fn(),
+  unsubscribeDevice: jest.fn(),
 }));
-jest.mock("../../utils/session", () => ({ canStored: jest.fn(() => true) }));
 jest.mock("../../ALERT/SystemToasts.jsx", () => ({ toast: { success: jest.fn(), warn: jest.fn() } }));
+const { toast } = require("../../ALERT/SystemToasts.jsx");
 
-global.IS_REACT_ACT_ENVIRONMENT = true;
-
-let container;
-let root;
-const q = (id) => container.querySelector(`[data-testid="${id}"]`);
-
-async function render({ serverOn = false, supported = true, homeScreen = false } = {}) {
-  optIn.pushOnServer.mockResolvedValue(serverOn);
-  optIn.isSubscribed.mockResolvedValue(false);
+let view;
+const q = (id) => view.container.querySelector(`[data-testid="${id}"]`);
+async function open({ enabled = false, supported = true, homeScreen = false, mine = false } = {}) {
+  optIn.getPushSettings.mockResolvedValue({ ok: true, enabled });
+  optIn.isSubscribed.mockResolvedValue(mine);
   optIn.pushSupported.mockReturnValue(supported);
   optIn.needsHomeScreen.mockReturnValue(homeScreen);
-  await act(async () => root.render(<PhoneNotifications />));
+  view = await render(<I18nProvider><PhoneNotifications /></I18nProvider>);
+  await settle();
 }
+beforeEach(() => jest.clearAllMocks());
+afterEach(async () => { await view.unmount(); });
 
-beforeEach(() => {
-  jest.clearAllMocks();
-  container = document.createElement("div");
-  document.body.appendChild(container);
-  root = createRoot(container);
+test("system off: the system switch shows, the device toggle does not", async () => {
+  await open({ enabled: false });
+  expect(q("push-system").checked).toBe(false);
+  expect(q("push-mine")).toBeNull();
+  expect(view.container.textContent).toContain("ההתראות לטלפון כבויות במערכת");
 });
 
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
-});
-
-test("system off: nothing is shown", async () => {
-  await render();
-  expect(q("phone-notifications")).toBeNull();
-});
-
-test("system on: the device checkbox shows, and never a system switch (even with every permission)", async () => {
-  await render({ serverOn: true });
+test("turning the system switch on sends a boolean and then offers the device toggle", async () => {
+  await open({ enabled: false });
+  optIn.setPushSettings.mockResolvedValue({ ok: true, enabled: true });
+  await click(q("push-system"));
+  await settle();
+  expect(optIn.setPushSettings).toHaveBeenCalledWith(true);
   expect(q("push-mine")).not.toBeNull();
-  expect(q("push-system")).toBeNull();
 });
 
-test("iPhone in the browser: a hint to add the site to the home screen instead of the checkbox", async () => {
-  await render({ serverOn: true, supported: false, homeScreen: true });
+test("system on: the device toggle subscribes this device", async () => {
+  await open({ enabled: true });
+  optIn.subscribeDevice.mockResolvedValue({ ok: true });
+  await click(q("push-mine"));
+  await settle();
+  expect(optIn.subscribeDevice).toHaveBeenCalledTimes(1);
+  expect(q("push-mine").checked).toBe(true);
+});
+
+test("a refusal in the browser shows a Hebrew warning", async () => {
+  await open({ enabled: true });
+  optIn.subscribeDevice.mockResolvedValue({ ok: false, reason: "denied" });
+  await click(q("push-mine"));
+  await settle();
+  expect(toast.warn).toHaveBeenCalledWith("ההתראות חסומות בהגדרות הדפדפן");
+});
+
+test("iPhone in the browser: a hint to add the app to the home screen instead of the toggle", async () => {
+  await open({ enabled: true, supported: false, homeScreen: true });
   expect(q("push-mine")).toBeNull();
   expect(q("push-home-hint")).not.toBeNull();
-});
-
-test("coming back to the page reads the switch again", async () => {
-  await render({ serverOn: false });
-  expect(q("phone-notifications")).toBeNull();
-  optIn.pushOnServer.mockResolvedValue(true);
-  await act(async () => document.dispatchEvent(new Event("visibilitychange")));
-  expect(q("push-mine")).not.toBeNull();
-});
-
-test("the device checkbox subscribes this device", async () => {
-  await render({ serverOn: true });
-  optIn.subscribeStaff.mockResolvedValue({ ok: true });
-  await act(async () => q("push-mine").click());
-  expect(optIn.subscribeStaff).toHaveBeenCalledTimes(1);
-  expect(q("push-mine").checked).toBe(true);
 });

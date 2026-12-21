@@ -1,8 +1,9 @@
 import { createAutoUpdate, RETRY_GAP_MS } from "./autoUpdate";
+import { t } from "../i18n/I18nContext";
 
 export const ENTRY_TIMEOUT_MS = 4000;
 export const ENTRY_POLL_MS = 60000;
-const PARAM = "__tamheed_release";
+const PARAM = "__rm_release";
 const KEY = "entryReleaseAttempt";
 const assetPath = (value, href) => {
   try { return value ? new URL(value, href).pathname : ""; } catch { return ""; }
@@ -88,7 +89,7 @@ export function startFreshApp(mount, {
   const safe = () => !stopped && (!mounted || guard.safeNow());
   const host = doc.getElementById("root");
   const status = doc.createElement("p");
-  status.dir = "rtl"; status.textContent = "جارٍ التحقق من تحديث النظام…"; status.setAttribute("role", "status");
+  status.dir = "rtl"; status.textContent = t("app.checkingUpdate"); status.setAttribute("role", "status");
   if (host && !host.hasChildNodes()) host.appendChild(status);
   const recent = (release) => {
     let stored;

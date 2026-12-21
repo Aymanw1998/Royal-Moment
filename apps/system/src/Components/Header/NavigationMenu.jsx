@@ -1,89 +1,59 @@
-import React, { useEffect, useRef, useState } from "react";
-import { useLocation } from "react-router-dom";
-import NewBadge from "../../tours/NewBadge";
-import styles from "./NavigationMenu.module.css";
+// The menu on the right: the pages, and at the bottom who is signed in and
+// the sign-out button. On narrow screens it opens over the page.
+import { useEffect, useRef, useState } from 'react';
+import { NavLink } from 'react-router-dom';
+import { useI18n } from '../../i18n/I18nContext';
+import { getStoredUserName } from '../../utils/session';
+import { logout } from '../../WebServer/services/auth/fuctionsAuth';
+import Icon from '../UI/Icon';
+import styles from './NavigationMenu.module.css';
 
-const activeAt = (item, path) => item.path === "/lessons" ? /^\/(lessons|calendar)(\/|$)/.test(path) : path === item.path || path.startsWith(`${item.path}/`);
+const LINKS = [
+  { to: '/', key: 'app.nav.home', icon: 'home', end: true },
+  { to: '/settings', key: 'app.nav.settings', icon: 'settings' },
+];
 
-export default function NavigationMenu({ groups, program, home, mobile, open, onClose, onNav }) {
-  const { pathname } = useLocation();
-  const nav = useRef(null);
-  const triggers = useRef({});
-  const activeGroup = groups.find((group) => group.items.some((item) => activeAt(item, pathname)))?.id || null;
-  const [expanded, setExpanded] = useState(mobile ? activeGroup : null);
-  useEffect(() => { setExpanded(mobile ? activeGroup : null); onClose(); }, [pathname, mobile]); // close after route changes
+export default function NavigationMenu({ open = false, onClose = () => {}, pathname = '' }) {
+  const { t } = useI18n();
+  const [name, setName] = useState(getStoredUserName);
+  const [leaving, setLeaving] = useState(false);
   useEffect(() => {
-    const outside = (event) => {
-      if (nav.current && !nav.current.contains(event.target)) {
-        setExpanded(null);
-        if (mobile && open) onClose();
-      }
-    };
-    document.addEventListener("click", outside);
-    return () => document.removeEventListener("click", outside);
-  }, [mobile, open, onClose]);
-  useEffect(() => {
-    if (!mobile || !open) return undefined;
-    setExpanded(activeGroup);
-    const previous = document.querySelector('[data-tour="menu-toggle"]') || document.activeElement;
-    nav.current?.querySelector("button")?.focus();
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    // The old phone layout opens below the header. Measure its actual bottom:
-    // long names, landscape and text zoom must leave the menu scrollable.
-    const header = nav.current?.closest("header");
-    const measure = () => nav.current?.style.setProperty("--navigation-header-bottom", `${header?.getBoundingClientRect().bottom || 120}px`);
-    measure();
-    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
-    if (header) observer?.observe(header);
-    window.addEventListener("resize", measure);
-    return () => {
-      observer?.disconnect(); window.removeEventListener("resize", measure);
-      document.body.style.overflow = previousOverflow; previous?.focus?.();
-    };
-  }, [mobile, open]);
+    const update = () => setName(getStoredUserName());
+    window.addEventListener('session-user', update);
+    return () => window.removeEventListener('session-user', update);
+  }, []);
+  // A page change closes the menu on a phone (the latest onClose, not a new effect per render).
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => { closeRef.current(); }, [pathname]);
 
-  const link = (item) => <a key={item.path} href={item.path} data-tour={item.tour}
-    aria-current={activeAt(item, pathname) ? "page" : undefined}
-    onClick={(event) => { onClose(); if (!mobile) setExpanded(null); onNav(event, item.path); }}>
-    {item.label}{item.badge && <NewBadge section={item.badge} />}
-  </a>;
-
-  const onKey = (event) => {
-    if (event.key === "Escape") {
-      event.preventDefault(); event.stopPropagation();
-      if (mobile) onClose();
-      else { triggers.current[expanded]?.focus(); setExpanded(null); }
-    }
-    if (mobile && open && event.key === "Tab") {
-      const elements = [...nav.current.querySelectorAll("a,button")].filter((element) => !element.closest("[hidden]") && !element.disabled);
-      const first = elements[0], last = elements[elements.length - 1];
-      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
-      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
-    }
+  const signOut = async () => {
+    setLeaving(true);
+    try { await logout(); } finally { setLeaving(false); }
   };
 
-  return <>
-    {mobile && open && <div className={styles.backdrop} onClick={onClose} aria-hidden="true" />}
-    <div ref={nav} className={`${styles.shell} ${mobile ? styles.mobileMenu : ""}`} hidden={mobile && !open}
-      role={mobile && open ? "dialog" : undefined} aria-modal={mobile && open ? "true" : undefined}
-      aria-label={mobile ? "القائمة الرئيسية" : undefined} onKeyDown={onKey}
-      onBlur={(event) => { if (!mobile && !event.currentTarget.contains(event.relatedTarget)) setExpanded(null); }}>
-      {mobile && <div className={styles.menuHeading}><strong>القائمة الرئيسية</strong><button type="button" onClick={onClose} aria-label="إغلاق القائمة">×</button></div>}
-      <nav id="main-nav" data-tour="menu" aria-label="التنقل الرئيسي" className={styles.nav}>
-        {home && <div className={styles.shortcut}>{link(home)}</div>}
-        {program && <div className={styles.shortcut}>{link(program)}</div>}
-        {groups.map((group) => <div key={group.id} className={styles.group}>
-          <button ref={(element) => { triggers.current[group.id] = element; }} type="button"
-            className={styles.groupButton} data-active={group.id === activeGroup}
-            aria-expanded={expanded === group.id} aria-controls={`nav-group-${group.id}`}
-            onClick={() => setExpanded((current) => current === group.id ? null : group.id)}
-            onKeyDown={(event) => { if (!mobile && event.key === "ArrowDown") { event.preventDefault(); setExpanded(group.id); requestAnimationFrame(() => nav.current?.querySelector(`#nav-group-${group.id} a`)?.focus()); } }}>
-            {group.label}<span aria-hidden="true">{expanded === group.id ? "▴" : "▾"}</span>
+  return (
+    <>
+      {open && <div className={styles.backdrop} onClick={onClose} aria-hidden="true" />}
+      <nav className={`${styles.menu} ${open ? styles.open : ''}`} aria-label={t('app.nav.label')}>
+        <div className={styles.brand}>{t('common.appName')}</div>
+        <ul className={styles.links}>
+          {LINKS.map((link) => (
+            <li key={link.to}>
+              <NavLink to={link.to} end={link.end} className={({ isActive }) => `${styles.link} ${isActive ? styles.active : ''}`}>
+                <Icon name={link.icon} size={18} />
+                <span>{t(link.key)}</span>
+              </NavLink>
+            </li>
+          ))}
+        </ul>
+        <div className={styles.footer}>
+          {name && <div className={styles.user}>{name}</div>}
+          <button type="button" className={styles.logout} onClick={signOut} disabled={leaving}>
+            {t('auth.logout')}
           </button>
-          <div id={`nav-group-${group.id}`} className={styles.panel} hidden={expanded !== group.id}>{group.items.map(link)}</div>
-        </div>)}
+        </div>
       </nav>
-    </div>
-  </>;
+    </>
+  );
 }

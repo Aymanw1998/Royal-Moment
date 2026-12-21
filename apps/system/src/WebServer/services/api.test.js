@@ -45,13 +45,23 @@ test('a forbidden operation rejects the request without logging the user out', a
   expect(window.location.assign).not.toHaveBeenCalled();
 });
 
-test('an explicitly blocked account still resets the session', async () => {
-  api.defaults.adapter = (config) => rejectRequest(config, 403, 'BLOCKED');
+test.each(['NO_TOKEN', 'TOKEN_INVALID', 'USER_NOT_FOUND', 'SESSION_ENDED'])('a 401 %s ends the session and opens the sign-in page', async (code) => {
+  sessionStorage.setItem('draft', 'x');
+  api.defaults.adapter = (config) => rejectRequest(config, 401, code);
 
-  await expect(api.get('/profile')).rejects.toMatchObject({ response: { status: 403 } });
+  await expect(api.get('/profile')).rejects.toMatchObject({ response: { status: 401 } });
 
   expect(localStorage.getItem('accessToken')).toBeNull();
-  expect(window.location.assign).toHaveBeenCalledWith('/');
+  expect(sessionStorage.getItem('draft')).toBeNull();
+  expect(window.location.assign).toHaveBeenCalledWith('/login');
+});
+
+test('every request names this tab and carries the token', async () => {
+  let seen;
+  api.defaults.adapter = (config) => { seen = config.headers; return Promise.resolve({ config, status: 200, data: {} }); };
+  await api.get('/anything');
+  expect(seen.Authorization).toBe('Bearer valid-token');
+  expect(typeof seen['X-Client-Id']).toBe('string');
 });
 
 test('a refresh timeout releases every waiting request and permits a later refresh', async () => {
@@ -83,7 +93,7 @@ test('a refresh timeout releases every waiting request and permits a later refre
     { status: 'rejected', reason: timeout },
   ]);
 
-  refresh.mockResolvedValueOnce({ data: { accessToken: 'renewed-token', expirationTime: 12345 } });
+  refresh.mockResolvedValueOnce({ data: { accessToken: 'renewed-token', accessExpMs: 12345 } });
   await expect(api.get('/retry')).resolves.toMatchObject({ status: 200 });
   expect(refresh).toHaveBeenCalledTimes(2);
   expect(getAuthToken()).toBe('renewed-token');
@@ -104,7 +114,7 @@ test('concurrent expired requests share refresh and retry with the renewed token
   const pending = Promise.all([api.get('/first'), api.get('/second')]);
   await new Promise((resolve) => setTimeout(resolve, 0));
   expect(refresh).toHaveBeenCalledTimes(1);
-  resolveRefresh({ data: { accessToken: 'renewed-token', expirationTime: 12345 } });
+  resolveRefresh({ data: { accessToken: 'renewed-token', accessExpMs: 12345 } });
 
   const responses = await pending;
   expect(responses.map((response) => response.status)).toEqual([200, 200]);

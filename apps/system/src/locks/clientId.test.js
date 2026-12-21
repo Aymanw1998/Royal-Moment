@@ -19,7 +19,7 @@ test("a duplicated tab (sessionStorage copied, window.name empty) mints a new id
   window.name = "";
   const second = load().getClientId();
   expect(second).not.toBe(first);
-  expect(sessionStorage.getItem("tamheed-client-id")).toBe(second);
+  expect(sessionStorage.getItem("royal-moment-client-id")).toBe(second);
 });
 
 function fakeChannels() {

@@ -1,57 +1,57 @@
-import React from "react";
-import { createRoot } from "react-dom/client";
-import { act } from "react";
-
 import ChangeOwnPassword from "./ChangeOwnPassword";
 import { I18nProvider } from "../../i18n/I18nContext";
-import { changePassword } from "../../WebServer/services/auth/fuctionsAuth";
+import { render, typeInto, click, settle } from "../../testing/render";
 
 jest.mock("../../WebServer/services/auth/fuctionsAuth", () => ({ changePassword: jest.fn() }));
 jest.mock("../../ALERT/SystemToasts.jsx", () => ({ toast: { success: jest.fn(), warn: jest.fn(), error: jest.fn(), info: jest.fn() } }));
+const { changePassword } = require("../../WebServer/services/auth/fuctionsAuth");
+const { toast } = require("../../ALERT/SystemToasts.jsx");
 
-global.IS_REACT_ACT_ENVIRONMENT = true;
-
-let container;
-let root;
-
-beforeEach(async () => {
-  container = document.createElement("div");
-  document.body.appendChild(container);
-  root = createRoot(container);
-  await act(async () => {
-    root.render(<I18nProvider><ChangeOwnPassword /></I18nProvider>);
-  });
-});
-
-afterEach(async () => {
-  await act(async () => root.unmount());
-  container.remove();
-});
-
-const byTour = (name) => container.querySelector(`[data-tour="${name}"]`);
-
-// Types the way React sees it: through the native value setter, then "input".
-const typeInto = async (el, value) => {
-  const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value").set;
-  await act(async () => {
-    setter.call(el, value);
-    el.dispatchEvent(new Event("input", { bubbles: true }));
-  });
+let view;
+const q = (sel) => view.container.querySelector(sel);
+const fill = async (current, next, confirm = next) => {
+  await typeInto(q("input[name=currentPassword]"), current);
+  await typeInto(q("input[name=newPassword]"), next);
+  await typeInto(q("input[name=confirmPassword]"), confirm);
 };
+beforeEach(async () => {
+  jest.clearAllMocks();
+  view = await render(<I18nProvider><ChangeOwnPassword /></I18nProvider>);
+});
+afterEach(async () => { await view.unmount(); });
 
-test("«إلغاء» is off while the form is empty", () => {
-  expect(byTour("password-cancel").disabled).toBe(true);
-  expect(byTour("password-cancel").textContent).toBe("إلغاء");
+test("a valid change is sent, the form empties and a Hebrew success shows", async () => {
+  changePassword.mockResolvedValue({ ok: true });
+  await fill("old-pass-1", "brand-new-9");
+  await click(q("button[type=submit]"));
+  await settle();
+  expect(changePassword).toHaveBeenCalledWith("old-pass-1", "brand-new-9");
+  expect(q("input[name=newPassword]").value).toBe("");
+  expect(toast.success).toHaveBeenCalledWith("הסיסמה שונתה. שאר המכשירים נותקו");
 });
 
-test("«إلغاء» empties a filled form and sends nothing", async () => {
-  await typeInto(byTour("password-current"), "old-demo-value");
-  await typeInto(byTour("password-new"), "new-demo-value");
-  await typeInto(byTour("password-confirm"), "new-demo-value");
-  expect(byTour("password-cancel").disabled).toBe(false);
+test("a mismatch is caught before sending", async () => {
+  await fill("old-pass-1", "brand-new-9", "other-pass-9");
+  await click(q("button[type=submit]"));
+  expect(changePassword).not.toHaveBeenCalled();
+  expect(q("[role=alert]").textContent).toBe("הסיסמאות אינן תואמות");
+});
 
-  await act(async () => byTour("password-cancel").click());
+test("the server's refusal is shown in Hebrew", async () => {
+  changePassword.mockRejectedValue(Object.assign(new Error("WRONG_PASSWORD"), { code: "WRONG_PASSWORD" }));
+  await fill("bad-pass-1", "brand-new-9");
+  await click(q("button[type=submit]"));
+  await settle();
+  expect(q("[role=alert]").textContent).toBe("הסיסמה הנוכחית שגויה");
+});
 
-  ["password-current", "password-new", "password-confirm"].forEach((name) => expect(byTour(name).value).toBe(""));
+test("cancel is off while the form is empty, and empties a filled form without sending", async () => {
+  const cancel = q("button[data-action=cancel]");
+  expect(cancel.disabled).toBe(true);
+  expect(cancel.textContent).toBe("ביטול");
+  await fill("old-pass-1", "brand-new-9");
+  expect(cancel.disabled).toBe(false);
+  await click(cancel);
+  ["currentPassword", "newPassword", "confirmPassword"].forEach((n) => expect(q(`input[name=${n}]`).value).toBe(""));
   expect(changePassword).not.toHaveBeenCalled();
 });

@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Tamheed design tokens
+   App-wide styles
    One shared system for color, type, spacing, radius and elevation.
    Components should reference these var(--...) tokens instead of hardcoding
    new hex values, so the whole app stays visually consistent.
@@ -105,7 +105,7 @@ table {
 }
 
 /* Shared data-table look for the plain `<table className="table ...">`
-   markup used by the various "view all" list pages (students/users/reports).
+   markup used by the various "view all" list pages (events, clients, reports).
    Kept as a bare (non-module) class since those pages compose it with a
    CSS-module class on the same element. */
 .table {

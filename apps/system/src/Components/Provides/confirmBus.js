@@ -1,26 +1,31 @@
-// ملاحظة عربية
+import { t } from '../../i18n/I18nContext';
+
 let _askImpl = null;
 let _cancelImpl = null;
 
-// ملاحظة عربية
+// The usual questions; "trash" is for records that go to the recycle bin (30 days).
+const preset = (kind, danger = false) => ({
+  title: t(`app.confirm.${kind}.title`),
+  message: t(`app.confirm.${kind}.message`),
+  confirmText: t('app.confirm.yes'),
+  cancelText: t('app.confirm.cancel'),
+  ...(danger && { danger: true }),
+});
 const PRESETS = {
-  navigate: { title: 'مغادرة الصفحة', message: 'توجد تغييرات لم تُحفظ، وستُفقد إذا غادرت الصفحة الآن. هل تريد المغادرة؟', confirmText: 'نعم', cancelText: 'إلغاء'},
-  create:   { title: 'تأكيد الإنشاء', message: 'هل تريد إنشاء هذا العنصر؟', confirmText: 'نعم',  cancelText: 'إلغاء' },
-  change:   { title: 'تأكيد الحفظ', message: 'هل تريد حفظ التغييرات؟', confirmText: 'نعم', cancelText: 'إلغاء' },
-  delete:   { title: 'تأكيد الحذف', message: 'هل تريد حذف هذا العنصر؟ لا يمكن التراجع عن هذا الإجراء.', confirmText: 'نعم', cancelText: 'إلغاء', danger: true },
-  // Students, vehicles and staff go to «سلة المحذوفات» (owner, 2026-11-17).
-  trash:    { title: 'تأكيد الحذف', message: 'هل تريد الحذف؟ سينتقل إلى «سلة المحذوفات» لمدة 30 يومًا، ويمكن استعادته منها.', confirmText: 'نعم', cancelText: 'إلغاء', danger: true },
+  get navigate() { return preset('navigate'); },
+  get create() { return preset('create'); },
+  get change() { return preset('change'); },
+  get delete() { return preset('delete', true); },
+  get trash() { return preset('trash', true); },
 };
 
-// ملاحظة عربية
 export function setGlobalAsk(fn /* (options) => Promise<boolean> */) {
   _askImpl = typeof fn === 'function' ? fn : null;
 
 }
 
-// Closes the open confirm dialog (if any) as if «إلغاء» was pressed: its
-// promise resolves false. The guided journey calls it when it leaves a
-// chapter, so a dialog it opened never outlives that chapter.
+// Closes the open confirm dialog (if any) as if "cancel" was pressed: its
+// promise resolves false.
 export function setGlobalCancel(fn) {
   _cancelImpl = typeof fn === 'function' ? fn : null;
 }
@@ -30,9 +35,7 @@ export function cancelOpenConfirm() {
 }
 
 /**
- * ملاحظة عربية
- * ملاحظة عربية
- * ملاحظة عربية
+ * Asks the user to confirm. kind: a preset name or { title, message, confirmText, cancelText, danger }.
  * @returns {Promise<boolean>}
  */
 export async function ask(kind, overrides = {}) {

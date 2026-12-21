@@ -1,7 +1,7 @@
 import React, { useEffect, createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import './ConfirmContext.css';
 import { setGlobalAsk, setGlobalCancel } from './confirmBus';
-import { subscribeDemo } from '../../journey/demoMode';
+import { t } from '../../i18n/I18nContext';
 
 const ConfirmCtx = createContext(null);
 
@@ -10,10 +10,10 @@ export function ConfirmProvider({ children }) {
   const [state, setState] = useState({
     open: false,
     options: {
-      title: 'تأكيد العملية',
-      message: 'هل تريد تنفيذ هذه العملية؟',
-      confirmText: 'تأكيد',
-      cancelText: 'إلغاء',
+      title: t('app.confirm.title'),
+      message: t('app.confirm.message'),
+      confirmText: t('app.confirm.ok'),
+      cancelText: t('app.confirm.cancel'),
       danger: false,
     },
   });
@@ -36,19 +36,12 @@ export function ConfirmProvider({ children }) {
     setState((s) => (s.open ? { ...s, open: false } : s));
   }, []);
 
-  // Training mode starting or stopping (the journey paused or ended) cancels an
-  // open dialog: its focused confirm button must never act on the other mode's
-  // data. cancelOpenConfirm() (confirmBus) does the same on demand.
+  // cancelOpenConfirm() (confirmBus) closes an open dialog on demand.
   useEffect(() => {
     setGlobalCancel(() => close(false));
-    const unsubscribe = subscribeDemo(() => close(false));
-    return () => {
-      unsubscribe();
-      setGlobalCancel(null);
-    };
+    return () => setGlobalCancel(null);
   }, [close]);
 
-  // ملاحظة عربية
   useEffect(() => {
     setGlobalAsk((opts) => confirm(opts));
     return () => setGlobalAsk(null);

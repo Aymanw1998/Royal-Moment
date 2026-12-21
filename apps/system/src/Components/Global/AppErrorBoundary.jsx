@@ -1,6 +1,8 @@
 import React from "react";
-import { noteCrash } from "../../WebServer/services/problemLog";
+import { t } from "../../i18n/I18nContext";
 
+// A crash anywhere below shows a short Hebrew screen with a reload button,
+// never a blank page. `reload` is for tests; it defaults to a page reload.
 export default class AppErrorBoundary extends React.Component {
   constructor(props) {
     super(props);
@@ -13,27 +15,21 @@ export default class AppErrorBoundary extends React.Component {
 
   componentDidCatch(error, info) {
     console.error("AppErrorBoundary caught:", error, info);
-    noteCrash(error);
   }
 
   handleReset = () => {
     this.setState({ hasError: false });
-    window.location.reload();
+    (this.props.reload || (() => window.location.reload()))();
   };
 
   render() {
-    if (this.state.hasError) {
-      return (
-        <div style={{ padding: 24, textAlign: "center", direction: "rtl" }}>
-          <h2>حدث خطأ غير متوقع</h2>
-          <p>يمكنك إعادة تحميل الصفحة والمتابعة، أو الضغط على الزر الأحمر لإرسال بلاغ إلى قسم IT.</p>
-          <button type="button" onClick={this.handleReset}>
-            إعادة التحميل
-          </button>
-        </div>
-      );
-    }
-
-    return this.props.children;
+    if (!this.state.hasError) return this.props.children;
+    return (
+      <div role="alert" style={{ padding: 24, textAlign: "center" }} dir="rtl">
+        <h2>{t("common.errors.crashTitle")}</h2>
+        <p>{t("common.errors.crashText")}</p>
+        <button type="button" onClick={this.handleReset}>{t("common.errors.reload")}</button>
+      </div>
+    );
   }
 }

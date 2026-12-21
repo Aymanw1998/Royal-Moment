@@ -1,4 +1,4 @@
-/* Grouped form sections shared by the student, user and profile forms. */
+/* Grouped form sections shared by the app forms. */
 .formSection {
   display: flex;
   flex-direction: column;

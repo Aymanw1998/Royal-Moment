@@ -1,5 +1,4 @@
 import api, { API_BASE_URL } from "../api";
-import { isDemo, subscribeDemo } from "../../../journey/demoMode";
 
 // The signed-in live channel. EventSource cannot send the Authorization
 // header, so each (re)connect first asks POST /live/ticket for a single-use
@@ -8,18 +7,12 @@ import { isDemo, subscribeDemo } from "../../../journey/demoMode";
 // reuse a spent ticket, so on any error the stream is closed and reopened
 // here with a new ticket after a growing delay.
 //
-//   const close = openLiveStream({ onAlert, onStorage, onChange, onLock, onOpen });  ...  close();
+//   const close = openLiveStream({ onChange, onLock, onOpen });  ...  close();
 //
-// onStorage(payload): a file or folder the user can see changed
-//                     ({ module, action, ts } only: reload to see what).
 // onChange(payload): an item changed ({ entity, id } only: reload through the API).
 // onLock(payload):    an item's lock changed ({ key } only).
-// onAlert(payload):   a personal alert.
 // onOpen():           the stream (re)opened; events sent while it was closed
 //                     are not replayed, so reload what the page shows.
-//
-// Training mode: no connection while it is on (an open stream closes when it
-// starts), and the stream reopens when it ends.
 
 const BASE_DELAY_MS = 1000;
 const MAX_DELAY_MS = 30000;
@@ -57,7 +50,7 @@ export const liveEvents = {
   },
 };
 
-export function openLiveStream({ onAlert, onStorage, onChange, onLock, onOpen, deps = {} } = {}) {
+export function openLiveStream({ onChange, onLock, onOpen, deps = {} } = {}) {
   const {
     requestTicket = defaultRequestTicket,
     EventSourceImpl = typeof window !== "undefined" ? window.EventSource : undefined,
@@ -102,7 +95,7 @@ export function openLiveStream({ onAlert, onStorage, onChange, onLock, onOpen, d
 
   async function connect() {
     timer = null;
-    if (closed || !EventSourceImpl || isDemo()) return;
+    if (closed || !EventSourceImpl) return;
     const mine = generation;
     let ticket = null;
     let refused = false;
@@ -111,7 +104,7 @@ export function openLiveStream({ onAlert, onStorage, onChange, onLock, onOpen, d
     } catch (error) {
       refused = REFUSED_STATUSES.has(error?.response?.status);
     }
-    if (closed || isDemo() || mine !== generation) return;
+    if (closed || mine !== generation) return;
     if (refused) {
       // Signed out, password changed or account locked: asking again soon
       // would only repeat the refusal (the api layer handles the sign-out).
@@ -139,26 +132,14 @@ export function openLiveStream({ onAlert, onStorage, onChange, onLock, onOpen, d
       if (source === es) source = null;
       scheduleReconnect();
     };
-    es.addEventListener("storage", deliver(onStorage));
-    es.addEventListener("alert", deliver(onAlert));
     es.addEventListener("change", deliver(onChange));
     es.addEventListener("lock", deliver(onLock));
   }
-
-  const unsubscribeDemo = subscribeDemo((on) => {
-    if (closed) return;
-    pause();
-    if (!on) {
-      attempt = 0;
-      connect();
-    }
-  });
 
   connect();
 
   return function close() {
     closed = true;
-    unsubscribeDemo();
     pause();
   };
 }

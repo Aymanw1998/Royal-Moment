@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from "react";
 import {
-  canPromptInstall, installPlatform, isPhone, onInstallGuide, openInstallGuide, promptInstall, subscribeInstall,
+  canPromptInstall, installPlatform, isPhone, onInstallHelp, openInstallHelp, promptInstall, subscribeInstall,
 } from "./installState";
+import { t } from "../i18n/I18nContext";
 
-// "Install the app" on a phone, for people who do not know how (owner,
-// 2026-11-01): one tap where the browser can install (Android), otherwise a
-// guide with the steps for this phone. The same file is in apps/sport/src/pwa.
+// "Install the app" on a phone, for people who do not know how: one tap where
+// the browser can install (Android), otherwise a help with the steps for this phone.
 
 const ShareIcon = () => (
   <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" style={{ verticalAlign: "middle" }}>
@@ -23,26 +23,21 @@ const Key = ({ children }) => (
   <b style={{ background: "#eef2f7", borderRadius: 6, padding: "0 6px", whiteSpace: "nowrap" }}>{children}</b>
 );
 
+// The {name} places in a step become the buttons to look for.
+const KEYS = {
+  share: () => <Key>{t("app.install.keys.share")} <ShareIcon /></Key>,
+  addHome: () => <Key>{t("app.install.keys.addHome")} <AddIcon /></Key>,
+  add: () => <Key>{t("app.install.keys.add")}</Key>,
+  install: () => <Key>{t("app.install.keys.install")}</Key>,
+  installApp: () => <Key>{t("app.install.keys.installApp")}</Key>,
+  menu: () => <Key>⋮</Key>,
+};
+const withKeys = (text) => String(text).split(/\{(\w+)\}/).map((part, i) =>
+  i % 2 ? <React.Fragment key={i}>{(KEYS[part] || (() => part))()}</React.Fragment> : part);
+
 function steps(platform) {
-  if (platform === "ios-safari") {
-    return [
-      <>اضغط زر <Key>مشاركة <ShareIcon /></Key> في أسفل الشاشة.</>,
-      <>مرّر للأسفل واختر <Key>إضافة إلى الشاشة الرئيسية <AddIcon /></Key>.</>,
-      <>اضغط <Key>إضافة</Key> في الأعلى، ثم افتح التطبيق من أيقونته على الشاشة.</>,
-    ];
-  }
-  if (platform === "ios-other") {
-    return [
-      <>اضغط زر <Key>مشاركة <ShareIcon /></Key> بجانب العنوان في الأعلى.</>,
-      <>اختر <Key>إضافة إلى الشاشة الرئيسية <AddIcon /></Key>. إن لم يظهر، افتح الرابط في Safari وكرّر.</>,
-      <>اضغط <Key>إضافة</Key>، ثم افتح التطبيق من أيقونته على الشاشة.</>,
-    ];
-  }
-  return [
-    <>اضغط القائمة <Key>⋮</Key> في أعلى المتصفح.</>,
-    <>اختر <Key>تثبيت التطبيق</Key> أو <Key>إضافة إلى الشاشة الرئيسية</Key>.</>,
-    <>اضغط <Key>تثبيت</Key>، ثم افتح التطبيق من أيقونته على الشاشة.</>,
-  ];
+  const name = platform === "ios-safari" ? "iosSafari" : platform === "ios-other" ? "iosOther" : "android";
+  return [0, 1, 2].map((i) => withKeys(t(`app.install.steps.${name}.${i}`)));
 }
 
 // Only on a phone where the app is not installed yet.
@@ -53,11 +48,11 @@ export function InstallAppButton({ platform = installPlatform(), className = "",
       const outcome = await promptInstall();
       if (outcome !== "unavailable") return;
     }
-    openInstallGuide();
+    openInstallHelp();
   };
   return (
     <button type="button" className={className} style={style} onClick={onClick} data-testid="install-app">
-      📲 ثبّت التطبيق على الهاتف
+      📲 {t("app.install.phoneButton")}
     </button>
   );
 }
@@ -77,10 +72,10 @@ const primary = {
 const secondary = { ...primary, background: "#eef2f7", color: "#0f172a", marginBottom: 0 };
 
 // Mounted once (in AppChrome); opened by any InstallAppButton.
-export function InstallGuide({ platform = installPlatform() }) {
+export function InstallHelp({ platform = installPlatform() }) {
   const [open, setOpen] = useState(false);
   const [canPrompt, setCanPrompt] = useState(canPromptInstall);
-  useEffect(() => onInstallGuide(() => setOpen(true)), []);
+  useEffect(() => onInstallHelp(() => setOpen(true)), []);
   useEffect(() => subscribeInstall(() => setCanPrompt(canPromptInstall())), []);
   if (!open) return null;
 
@@ -92,16 +87,16 @@ export function InstallGuide({ platform = installPlatform() }) {
 
   return (
     <div style={backdrop} onClick={close} dir="rtl">
-      <div style={sheet} role="dialog" aria-modal="true" aria-label="تثبيت التطبيق" data-testid="install-guide" onClick={(e) => e.stopPropagation()}>
-        <h2 style={{ margin: "0 0 4px", fontSize: 18 }}>📲 تثبيت التطبيق على الهاتف</h2>
-        <p style={{ margin: "0 0 8px", color: "#475569" }}>يفتح بنقرة من الشاشة الرئيسية، بملء الشاشة، ومع الإشعارات.</p>
+      <div style={sheet} role="dialog" aria-modal="true" aria-label={t("app.install.title")} data-testid="install-help" onClick={(e) => e.stopPropagation()}>
+        <h2 style={{ margin: "0 0 4px", fontSize: 18 }}>📲 {t("app.install.phoneButton")}</h2>
+        <p style={{ margin: "0 0 8px", color: "#475569" }}>{t("app.install.helpText")}</p>
         {platform === "android" && canPrompt && (
-          <button type="button" style={primary} onClick={installNow}>تثبيت الآن</button>
+          <button type="button" style={primary} onClick={installNow}>{t("app.install.now")}</button>
         )}
         <ol style={{ margin: "0 0 12px", paddingInlineStart: 22 }}>
           {steps(platform).map((step, i) => <li key={i} style={{ marginBottom: 6 }}>{step}</li>)}
         </ol>
-        <button type="button" style={secondary} onClick={close} data-testid="install-guide-close">إغلاق</button>
+        <button type="button" style={secondary} onClick={close} data-testid="install-help-close">{t("common.close")}</button>
       </div>
     </div>
   );

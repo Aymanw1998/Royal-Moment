@@ -15,6 +15,6 @@ test("Enter and Space click the element; other keys and inner targets do not", (
 });
 
 test("asButton gives role, tab stop and an optional label", () => {
-  expect(asButton("درس")).toMatchObject({ role: "button", tabIndex: 0, "aria-label": "درس" });
+  expect(asButton("אירוע")).toMatchObject({ role: "button", tabIndex: 0, "aria-label": "אירוע" });
   expect(asButton()).not.toHaveProperty("aria-label");
 });

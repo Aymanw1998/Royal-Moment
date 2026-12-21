@@ -1,12 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { StaleNotice } from "./staleSave";
+import { t } from "../i18n/I18nContext";
 
-export const LOCK_LOST_MESSAGES = {
-  forced: "حرّر المدير القفل. التعديلات غير المحفوظة ما زالت ظاهرة.",
-  expired: "انتهت مدة القفل بسبب انقطاع الاتصال.",
-  idle: "حُرّر القفل بسبب عدم النشاط.",
-};
-const KEPT_MESSAGE = "تم تحميل أحدث نسخة. نصّك محفوظ أدناه لتنسخه.";
+const LOST_REASONS = ["forced", "expired", "idle"];
 
 const bar = {
   background: "#fff7ed",
@@ -23,20 +19,20 @@ const bar = {
 
 // The banner of a screen whose lock was lost (useItemLock status "readonly").
 export default function LockLostBanner({ reason, onRestore, busy = false }) {
-  const text = LOCK_LOST_MESSAGES[reason];
-  if (!text) return null;
+  if (!LOST_REASONS.includes(reason)) return null;
+  const text = t(`locks.lostReasons.${reason}`);
   return (
     <div role="alert" style={bar}>
       <span>{text}</span>
-      <button type="button" onClick={onRestore} disabled={busy}>استعادة التحرير</button>
+      <button type="button" onClick={onRestore} disabled={busy}>{t("locks.restore")}</button>
     </div>
   );
 }
 
 // Keeps the lost-lock banner and its recovery across the screen's loading
-// view: «استعادة التحرير» calls lock.retry(); once the lock is held again the
+// view: "back to editing" calls lock.retry(); once the lock is held again the
 // item's latest version is reloaded and the draft typed before stays visible
-// (read-only, with «نسخ») so nothing is lost. Render `element` on the screen.
+// (read-only, with "copy") so nothing is lost. Render `element` on the screen.
 export function useLockRecovery(lock, { reload, draft = "" } = {}) {
   const [kept, setKept] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -66,10 +62,10 @@ export function useLockRecovery(lock, { reload, draft = "" } = {}) {
   };
 
   let element = null;
-  if (lock.status === "readonly" && LOCK_LOST_MESSAGES[lock.reason]) {
+  if (lock.status === "readonly" && LOST_REASONS.includes(lock.reason)) {
     element = <LockLostBanner reason={lock.reason} onRestore={restore} busy={busy} />;
   } else if (kept !== null && kept !== "") {
-    element = <StaleNotice message={KEPT_MESSAGE} draft={kept} />;
+    element = <StaleNotice message={t("locks.kept")} draft={kept} />;
   }
   return { element };
 }

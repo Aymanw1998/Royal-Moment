@@ -1,10 +1,11 @@
 import React from "react";
 import styles from "./Skeleton.module.css";
+import { t } from "../../i18n/I18nContext";
 
 // A loading placeholder shaped like the content it stands for (package A,
 // 2026-11-08): shimmering bars instead of "…". The label is read by screen
-// readers and kept in the page text, so "جارٍ التحميل…" stays findable.
-export default function Skeleton({ rows = 5, label = "جارٍ التحميل…", variant = "table", className = "" }) {
+// readers and kept in the page text, so the loading text stays findable.
+export default function Skeleton({ rows = 5, label = t("common.loading"), variant = "table", className = "" }) {
   return (
     <div role="status" aria-live="polite" className={`${styles.wrap} ${className}`}>
       <span className="sr-only">{label}</span>

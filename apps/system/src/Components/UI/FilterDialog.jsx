@@ -2,18 +2,18 @@ import React, { useEffect, useRef, useState } from "react";
 import useDialogFocus from "../../utils/useDialogFocus";
 import "../Provides/ConfirmContext.css";
 import styles from "./FilterDialog.module.css";
+import { t } from "../../i18n/I18nContext";
 
-// A list's filters, in a window opened by a «فلتر» button (owner, 2026-11-03:
-// on every screen). The button counts the active filters, and «مسح الفلتر»
-// beside it clears them without opening the window. Filters apply as they
-// change; with `onApply` the window is a form instead, applied by «تطبيق».
-// `tour`, `clearTour`, `closeTour` and `applyTour` name the buttons for the
-// guided journey. `label` renames the button and window for other content
-// («معلومات التخزين»); `defaultOpen` opens it on arrival.
+// A list's filters, in a window opened by a "filter" button. The button counts
+// the active filters, and "clear" beside it clears them without opening the
+// window. Filters apply as they change; with `onApply` the window is a form
+// instead, applied by "apply". `tour`, `clearTour`, `closeTour` and
+// `applyTour` name the buttons (data-tour) for tests. `label` renames the
+// button and window for other content; `defaultOpen` opens it on arrival.
 //   <FilterDialog count={n} onClear={reset} tour="users-status-filter">…</FilterDialog>
-export default function FilterDialog({ label = "فلتر", defaultOpen = false, count = 0, onClear, onApply, applying = false, tour, clearTour, closeTour, applyTour, children }) {
+export default function FilterDialog({ label = t("common.filter"), defaultOpen = false, count = 0, onClear, onApply, applying = false, tour, clearTour, closeTour, applyTour, children }) {
   const [open, setOpen] = useState(defaultOpen);
-  // Focus moves into the window, stays there, and returns to «فلتر» on close.
+  // Focus moves into the window, stays there, and returns to the button on close.
   const dialogRef = useRef(null);
   useDialogFocus(open, dialogRef);
 
@@ -38,7 +38,7 @@ export default function FilterDialog({ label = "فلتر", defaultOpen = false, 
         {count > 0 && <span className={styles.count}>{count}</span>}
       </button>
       {onClear && count > 0 && (
-        <button type="button" className={styles.clear} data-tour={clearTour} onClick={onClear}>مسح الفلتر</button>
+        <button type="button" className={styles.clear} data-tour={clearTour} onClick={onClear}>{t("common.clearFilter")}</button>
       )}
       {open && (
         <div className="c-overlay" onClick={(event) => { if (event.target === event.currentTarget) setOpen(false); }}>
@@ -46,9 +46,9 @@ export default function FilterDialog({ label = "فلتر", defaultOpen = false, 
             <div className="c-header"><h3 id="filter-dialog-title">{label}</h3></div>
             <div className={`c-body ${styles.fields}`}>{children}</div>
             <div className="c-actions">
-              {onClear && <button type="button" className="c-btn" onClick={onClear}>مسح الفلتر</button>}
-              <button type="button" className="c-btn" data-tour={closeTour} onClick={() => setOpen(false)}>إغلاق</button>
-              {onApply && <button type="submit" className="c-btn c-btn-primary" data-tour={applyTour} disabled={applying}>تطبيق</button>}
+              {onClear && <button type="button" className="c-btn" onClick={onClear}>{t("common.clearFilter")}</button>}
+              <button type="button" className="c-btn" data-tour={closeTour} onClick={() => setOpen(false)}>{t("common.close")}</button>
+              {onApply && <button type="submit" className="c-btn c-btn-primary" data-tour={applyTour} disabled={applying}>{t("common.apply")}</button>}
             </div>
           </Body>
         </div>

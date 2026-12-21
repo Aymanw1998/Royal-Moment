@@ -9,10 +9,8 @@ jest.mock("../WebServer/services/api", () => ({
   getAuthToken: () => "tok",
 }));
 
-jest.mock("../journey/demoMode", () => ({ __esModule: true, isDemo: jest.fn(() => false) }));
 
 import api from "../WebServer/services/api";
-import { isDemo } from "../journey/demoMode";
 import { liveEvents } from "../WebServer/services/live/liveStream";
 import useItemLock from "./useItemLock";
 import { getClientId } from "./clientId";
@@ -25,7 +23,7 @@ function Probe({ lockKey }) {
   latest = useItemLock(lockKey);
   return null;
 }
-const mountHook = async (key = "student:1") => {
+const mountHook = async (key = "event:1") => {
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -38,7 +36,6 @@ const calls = (path) => api.post.mock.calls.filter((c) => c[0] === path);
 beforeEach(() => {
   jest.useFakeTimers();
   api.post.mockReset();
-  isDemo.mockReturnValue(false);
 });
 afterEach(async () => {
   if (root) await act(async () => root.unmount());
@@ -52,7 +49,7 @@ test("acquire ok gives held", async () => {
   api.post.mockResolvedValue({ data: { ok: true } });
   await mountHook();
   expect(latest.status).toBe("held");
-  expect(calls("/locks/acquire")[0][1]).toEqual({ key: "student:1" });
+  expect(calls("/locks/acquire")[0][1]).toEqual({ key: "event:1" });
 });
 
 test("acquire 423 gives blocked with the holder, and a lock event re-acquires", async () => {
@@ -62,9 +59,9 @@ test("acquire 423 gives blocked with the holder, and a lock event re-acquires", 
   expect(latest.status).toBe("blocked");
   expect(latest.holder).toEqual(holder);
   api.post.mockResolvedValue({ data: { ok: true } });
-  await act(async () => liveEvents.emit("lock", { key: "student:2" }));
+  await act(async () => liveEvents.emit("lock", { key: "event:2" }));
   expect(latest.status).toBe("blocked");
-  await act(async () => liveEvents.emit("lock", { key: "student:1" }));
+  await act(async () => liveEvents.emit("lock", { key: "event:1" }));
   expect(latest.status).toBe("held");
 });
 
@@ -89,12 +86,12 @@ test("10 minutes idle shows the dialog; 60 s more releases and goes readonly", a
   api.post.mockResolvedValue({ data: { ok: true } });
   await mountHook();
   await advance(10 * 60 * 1000);
-  expect(document.body.textContent).toContain("هل ما زلت هنا؟");
-  expect(document.body.textContent).toContain("نعم، ما زلت هنا");
+  expect(document.body.textContent).toContain("עדיין כאן?");
+  expect(document.body.textContent).toContain("אני כאן, להמשיך");
   await advance(60 * 1000);
   expect(latest.status).toBe("readonly");
   expect(calls("/locks/release")).toHaveLength(1);
-  expect(document.body.textContent).not.toContain("هل ما زلت هنا؟");
+  expect(document.body.textContent).not.toContain("עדיין כאן?");
 });
 
 test("answering the dialog keeps the lock", async () => {
@@ -112,7 +109,7 @@ test("unmount calls release", async () => {
   await mountHook();
   await act(async () => root.unmount());
   root = null;
-  expect(calls("/locks/release")[0][1]).toEqual({ key: "student:1" });
+  expect(calls("/locks/release")[0][1]).toEqual({ key: "event:1" });
 });
 
 test("pagehide sends a beacon with the client id in the body", async () => {
@@ -125,35 +122,21 @@ test("pagehide sends a beacon with the client id in the body", async () => {
   delete navigator.sendBeacon;
 });
 
-test("training mode makes no lock calls and reports held", async () => {
-  isDemo.mockReturnValue(true);
-  navigator.sendBeacon = jest.fn(() => true);
-  await mountHook();
-  expect(latest.status).toBe("held");
-  window.dispatchEvent(new Event("pagehide"));
-  await advance(60000);
-  await act(async () => root.unmount());
-  root = null;
-  expect(api.post).not.toHaveBeenCalled();
-  expect(navigator.sendBeacon).not.toHaveBeenCalled();
-  delete navigator.sendBeacon;
-});
-
 test("a changed key releases the old lock, shows loading, then holds the new one", async () => {
   api.post.mockResolvedValue({ data: { ok: true } });
-  await mountHook("student:1");
+  await mountHook("event:1");
   expect(latest.status).toBe("held");
   let finish;
   api.post.mockImplementation((path) => (path === "/locks/acquire" ? new Promise((resolve) => { finish = resolve; }) : Promise.resolve({ data: {} })));
   const seen = [];
   const Spy = ({ lockKey }) => { const r = useItemLock(lockKey); seen.push(r.status); return null; };
-  await act(async () => root.render(<Spy lockKey="student:2" />));
+  await act(async () => root.render(<Spy lockKey="event:2" />));
   expect(seen[0]).toBe("loading");
   expect(seen.every((x) => x === "loading")).toBe(true);
-  expect(calls("/locks/release").map((c) => c[1].key)).toEqual(["student:1"]);
+  expect(calls("/locks/release").map((c) => c[1].key)).toEqual(["event:1"]);
   await act(async () => finish({ data: { ok: true } }));
   expect(seen[seen.length - 1]).toBe("held");
-  expect(calls("/locks/acquire").map((c) => c[1].key)).toEqual(["student:1", "student:2"]);
+  expect(calls("/locks/acquire").map((c) => c[1].key)).toEqual(["event:1", "event:2"]);
 });
 
 test("a network or server error on acquire retries every 15 s instead of going readonly", async () => {
@@ -166,13 +149,13 @@ test("a network or server error on acquire retries every 15 s instead of going r
 });
 
 test("two different sessionStorage values give different client ids", () => {
-  sessionStorage.setItem("tamheed-client-id", "tab-a");
+  sessionStorage.setItem("royal-moment-client-id", "tab-a");
   const a = getClientId();
-  sessionStorage.setItem("tamheed-client-id", "tab-b");
+  sessionStorage.setItem("royal-moment-client-id", "tab-b");
   expect(getClientId()).not.toBe(a);
-  sessionStorage.removeItem("tamheed-client-id");
+  sessionStorage.removeItem("royal-moment-client-id");
   expect(getClientId()).toBeTruthy();
-  expect(getClientId()).toBe(sessionStorage.getItem("tamheed-client-id"));
+  expect(getClientId()).toBe(sessionStorage.getItem("royal-moment-client-id"));
 });
 
 describe("stale save", () => {
@@ -187,10 +170,10 @@ describe("stale save", () => {
     document.body.appendChild(host);
     const r = createRoot(host);
     await act(async () => r.render(notice));
-    expect(host.textContent).toContain("تم تعديل هذا العنصر من قِبل Sara أثناء غيابك");
+    expect(host.textContent).toContain("Sara שינה את הפריט בזמן שלא היית כאן");
     expect(host.querySelector("textarea").value).toBe("my text");
     expect(host.querySelector("textarea").readOnly).toBe(true);
-    expect(host.textContent).toContain("نسخ");
+    expect(host.textContent).toContain("העתקה");
     await act(async () => r.unmount());
   });
 
@@ -223,7 +206,7 @@ describe("viewer without edit permission", () => {
     container = document.createElement("div");
     document.body.appendChild(container);
     root = createRoot(container);
-    await act(async () => root.render(<ViewerProbe lockKey="student:1" />));
+    await act(async () => root.render(<ViewerProbe lockKey="event:1" />));
   };
 
   test("a held key gives blocked, a release event gives held, and it never posts", async () => {
@@ -231,11 +214,11 @@ describe("viewer without edit permission", () => {
     api.get.mockReset();
     api.get.mockResolvedValueOnce({ data: { ok: true, holder } });
     await mountViewer();
-    expect(api.get).toHaveBeenCalledWith("/locks/student%3A1");
+    expect(api.get).toHaveBeenCalledWith("/locks/event%3A1");
     expect(latest.status).toBe("blocked");
     expect(latest.holder).toEqual(holder);
     api.get.mockResolvedValue({ data: { ok: true, holder: null } });
-    await act(async () => liveEvents.emit("lock", { key: "student:1" }));
+    await act(async () => liveEvents.emit("lock", { key: "event:1" }));
     expect(latest.status).toBe("held");
     await advance(20000);
     expect(api.post).not.toHaveBeenCalled();
@@ -250,13 +233,6 @@ describe("viewer without edit permission", () => {
     expect(api.get).toHaveBeenCalledTimes(2);
   });
 
-  test("training mode stays held without calls", async () => {
-    isDemo.mockReturnValue(true);
-    api.get.mockReset();
-    await mountViewer();
-    expect(latest.status).toBe("held");
-    expect(api.get).not.toHaveBeenCalled();
-  });
 });
 
 describe("lost-lock reasons", () => {
@@ -294,7 +270,7 @@ describe("lost-lock reasons", () => {
     expect(latest.reason).toBe("expired");
   });
 
-  test("no answer to «هل ما زلت هنا؟» gives idle", async () => {
+  test("no answer to «still here?» gives idle", async () => {
     api.post.mockResolvedValue({ data: { ok: true } });
     await mountHook();
     await advance(11 * 60 * 1000);
@@ -326,7 +302,7 @@ describe("lost-lock reasons", () => {
 test("a viewer whose first lock check fails falls back to held instead of loading forever", async () => {
   api.get.mockReset();
   api.get.mockRejectedValue(new Error("down"));
-  function ViewerProbe() { latest = useItemLock("student:1", { enabled: false }); return null; }
+  function ViewerProbe() { latest = useItemLock("event:1", { enabled: false }); return null; }
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -334,7 +310,7 @@ test("a viewer whose first lock check fails falls back to held instead of loadin
   expect(latest.status).toBe("held");
 });
 
-test("after a 409 the notice offers «تحميل أحدث نسخة», which reloads and keeps the draft", async () => {
+test("after a 409 the notice offers «load the latest version», which reloads and keeps the draft", async () => {
   let notice;
   const reload = jest.fn();
   handleSaveError(err(409, { code: "STALE", current: { updatedByName: "Sara" } }), { draft: "my text", setNotice: (n) => { notice = n; }, onReload: reload });
@@ -342,7 +318,7 @@ test("after a 409 the notice offers «تحميل أحدث نسخة», which relo
   document.body.appendChild(host);
   const r = createRoot(host);
   await act(async () => r.render(notice));
-  const button = [...host.querySelectorAll("button")].find((b) => b.textContent === "تحميل أحدث نسخة");
+  const button = [...host.querySelectorAll("button")].find((b) => b.textContent === "טעינת הגרסה העדכנית");
   expect(button).toBeTruthy();
   await act(async () => button.click());
   expect(reload).toHaveBeenCalledTimes(1);
@@ -350,9 +326,9 @@ test("after a 409 the notice offers «تحميل أحدث نسخة», which relo
   await act(async () => r.unmount());
 });
 
-// Codex full review, 2026-11-18: attendance keeps recording when the lock
-// lapsed for want of a connection, and only then.
-test("a lock lost to a dropped connection, and only that, lets attendance go on offline", () => {
+// A screen that saves on the device goes on when the lock lapsed for want of
+// a connection, and only then.
+test("a lock lost to a dropped connection, and only that, lets an offline screen go on", () => {
   const { lapsedForConnection } = require("./useItemLock");
   expect(lapsedForConnection({ status: "readonly", reason: "expired" })).toBe(true);
   expect(lapsedForConnection({ status: "readonly", reason: "forced" })).toBe(false);

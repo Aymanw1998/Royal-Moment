@@ -8,7 +8,7 @@ import { clearStorageKeepingTextSize } from '../../utils/textSize';
 let logoutTimer = null;
 
 export function setLogoutDeadline(days) {
-  // days: 1..7; 0/undefined -> إلغاء
+  // days: 1..7; 0/undefined cancels
   if (!days || days <= 0) {
     localStorage.removeItem(KEY);
     cancelAutoLogout();
@@ -35,7 +35,6 @@ export function getLogoutDeadline() {
     return null;
   }
   if (ms <= Date.now()) {
-    // ملاحظة عربية
     doLogoutNow();
     return null;
   }
@@ -61,9 +60,7 @@ function doLogoutNow() {
   try {
     clearStorageKeepingTextSize();
     sessionStorage.clear();
-    // ملاحظة عربية
     localStorage.setItem('LOGOUT_BROADCAST', String(Date.now()));
   } catch {}
-  // ملاحظة عربية
   window.location.assign('/');
 }

@@ -1,19 +1,13 @@
 // Which requests the service worker may keep in the API cache: only plain
-// GETs under /api/, and never the sign-in, code, photo or file endpoints.
+// GETs under /api/, and never the sign-in, lock, live or file endpoints.
 // Matching ignores case, because the server treats paths that way.
 const NEVER = [
   /^\/api\/report\/[^/]+\/pdf(\/|$)/i,
   /^\/api\/auth(\/|$)/i,
-  /^\/api\/sport-portal\/request-code(\/|$)/i,
-  /^\/api\/sport-portal\/verify(\/|$)/i,
-  /^\/api\/sport-portal\/photo(\/|$)/i,
   /^\/api\/storage/i,
   /^\/api\/live(\/|$)/i,
   /^\/api\/locks(\/|$)/i, // a lock's holder must always be read live
   /^\/api\/push(\/|$)/i, // the phone notifications switch must always be read live
-  /^\/api\/invitetoken(\/|$)/i,
-  /^\/api\/displays(\/|$)/i, // wall screens: links shown once, the feed always live
-  /^\/api\/photos(\/|$)/i, // a passport photo replaces the redirect once it is made
   /\/documents\/[^/]+\/download$/i,
 ];
 

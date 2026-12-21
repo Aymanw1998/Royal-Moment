@@ -1,6 +1,5 @@
 import React from "react";
-
-const LOCKED_MESSAGE = "هذا العنصر مفتوح الآن لدى مستخدم آخر";
+import { t } from "../i18n/I18nContext";
 
 // Sends the version the user opened, so the server can refuse an older one.
 export function withBaseVersion(body, openedDoc) {
@@ -14,7 +13,7 @@ function copyText(text) {
   return Promise.resolve();
 }
 
-// The user's draft, read-only, with «نسخ»; onReload adds «تحميل أحدث نسخة»
+// The user's draft, read-only, with "copy"; onReload adds "load the latest version"
 // (the screen reads the item again; the draft stays here to copy).
 export function StaleNotice({ message, draft, onReload }) {
   return React.createElement(
@@ -26,11 +25,11 @@ export function StaleNotice({ message, draft, onReload }) {
       value: draft || "",
       rows: 6,
       style: { width: "100%", direction: "rtl" },
-      "aria-label": "نصّك",
+      "aria-label": t("locks.yourText"),
     }),
-    React.createElement("button", { type: "button", onClick: () => copyText(draft || "") }, "نسخ"),
+    React.createElement("button", { type: "button", onClick: () => copyText(draft || "") }, t("locks.copy")),
     typeof onReload === "function"
-      ? React.createElement("button", { type: "button", onClick: () => onReload(), style: { marginInlineStart: 8 } }, "تحميل أحدث نسخة")
+      ? React.createElement("button", { type: "button", onClick: () => onReload(), style: { marginInlineStart: 8 } }, t("locks.reload"))
       : null
   );
 }
@@ -42,8 +41,8 @@ export function handleSaveError(err, { draft = "", setNotice, onReload } = {}) {
   const data = err?.response?.data ?? err?.data ?? {};
   if (status === 409 && data.code === "STALE") {
     const current = data.current || {};
-    const who = current.updatedByName || current.updatedBy?.name || "مستخدم آخر";
-    const message = `تم تعديل هذا العنصر من قِبل ${who} أثناء غيابك. نُسخ نصّك أدناه لتحفظه من جديد.`;
+    const who = current.updatedByName || current.updatedBy?.name || t("locks.someone");
+    const message = t("locks.staleCopied", { name: who });
     copyText(draft);
     setNotice?.(React.createElement(StaleNotice, { message, draft, onReload }));
     return true;
@@ -51,8 +50,8 @@ export function handleSaveError(err, { draft = "", setNotice, onReload } = {}) {
   if (status === 423) {
     const holder = data.holder;
     const message = holder?.name
-      ? `هذا العنصر مفتوح الآن لدى ${holder.name}${holder.tz ? ` (${holder.tz})` : ""}`
-      : LOCKED_MESSAGE;
+      ? t("locks.lockedBy", { name: `${holder.name}${holder.tz ? ` (${holder.tz})` : ""}` })
+      : t("locks.lockedByUnknown");
     setNotice?.(message);
     return true;
   }

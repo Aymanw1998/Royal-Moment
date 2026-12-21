@@ -1,11 +1,10 @@
 // Installing the web app on a phone (owner, 2026-11-01: a button for people
 // who do not know how). The browser's install prompt (Android, Chrome) is
-// caught here once for the whole app, and any button can open the guide.
-// The same file is in apps/sport/src/pwa.
+// caught here once for the whole app, and any button can open the help.
 
 let deferred = null;
 const listeners = new Set();
-const guideListeners = new Set();
+const helpListeners = new Set();
 const notify = () => listeners.forEach((fn) => fn());
 
 if (typeof window !== "undefined") {
@@ -60,9 +59,9 @@ export function subscribeInstall(fn) {
   return () => listeners.delete(fn);
 }
 
-export const openInstallGuide = () => guideListeners.forEach((fn) => fn());
+export const openInstallHelp = () => helpListeners.forEach((fn) => fn());
 
-export function onInstallGuide(fn) {
-  guideListeners.add(fn);
-  return () => guideListeners.delete(fn);
+export function onInstallHelp(fn) {
+  helpListeners.add(fn);
+  return () => helpListeners.delete(fn);
 }

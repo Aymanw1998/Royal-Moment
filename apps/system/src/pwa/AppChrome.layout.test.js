@@ -1,4 +1,4 @@
-// The update and install bars sat over the buttons at the end of the page (owner, 2026-11-04).
+// The update and install bars must never sit over the buttons at the end of the page.
 import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import AppChrome from "./AppChrome";
@@ -24,16 +24,8 @@ test("the bars are in the page's flow, stuck to the bottom", () => {
 });
 
 test("the page grows with its content, so the bars come after it", () => {
-  const routes = read("Components/Routes/Routes.jsx");
-  expect(routes).toContain('minHeight: "100vh"');
-  expect(routes).not.toContain('height: "100vh"');
+  const shell = read("Components/Layout/Layout.module.css");
+  expect(shell).toMatch(/\.shell \{[^}]*min-height: 100vh;/);
+  expect(shell).not.toMatch(/[^-]height: 100vh/);
   expect(read("index.css")).toMatch(/#root \{\s*min-height: 100%;/);
-});
-
-test("the report button comes before the bars and rises above them", () => {
-  const index = read("index.js");
-  expect(index.indexOf("<ReportProblem />")).toBeLessThan(index.indexOf("<AppChrome />"));
-  const css = read("Components/Global/ReportProblem/ReportProblem.css");
-  expect(css).toContain("var(--app-chrome-height, 0px)");
-  expect(css).toMatch(/\.report-room \{ height: 52px; \}/);
 });

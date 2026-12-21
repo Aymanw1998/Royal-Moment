@@ -1,13 +1,13 @@
-// Text size chosen in the profile (owner, 2026-11-17): normal, large or extra
+// Text size chosen in Settings: normal, large or extra
 // large, kept per device in localStorage ("ui.textSize"). The type-scale
 // tokens (--fs-xs … --fs-3xl) and the root font size (for rem) are scaled on
 // <html>, so the layout still reflows on a phone (CSS zoom did not).
-// "normal" removes the overrides. The wall display skips it.
+// "normal" removes the overrides. The labels are in i18n (settings.textSize).
 export const TEXT_SIZE_KEY = "ui.textSize";
 export const TEXT_SIZES = [
-  { id: "normal", label: "عادي", scale: 1 },
-  { id: "large", label: "كبير", scale: 1.125 },
-  { id: "xlarge", label: "كبير جدًا", scale: 1.25 },
+  { id: "normal", scale: 1 },
+  { id: "large", scale: 1.125 },
+  { id: "xlarge", scale: 1.25 },
 ];
 // The sizes in shared/tokens.css, used when the page cannot read them.
 export const FONT_TOKENS = { "--fs-xs": 12, "--fs-sm": 14, "--fs-base": 16, "--fs-lg": 18, "--fs-xl": 20, "--fs-2xl": 24, "--fs-3xl": 32 };
@@ -44,7 +44,7 @@ export function setTextSize(id) {
 // Signing out empties this device's storage, but the text size belongs to the
 // device, not the user: it stays (Codex review, 2026-11-18).
 // A sign-out still waiting for the server stays too (utils/pendingSignOut.js).
-const DEVICE_KEYS = [TEXT_SIZE_KEY, "tamheed.system.pendingSignOut"];
+const DEVICE_KEYS = [TEXT_SIZE_KEY, "ui.theme", "royal-moment.pendingSignOut"];
 export function clearStorageKeepingTextSize() {
   const kept = {};
   for (const key of DEVICE_KEYS) {

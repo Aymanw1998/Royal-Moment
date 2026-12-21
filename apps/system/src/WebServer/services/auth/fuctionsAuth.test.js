@@ -1,109 +1,83 @@
-// logout leaves training mode before anything else.
-jest.mock("axios", () => {
-  const path = require("path");
-  return jest.requireActual(path.join(path.dirname(require.resolve("axios/package.json")), "dist/node/axios.cjs"));
-});
 jest.mock("../api", () => ({
   __esModule: true,
   default: { post: jest.fn() },
   publicApi: { post: jest.fn() },
-  API_BASE_URL: "/api",
   refreshSession: jest.fn(),
   setAuthTokens: jest.fn(),
 }));
 jest.mock("../../utils/accessScheduler", () => ({ scheduleAccessRefresh: jest.fn(), clearAccessRefresh: jest.fn() }));
+jest.mock("../../../pwa/clearApiCache", () => ({ clearApiCache: jest.fn(() => Promise.resolve()) }));
+jest.mock("../../../pwa/pushOptIn", () => ({ dropDevicePush: jest.fn(), unsubscribeDevice: jest.fn(() => Promise.resolve()) }));
 
-jest.mock("../../../Components/Provides/confirmBus", () => ({ ask: jest.fn() }));
+const api = require("../api").default;
+const { publicApi, setAuthTokens } = require("../api");
+const { clearApiCache } = require("../../../pwa/clearApiCache");
+const { dropDevicePush, unsubscribeDevice } = require("../../../pwa/pushOptIn");
+const auth = require("./fuctionsAuth");
 
-import api from "../api";
-import { ask } from "../../../Components/Provides/confirmBus";
-import { createMemoryBackend, enqueue, pending, setBackend } from "../../../pwa/attendanceQueue";
-import { logout } from "./fuctionsAuth";
-import { isDemo, startDemo, stopDemo } from "../../../journey/demoMode";
-
+const USER = { id: "u1", tz: "123456782", firstName: "דנה", lastName: "כהן", email: "" };
 const originalLocation = window.location;
-
 beforeEach(() => {
+  jest.clearAllMocks();
+  window.localStorage.clear();
   delete window.location;
   window.location = { assign: jest.fn() };
 });
+afterAll(() => { window.location = originalLocation; });
 
-afterEach(() => {
-  stopDemo();
-  window.location = originalLocation;
+test("login posts { tz, password }, keeps the token and remembers the user", async () => {
+  api.post.mockResolvedValue({ status: 200, data: { ok: true, accessToken: "a.b.c", accessExpMs: 99, user: USER } });
+  await expect(auth.login("123456782", "pw")).resolves.toEqual(USER);
+  expect(api.post).toHaveBeenCalledWith("/auth/login", { tz: "123456782", password: "pw" });
+  expect(setAuthTokens).toHaveBeenCalledWith("a.b.c", 99);
+  expect(window.localStorage.getItem("user_name")).toBe("דנה כהן");
 });
 
-test("logout stops training mode before calling the server", async () => {
-  const seen = [];
-  api.post.mockImplementation(() => {
-    seen.push(isDemo());
-    return Promise.resolve({ data: { ok: true } });
-  });
-  startDemo();
-  await logout();
-  expect(seen).toEqual([false]);
-  expect(isDemo()).toBe(false);
-  expect(window.location.assign).toHaveBeenCalledWith("/");
+test("a successful login empties the cache and drops the device's push subscription", async () => {
+  api.post.mockResolvedValue({ status: 200, data: { ok: true, accessToken: "a.b.c", user: USER } });
+  await auth.login("123456782", "pw");
+  expect(clearApiCache).toHaveBeenCalled();
+  expect(dropDevicePush).toHaveBeenCalled();
 });
 
-describe("login drops the device push subscription", () => {
-  afterEach(() => { delete navigator.serviceWorker; });
-  test("a successful login unsubscribes this device", async () => {
-    const unsubscribe = jest.fn().mockResolvedValue(true);
-    Object.defineProperty(navigator, "serviceWorker", {
-      configurable: true,
-      value: { getRegistration: jest.fn().mockResolvedValue({ pushManager: { getSubscription: jest.fn().mockResolvedValue({ unsubscribe }) } }) },
-    });
-    api.post.mockResolvedValueOnce({
-      status: 200,
-      data: { ok: true, accessToken: "t", expirationTime: 1, user: { id: 1 } },
-    });
-    const { login } = require("./fuctionsAuth");
-    await login("x", "y");
-    await new Promise((r) => setTimeout(r, 0));
-    expect(unsubscribe).toHaveBeenCalled();
-  });
+test("a refused login throws the server's answer", async () => {
+  const refusal = { response: { status: 401, data: { code: "BAD_CREDENTIALS", message: "פרטי ההתחברות שגויים" } } };
+  api.post.mockRejectedValue(refusal);
+  await expect(auth.login("1", "x")).rejects.toBe(refusal);
+  expect(setAuthTokens).not.toHaveBeenCalled();
 });
 
-describe("login clears the cached API data", () => {
-  test("a successful login empties the cache", async () => {
-    const del = jest.fn().mockResolvedValue(true);
-    global.caches = { delete: del };
-    api.post.mockResolvedValueOnce({
-      status: 200,
-      data: { ok: true, accessToken: "t", expirationTime: 1, user: { id: 1 } },
-    });
-    const { login } = require("./fuctionsAuth");
-    await login("x", "y");
-    expect(del).toHaveBeenCalledWith("tamheed-api");
-    delete global.caches;
-  });
+test("logout unsubscribes this device, tells the server, clears the device and opens /login", async () => {
+  window.localStorage.setItem("ui.textSize", "large");
+  window.localStorage.setItem("user_tz", "1");
+  api.post.mockResolvedValue({ status: 200, data: { ok: true } });
+  await auth.logout();
+  expect(unsubscribeDevice).toHaveBeenCalled();
+  expect(api.post).toHaveBeenCalledWith("/auth/logout", {});
+  expect(setAuthTokens).toHaveBeenCalledWith(null);
+  expect(window.localStorage.getItem("user_tz")).toBeNull();
+  expect(window.localStorage.getItem("ui.textSize")).toBe("large");
+  expect(window.location.assign).toHaveBeenCalledWith("/login");
 });
 
-describe("logout with unsent attendance", () => {
-  beforeEach(async () => {
-    setBackend(createMemoryBackend());
-    localStorage.setItem("user_tz", "A");
-    localStorage.setItem("accessToken", "tok");
-    await enqueue("A", { kind: "general", url: "/x", body: {}, label: "x", queuedAt: 1 });
-    api.post.mockResolvedValue({ data: { ok: true } });
-    ask.mockReset();
-  });
-  afterEach(() => localStorage.clear());
+test("forgotPassword posts the email; resetPassword posts email, code and password", async () => {
+  publicApi.post.mockResolvedValue({ data: { ok: true, message: "נשלח" } });
+  await expect(auth.forgotPassword("dana@example.com")).resolves.toEqual({ ok: true, message: "נשלח" });
+  expect(publicApi.post).toHaveBeenCalledWith("/auth/forgot-password", { email: "dana@example.com" });
+  await auth.resetPassword("dana@example.com", "123456", "New-Password-2");
+  expect(publicApi.post).toHaveBeenCalledWith("/auth/reset-password", { email: "dana@example.com", code: "123456", password: "New-Password-2" });
+});
 
-  test("cancel aborts: returns false and nothing is touched", async () => {
-    ask.mockResolvedValue(false);
-    expect(await logout()).toBe(false);
-    expect(api.post).not.toHaveBeenCalled();
-    expect(localStorage.getItem("accessToken")).toBe("tok");
-    expect(await pending("A")).toHaveLength(1);
-    expect(window.location.assign).not.toHaveBeenCalled();
-  });
+test("resetPassword returns the server's Hebrew refusal", async () => {
+  publicApi.post.mockRejectedValue({ response: { status: 400, data: { ok: false, code: "BAD_CODE", message: "הקוד שגוי או שפג תוקפו" } } });
+  await expect(auth.resetPassword("e", "1", "p")).resolves.toEqual({ ok: false, code: "BAD_CODE", message: "הקוד שגוי או שפג תוקפו" });
+});
 
-  test("OK clears the queue and signs out", async () => {
-    ask.mockResolvedValue(true);
-    await logout();
-    expect(await pending("A")).toEqual([]);
-    expect(window.location.assign).toHaveBeenCalledWith("/");
-  });
+test("changePassword keeps the new session and throws the server's code on refusal", async () => {
+  api.post.mockResolvedValueOnce({ data: { ok: true, accessToken: "n.e.w", accessExpMs: 5 } });
+  await auth.changePassword("old", "New-Password-2");
+  expect(api.post).toHaveBeenCalledWith("/auth/change-password", { currentPassword: "old", newPassword: "New-Password-2" });
+  expect(setAuthTokens).toHaveBeenCalledWith("n.e.w", 5);
+  api.post.mockRejectedValueOnce({ response: { status: 400, data: { code: "WRONG_PASSWORD" } } });
+  await expect(auth.changePassword("bad", "New-Password-2")).rejects.toMatchObject({ code: "WRONG_PASSWORD" });
 });

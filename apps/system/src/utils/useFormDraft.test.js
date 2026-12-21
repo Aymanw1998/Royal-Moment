@@ -21,22 +21,22 @@ afterEach(async () => { await act(async () => root.unmount()); });
 test("typed text is kept after a short pause and dropped again when it matches the record", async () => {
   const baseline = { info: "", id: 1 };
   await mount({ storageKey: "draft:u:report:new", baseline });
-  await act(async () => api.setForm((f) => ({ ...f, info: "نص جديد" })));
+  await act(async () => api.setForm((f) => ({ ...f, info: "טקסט חדש" })));
   await wait(700);
-  expect(JSON.parse(localStorage.getItem("draft:u:report:new")).data).toEqual({ info: "نص جديد" });
+  expect(JSON.parse(localStorage.getItem("draft:u:report:new")).data).toEqual({ info: "טקסט חדש" });
   await act(async () => api.setForm((f) => ({ ...f, info: "" })));
   await wait(700);
   expect(localStorage.getItem("draft:u:report:new")).toBeNull();
 });
 
 test("a stored draft is offered, never applied silently, and restore applies only its fields", async () => {
-  localStorage.setItem("draft:u:report:7", JSON.stringify({ at: Date.now(), data: { info: "مسودة" } }));
-  const baseline = { info: "محفوظ", version: 3 };
+  localStorage.setItem("draft:u:report:7", JSON.stringify({ at: Date.now(), data: { info: "טיוטה" } }));
+  const baseline = { info: "שמור", version: 3 };
   await mount({ storageKey: "draft:u:report:7", baseline });
-  expect(api.form.info).toBe("محفوظ");
-  expect(api.draft.pending.data).toEqual({ info: "مسودة" });
+  expect(api.form.info).toBe("שמור");
+  expect(api.draft.pending.data).toEqual({ info: "טיוטה" });
   await act(async () => api.draft.restore());
-  expect(api.form).toEqual({ info: "مسودة", version: 3 });
+  expect(api.form).toEqual({ info: "טיוטה", version: 3 });
   expect(api.draft.pending).toBeNull();
 });
 

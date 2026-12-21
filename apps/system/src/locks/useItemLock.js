@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import api, { API_BASE_URL, getAuthToken } from "../WebServer/services/api";
 import { liveEvents } from "../WebServer/services/live/liveStream";
-import { isDemo } from "../journey/demoMode";
 import { getClientId } from "./clientId";
 import StillHereDialog from "./StillHereDialog";
 
@@ -14,7 +13,7 @@ export const ANSWER_MS = 60 * 1000;
 export const LOCK_TTL_MS = 120 * 1000;
 const INPUT_EVENTS = ["keydown", "click", "touchstart"];
 
-// Mounts «هل ما زلت هنا؟» outside the React tree of the screen; returns a closer.
+// Mounts the "still here?" dialog outside the React tree of the screen; returns a closer.
 function showStillHere(onStay) {
   const host = document.createElement("div");
   document.body.appendChild(host);
@@ -30,11 +29,9 @@ function showStillHere(onStay) {
 //   status: "loading" | "held" | "blocked" (someone else holds it, see holder)
 //           | "readonly" (lock lost, released after idling, or not acquirable)
 //   reason (readonly only): "forced" (an admin released it), "expired" (no
-//           heartbeat got through for 120 s), "idle" (no answer to «هل ما زلت
-//           هنا؟»), "denied" (no permission to take it), or null.
+//           heartbeat got through for 120 s), "idle" (no answer to "still
+//           here?"), "denied" (no permission to take it), or null.
 // A null key or enabled:false needs no lock (a new item): status is "held".
-// Training mode makes no lock calls at all (the demo adapter would refuse
-// them): status is "held".
 export default function useItemLock(key, { enabled = true } = {}) {
   const active = Boolean(key) && enabled;
   // A viewer who may not edit never takes the lock, but must not enter an item
@@ -51,7 +48,7 @@ export default function useItemLock(key, { enabled = true } = {}) {
   const controls = useRef({});
 
   useEffect(() => {
-    if (watching && !isDemo()) {
+    if (watching) {
       let alive = true;
       const check = async () => {
         try {
@@ -75,7 +72,7 @@ export default function useItemLock(key, { enabled = true } = {}) {
         offLock();
       };
     }
-    if (!active || isDemo()) {
+    if (!active) {
       apply({ key, status: "held", holder: null });
       return undefined;
     }
@@ -104,7 +101,7 @@ export default function useItemLock(key, { enabled = true } = {}) {
         closeDialog = null;
       }
     };
-    const sendRelease = () => (isDemo() ? Promise.resolve() : api.post("/locks/release", { key }).catch(() => {}));
+    const sendRelease = () => api.post("/locks/release", { key }).catch(() => {});
     const set = (next) => apply({ key, reason: null, ...next });
 
     const goReadonly = (reason = null) => {
@@ -141,7 +138,6 @@ export default function useItemLock(key, { enabled = true } = {}) {
       armIdle();
       clearInterval(heartbeatTimer);
       heartbeatTimer = setInterval(async () => {
-        if (isDemo()) return;
         try {
           await api.post("/locks/heartbeat", { key });
           lastBeatOk = Date.now();
@@ -203,7 +199,7 @@ export default function useItemLock(key, { enabled = true } = {}) {
       if (payload?.key === key && status() === "blocked") acquire();
     });
     const onPageHide = () => {
-      if (isDemo() || status() !== "held" || typeof navigator.sendBeacon !== "function") return;
+      if (status() !== "held" || typeof navigator.sendBeacon !== "function") return;
       // A beacon cannot send headers: the client id and token go in the body.
       const body = JSON.stringify({ key, clientId: getClientId(), token: getAuthToken() });
       navigator.sendBeacon(`${API_BASE_URL}/locks/release`, new Blob([body], { type: "application/json" }));
@@ -235,6 +231,6 @@ export default function useItemLock(key, { enabled = true } = {}) {
 }
 
 // The lock was lost because no heartbeat got through (no connection), not
-// taken by a manager or released for idleness: a screen that keeps its saves
-// on the device (attendance) may go on (Codex full review, 2026-11-18).
+// taken by another user or released for idleness: a screen that keeps its
+// saves on the device may go on.
 export const lapsedForConnection = (lock) => lock?.status === "readonly" && lock?.reason === "expired";

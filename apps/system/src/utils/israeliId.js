@@ -1,5 +1,5 @@
 // Israeli ID number check: 5 to 9 digits, padded to 9, with the usual
-// weighted checksum. Shared by the student form and the roster lookup.
+// weighted checksum. Used by the sign-in form and the user forms.
 export function isValidIsraeliId(id) {
   const text = String(id ?? "");
   if (!/^\d{5,9}$/.test(text)) return false;

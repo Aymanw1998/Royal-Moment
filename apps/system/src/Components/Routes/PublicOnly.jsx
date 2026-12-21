@@ -1,75 +1,38 @@
-// src/Components/Routes/PublicOnly.jsx
-import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import LoginPage from '../Auth/LoginPage/LoginPage';
-
+// The sign-in pages: someone already signed in (a valid token, or a session
+// the refresh cookie brings back) goes straight to the app.
+import { useEffect, useState } from 'react';
+import { Navigate, Outlet } from 'react-router-dom';
 import { refreshSession, setAuthTokens } from '../../WebServer/services/api';
 import { scheduleAccessRefresh } from '../../WebServer/utils/accessScheduler';
-import { getAccessExpiryMs } from '../../WebServer/utils/authTiming';
-import { getLogoutDeadline, scheduleAutoLogout } from '../../WebServer/utils/logoutScheduler';
-
-const SKEW_MS = 60_000; // دقيقة أمان
+import { isTokenValid } from '../../WebServer/utils/authTiming';
 
 export default function PublicOnly() {
-  const [checked, setChecked] = useState(false);
-  const navigatingRef = useRef(false);
-  const navigate = useNavigate();
-
-  // ملاحظة عربية
-  useEffect(() => {
-    const onStorage = (e) => {
-      if (e.key === 'LOGOUT_BROADCAST') window.location.assign('/');
-    };
-    window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
-  }, []);
+  const [state, setState] = useState('checking'); // checking | in | out
 
   useEffect(() => {
-    let cancel = false;
-
+    let alive = true;
     (async () => {
-      // ملاحظة عربية
-      const token = localStorage.getItem("accessToken");
-      const expMs = getAccessExpiryMs(token);
-      const valid = token && expMs && (Date.now() + SKEW_MS < expMs);
-
-      if (valid && !cancel && !navigatingRef.current) {
-        setAuthTokens(token);
+      const token = localStorage.getItem('accessToken');
+      if (isTokenValid(token)) {
         scheduleAccessRefresh(token);
-
-        const deadline = getLogoutDeadline();
-        if (deadline) scheduleAutoLogout(deadline);
-
-        navigatingRef.current = true;
-        navigate('/dashboard', { replace: true });
+        if (alive) setState('in');
         return;
       }
-
-      // ملاحظة عربية
       try {
         const data = await refreshSession();
-
-        if (!cancel && data?.accessToken && !navigatingRef.current) {
-          setAuthTokens(data.accessToken, data.expirationTime);
+        if (alive && data?.accessToken) {
+          setAuthTokens(data.accessToken, data.accessExpMs);
           scheduleAccessRefresh(data.accessToken);
-
-          const deadline = getLogoutDeadline();
-          if (deadline) scheduleAutoLogout(deadline);
-
-          navigatingRef.current = true;
-          navigate('/dashboard', { replace: true });
+          setState('in');
           return;
         }
-      } catch {
-        // ملاحظة عربية
-      }
-
-      if (!cancel) setChecked(true);
+      } catch { /* not signed in: show the page */ }
+      if (alive) setState('out');
     })();
+    return () => { alive = false; };
+  }, []);
 
-    return () => { cancel = true; };
-  }, [navigate]);
-
-  if (!checked) return null; // ملاحظة عربية
-  return <LoginPage />;
+  if (state === 'checking') return null;
+  if (state === 'in') return <Navigate to="/" replace />;
+  return <Outlet />;
 }

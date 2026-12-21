@@ -2,7 +2,6 @@ import React, { act } from "react";
 import { createRoot } from "react-dom/client";
 import { ToastProvider, useToast } from "./SystemToasts";
 
-jest.mock("../WebServer/services/api", () => ({ get: jest.fn() }));
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 let host, root, api;
@@ -25,12 +24,12 @@ test("a sticky toast is not closed by the timer, and an action button runs and c
   jest.useFakeTimers();
   const onClick = jest.fn();
   await act(async () => { api.push({ id: "s", sticky: true, description: "stays" }); });
-  await act(async () => { api.push({ id: "u", description: "moved", action: { label: "تراجع", onClick } }); });
+  await act(async () => { api.push({ id: "u", description: "moved", action: { label: "ביטול הפעולה", onClick } }); });
   await act(async () => { jest.advanceTimersByTime(9000); });
   expect(api.toasts.map((t) => t.id)).toEqual(["s"]);
   jest.useRealTimers();
-  await act(async () => { api.push({ id: "u2", description: "moved", action: { label: "تراجع", onClick } }); });
-  const undo = [...document.body.querySelectorAll("button")].find((b) => b.textContent.includes("تراجع"));
+  await act(async () => { api.push({ id: "u2", description: "moved", action: { label: "ביטול הפעולה", onClick } }); });
+  const undo = [...document.body.querySelectorAll("button")].find((b) => b.textContent.includes("ביטול הפעולה"));
   await act(async () => { undo.click(); });
   expect(onClick).toHaveBeenCalledTimes(1);
 });

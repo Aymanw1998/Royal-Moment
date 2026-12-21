@@ -18,9 +18,9 @@ test("the app stays open offline only for someone signed in here, with no sign-o
   expect(mayStayOffline()).toBe(false);
   window.localStorage.setItem("user_tz", "123456782");
   expect(mayStayOffline()).toBe(true);
-  window.localStorage.setItem("tamheed.system.pendingSignOut", "1");
+  window.localStorage.setItem("royal-moment.pendingSignOut", "1");
   expect(mayStayOffline()).toBe(false);
-  window.localStorage.removeItem("tamheed.system.pendingSignOut");
+  window.localStorage.removeItem("royal-moment.pendingSignOut");
   window.localStorage.setItem("LOGOUT_DEADLINE_MS", String(Date.now() - 1000));
   expect(mayStayOffline()).toBe(false);
 });

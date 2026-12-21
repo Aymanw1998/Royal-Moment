@@ -1,5 +1,4 @@
 jest.mock("../WebServer/services/api", () => ({ __esModule: true, default: { post: jest.fn() } }));
-jest.mock("../journey/demoMode", () => ({ __esModule: true, isDemo: jest.fn(() => false) }));
 
 import api from "../WebServer/services/api";
 import withLock from "./withLock";
@@ -26,7 +25,7 @@ test("finishes only after the release is done, so a following write never loses 
     ? new Promise((r) => { release = r; })
     : Promise.resolve({ data: { ok: true, created: true } })));
   let finished = false;
-  const done = withLock("lesson:L1", async () => "x").then(() => { finished = true; });
+  const done = withLock("event:E1", async () => "x").then(() => { finished = true; });
   await new Promise((r) => setTimeout(r, 0));
   expect(finished).toBe(false);
   release({ data: { ok: true } });
@@ -38,5 +37,5 @@ test("a failed release does not fail the write", async () => {
   api.post.mockImplementation((path) => (path === "/locks/release"
     ? Promise.reject(new Error("offline"))
     : Promise.resolve({ data: { ok: true, created: true } })));
-  await expect(withLock("lesson:L1", async () => "x")).resolves.toBe("x");
+  await expect(withLock("event:E1", async () => "x")).resolves.toBe("x");
 });

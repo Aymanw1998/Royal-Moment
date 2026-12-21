@@ -3,7 +3,7 @@
 // never brought back on its own: the next start, a return of the network, or
 // the next try finishes it first. A new sign-in clears it (Codex full review,
 // 2026-11-18).
-export const SIGN_OUT_PENDING_KEY = "tamheed.system.pendingSignOut";
+export const SIGN_OUT_PENDING_KEY = "royal-moment.pendingSignOut";
 
 export function markSignOutPending() {
   try { window.localStorage.setItem(SIGN_OUT_PENDING_KEY, String(Date.now())); } catch { /* blocked storage */ }

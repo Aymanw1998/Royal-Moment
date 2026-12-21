@@ -1,4 +1,3 @@
-// ملاحظة عربية
 
 function base64UrlDecode(input) {
   input = input.replace(/-/g, '+').replace(/_/g, '/');
@@ -7,7 +6,6 @@ function base64UrlDecode(input) {
   return atob(input);
 }
 
-// ملاحظة عربية
 function decodeJwtPayload(token) {
   if (!token || typeof token !== 'string' || !token.includes('.')) return null;
   try {
@@ -22,20 +20,17 @@ function decodeJwtPayload(token) {
   }
 }
 
-// ملاحظة عربية
 export function getAccessExpiryMs(token) {
   const payload = decodeJwtPayload(token);
   return payload?.exp ? payload.exp * 1000 : 0;
 }
 
-// ملاحظة عربية
 export function isTokenValid(token, skewMs = 60_000) {
   const expMs = getAccessExpiryMs(token);
   if (!expMs) return false;
   return Date.now() + skewMs < expMs;
 }
 
-// ملاحظة عربية
 export function msUntilExpiry(token) {
   const expMs = getAccessExpiryMs(token);
   return Math.max(0, expMs - Date.now());
@@ -43,7 +38,6 @@ export function msUntilExpiry(token) {
 
 
 
-/* ملاحظة عربية */
 export function getRemainingMs(token) {
   const expMs = getAccessExpiryMs(token);
   return expMs - Date.now();

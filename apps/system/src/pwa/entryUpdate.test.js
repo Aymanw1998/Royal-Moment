@@ -4,7 +4,7 @@ const manifest = (js = "old", css = "old") => ({ files: { "main.js": `/static/js
 const answer = (value) => ({ ok: true, json: async () => value });
 const flush = async () => { for (let i = 0; i < 15; i++) await Promise.resolve(); };
 let active, hidden;
-function setup({ response = manifest(), storage, container = { controller: null }, render, canApply, href = "https://example.test/students?keep=1#secret", fetcher = jest.fn().mockResolvedValue(answer(response)) } = {}) {
+function setup({ response = manifest(), storage, container = { controller: null }, render, canApply, href = "https://example.test/events?keep=1#secret", fetcher = jest.fn().mockResolvedValue(answer(response)) } = {}) {
   const win = new EventTarget(); win.location = new URL(href);
   win.setInterval = (...args) => setInterval(...args); win.clearInterval = (timer) => clearInterval(timer);
   win.history = { state: { kept: true }, replaceState: jest.fn((state, _, url) => { win.location = new URL(url); }) };
@@ -27,7 +27,7 @@ afterEach(() => {
 });
 test("a current entry verifies JS/CSS before mounting and never reloads", async () => {
   const f = setup(); expect(f.mount).not.toHaveBeenCalled();
-  expect(document.querySelector('[role="status"]').textContent).toContain("التحقق");
+  expect(document.querySelector('[role="status"]').textContent).toBe("בודק אם יש גרסה חדשה...");
   await f.ready;
   expect(f.mount).toHaveBeenCalledTimes(1); expect(f.replace).not.toHaveBeenCalled();
   expect(f.fetcher.mock.calls[0][0]).toContain("/asset-manifest.json?__entry_check=");
@@ -39,8 +39,8 @@ test.each([["new", "old"], ["old", "new"]])("a changed JS or CSS build (%s / %s)
   await f.ready;
   expect(f.mount).not.toHaveBeenCalled(); expect(f.replace).toHaveBeenCalledTimes(1);
   const url = new URL(f.replace.mock.calls[0][0]);
-  expect(url.pathname).toBe("/students"); expect(url.searchParams.get("keep")).toBe("1"); expect(url.hash).toBe("#secret");
-  expect(url.searchParams.get("__tamheed_release")).toBe(manifestRelease(manifest(js, css), url.href));
+  expect(url.pathname).toBe("/events"); expect(url.searchParams.get("keep")).toBe("1"); expect(url.hash).toBe("#secret");
+  expect(url.searchParams.get("__rm_release")).toBe(manifestRelease(manifest(js, css), url.href));
 });
 test("offline/errors/malformed manifests keep the usable cached app", async () => {
   for (const fetcher of [jest.fn().mockRejectedValue(new Error("offline")), jest.fn().mockResolvedValue({ ok: false }), jest.fn().mockResolvedValue(answer({ files: { "main.js": "https://example.test/error" } }))]) {
@@ -56,7 +56,7 @@ test("even a stalled manifest body has a bounded startup wait", async () => {
 test("cached old HTML cannot loop even when storage writes fail and old storage values remain", async () => {
   const release = manifestRelease(manifest("new"), "https://example.test");
   const storage = { getItem: () => JSON.stringify({ release: "other", at: Date.now() }), setItem: () => { throw new Error("blocked"); } };
-  const f = setup({ response: manifest("new"), storage, href: `https://example.test/?keep=1&__tamheed_release=${encodeURIComponent(release)}#fragment` });
+  const f = setup({ response: manifest("new"), storage, href: `https://example.test/?keep=1&__rm_release=${encodeURIComponent(release)}#fragment` });
   await f.ready;
   expect(f.mount).toHaveBeenCalledTimes(1); expect(f.replace).not.toHaveBeenCalled();
   expect(f.win.location.search).toBe("?keep=1"); expect(f.win.location.hash).toBe("#fragment");
@@ -87,7 +87,7 @@ test("focus/resume detects a release but preserves a draft until the user leaves
 });
 test("same-release retry cooldown is bounded and polling stops after cleanup", async () => {
   const release = manifestRelease(manifest("new"), "https://example.test");
-  const f = setup({ response: manifest("new"), href: `https://example.test/?__tamheed_release=${encodeURIComponent(release)}` }); await f.ready;
+  const f = setup({ response: manifest("new"), href: `https://example.test/?__rm_release=${encodeURIComponent(release)}` }); await f.ready;
   jest.advanceTimersByTime(RETRY_GAP_MS); await flush();
   expect(f.replace).toHaveBeenCalledTimes(1);
   f.stop(); const count = f.fetcher.mock.calls.length;

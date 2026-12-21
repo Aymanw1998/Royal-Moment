@@ -9,9 +9,9 @@
 //   - startClientIdGuard(): a BroadcastChannel handshake. The new tab asks
 //     "is X in use?"; any other tab using X answers, and the new tab mints a
 //     fresh id.
-const STORAGE_KEY = "tamheed-client-id";
-const NAME_PREFIX = "tamheed-client-id:";
-const CHANNEL = "tamheed-client-id";
+const STORAGE_KEY = "royal-moment-client-id";
+const NAME_PREFIX = "royal-moment-client-id:";
+const CHANNEL = "royal-moment-client-id";
 let fallbackId = null;
 let checkedThisLoad = false;
 

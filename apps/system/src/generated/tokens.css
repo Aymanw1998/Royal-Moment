@@ -1,12 +1,11 @@
-/* Tamheed design tokens: one source for the everyday app and IT (2026-11-08).
-   scripts/syncShared.js copies this file to apps/{system,it}/src/generated/tokens.css;
-   edit it here only. App-specific aliases stay in each app's own stylesheet.
-   The light theme is the default; :root[data-theme="dark"] (set by the app's
-   theme switch) swaps the colors only, never the sizes. */
+/* Design tokens: colour, type, spacing, radius and elevation. Placeholder
+   values until the stage 1 design; this file is the app's own copy (no sync script).
+   The light theme is the default; :root[data-theme="dark"] (set by the theme
+   switch) swaps the colors only, never the sizes. */
 :root {
   color-scheme: light;
 
-  /* Brand (logo blue). 400 is the logo's exact blue; it is too light to carry
+  /* Brand. 400 is the base shade; it is too light to carry
      white text at body sizes (3.3:1), so the fill/header steps are darkened
      versions of the same hue that clear 4.5:1. */
   --color-primary-50: #eaf5f9;
@@ -77,7 +76,7 @@
   --shadow-lg: 0 12px 32px rgba(17, 26, 32, 0.14);
 
   /* Typography */
-  --font-sans: "IBM Plex Sans Arabic", "IBM Plex Sans", "Segoe UI", Tahoma, sans-serif;
+  --font-sans: "Segoe UI", "Arial Hebrew", Arial, Tahoma, sans-serif;
   --fs-xs: 12px;
   --fs-sm: 14px;
   --fs-base: 16px;

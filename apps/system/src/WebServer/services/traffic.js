@@ -20,12 +20,11 @@ export const LONG_MS = 30 * 1000;
 // Reads sent as POST (they change nothing on the server).
 const READ_POSTS = [/^\/auth\/me$/];
 // Session-wide reads that change rarely: kept for LONG_MS.
-const LONG = [/^\/auth\/me$/, /^\/vehicle\/me\/permissions$/, /^\/tours$/, /^\/notices\/unread-count$/];
-// Never kept: lock state, live channel, session refresh, files and downloads,
-// and the assistant (its chat is written with fetch, outside this layer).
-const NEVER = [/^\/locks(\/|$)/, /^\/live(\/|$)/, /^\/auth\/refresh$/, /^\/storage(\/|$)/, /^\/ai(\/|$)/];
+const LONG = [/^\/auth\/me$/];
+// Never kept: lock state, live channel, session refresh, files and downloads.
+const NEVER = [/^\/locks(\/|$)/, /^\/live(\/|$)/, /^\/auth\/refresh$/, /^\/storage(\/|$)/];
 // Not needed to draw the screen: they wait behind the rest.
-const BACKGROUND = [/^\/notices\/unread-count$/, /^\/vehicle\/alerts$/, /^\/tours$/, /^\/inviteToken\/link$/, /^\/alerts(\/|$)/, /^\/push(\/|$)/];
+const BACKGROUND = [/^\/push(\/|$)/];
 
 const pathOf = (config) => {
   const url = String(config.url || "");

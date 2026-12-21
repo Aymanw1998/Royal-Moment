@@ -18,29 +18,29 @@ const get = (url, extra = {}) => ({ method: "get", url, headers: { Authorization
 test("the same read asked together is sent once; each caller gets its own copy", async () => {
   const net = fakeNetwork();
   const send = createTraffic().wrap(net.network);
-  const a = send(get("/student"));
-  const b = send(get("/student"));
+  const a = send(get("/events"));
+  const b = send(get("/events"));
   await tick();
-  expect(net.sent).toEqual(["GET /student"]);
-  net.answer(0, { ok: true, students: [{ tz: "1" }] });
+  expect(net.sent).toEqual(["GET /events"]);
+  net.answer(0, { ok: true, events: [{ tz: "1" }] });
   const [ra, rb] = await Promise.all([a, b]);
-  ra.data.students.push({ tz: "x" });
-  expect(rb.data.students).toEqual([{ tz: "1" }]);
+  ra.data.events.push({ tz: "x" });
+  expect(rb.data.events).toEqual([{ tz: "1" }]);
 });
 
 test("a read answered a moment ago comes from memory; after SHORT_MS it is sent again", async () => {
   let now = 0;
   const net = fakeNetwork();
   const send = createTraffic({ now: () => now }).wrap(net.network);
-  const first = send(get("/lesson"));
+  const first = send(get("/clients"));
   await tick();
-  net.answer(0, { ok: true, lessons: [] });
+  net.answer(0, { ok: true, clients: [] });
   await first;
   now += SHORT_MS - 1;
-  await send(get("/lesson"));
+  await send(get("/clients"));
   expect(net.sent).toHaveLength(1);
   now += 2;
-  send(get("/lesson"));
+  send(get("/clients"));
   await tick();
   expect(net.sent).toHaveLength(2);
 });
@@ -61,17 +61,17 @@ test("session-wide reads (auth/me as a POST, my permissions) are kept for LONG_M
 test("any write empties the memory; a read on its way during a write is not kept", async () => {
   const net = fakeNetwork();
   const send = createTraffic().wrap(net.network);
-  const r1 = send(get("/student"));
+  const r1 = send(get("/events"));
   await tick();
   net.answer(0);
   await r1;
-  const write = send({ method: "put", url: "/student/1", headers: {} });
+  const write = send({ method: "put", url: "/events/1", headers: {} });
   await tick();
   net.answer(1);
   await write;
-  const r2 = send(get("/student"));
+  const r2 = send(get("/events"));
   await tick();
-  expect(net.sent).toEqual(["GET /student", "PUT /student/1", "GET /student"]);
+  expect(net.sent).toEqual(["GET /events", "PUT /events/1", "GET /events"]);
   net.answer(2);
   await r2;
 });
@@ -79,11 +79,11 @@ test("any write empties the memory; a read on its way during a write is not kept
 test("another token never reuses what was kept for the previous one", async () => {
   const net = fakeNetwork();
   const send = createTraffic().wrap(net.network);
-  const r1 = send(get("/student", { headers: { Authorization: "Bearer A" } }));
+  const r1 = send(get("/events", { headers: { Authorization: "Bearer A" } }));
   await tick();
   net.answer(0);
   await r1;
-  send(get("/student", { headers: { Authorization: "Bearer B" } }));
+  send(get("/events", { headers: { Authorization: "Bearer B" } }));
   await tick();
   expect(net.sent).toHaveLength(2);
 });
@@ -91,11 +91,11 @@ test("another token never reuses what was kept for the previous one", async () =
 test("at most 4 on the network; screen reads go before background reads", async () => {
   const net = fakeNetwork();
   const send = createTraffic().wrap(net.network);
-  send(get("/notices/unread-count"));
-  send(get("/vehicle/alerts"));
-  ["/student", "/lesson", "/report", "/user", "/vehicle"].forEach((u) => send(get(u)));
+  send(get("/push/settings"));
+  send(get("/push/key"));
+  ["/events", "/clients", "/report", "/user", "/suppliers"].forEach((u) => send(get(u)));
   await tick();
-  expect(net.sent).toEqual(["GET /notices/unread-count", "GET /vehicle/alerts", "GET /student", "GET /lesson"]);
+  expect(net.sent).toEqual(["GET /push/settings", "GET /push/key", "GET /events", "GET /clients"]);
   net.answer(0);
   await tick();
   expect(net.sent[4]).toBe("GET /report"); // a screen read, not the queued background one
@@ -104,7 +104,7 @@ test("at most 4 on the network; screen reads go before background reads", async 
 test("locks, the live channel, refresh and file downloads are never kept", async () => {
   const net = fakeNetwork();
   const send = createTraffic().wrap(net.network);
-  for (const url of ["/locks/student:1", "/storage/download", "/auth/refresh"]) {
+  for (const url of ["/locks/event:1", "/storage/download", "/auth/refresh"]) {
     const first = send(get(url));
     await tick();
     net.answer(net.pending.length - 1);
@@ -118,8 +118,8 @@ test("locks, the live channel, refresh and file downloads are never kept", async
 test("a shared read that fails gives each caller its own error with its own request", async () => {
   const net = fakeNetwork();
   const send = createTraffic().wrap(net.network);
-  const c1 = get("/student");
-  const c2 = get("/student");
+  const c1 = get("/events");
+  const c2 = get("/events");
   const a = send(c1);
   const b = send(c2);
   await tick();
@@ -130,7 +130,7 @@ test("a shared read that fails gives each caller its own error with its own requ
   expect(eb.config).toBe(c2);
   expect(eb.response.status).toBe(401);
   // Nothing was kept: the next read goes to the network.
-  send(get("/student"));
+  send(get("/events"));
   await tick();
   expect(net.sent).toHaveLength(2);
 });
@@ -138,43 +138,31 @@ test("a shared read that fails gives each caller its own error with its own requ
 test("a read that ran while a write was on its way is not kept after the write ends", async () => {
   const net = fakeNetwork();
   const send = createTraffic().wrap(net.network);
-  const write = send({ method: "post", url: "/notices/read-all", headers: {} });
+  const write = send({ method: "post", url: "/push/settings", headers: {} });
   await tick();
-  const read = send(get("/notices/unread-count"));
+  const read = send(get("/push/settings"));
   await tick();
   net.answer(1, { ok: true, count: 5 }); // the read finishes first, with the old count
   await read;
   net.answer(0);
   await write;
-  send(get("/notices/unread-count"));
+  send(get("/push/settings"));
   await tick();
-  expect(net.sent).toEqual(["POST /notices/read-all", "GET /notices/unread-count", "GET /notices/unread-count"]);
+  expect(net.sent).toEqual(["POST /push/settings", "GET /push/settings", "GET /push/settings"]);
 });
 
 test("a failed write empties the memory too", async () => {
   const net = fakeNetwork();
   const send = createTraffic().wrap(net.network);
-  const r1 = send(get("/student"));
+  const r1 = send(get("/events"));
   await tick();
   net.answer(0);
   await r1;
-  const write = send({ method: "delete", url: "/student/1", headers: {} });
+  const write = send({ method: "delete", url: "/events/1", headers: {} });
   await tick();
   net.fail(1, new Error("500"));
   await write.catch(() => {});
-  send(get("/student"));
+  send(get("/events"));
   await tick();
   expect(net.sent).toHaveLength(3);
-});
-
-test("the assistant's reads are never kept (its chat is written outside this layer)", async () => {
-  const net = fakeNetwork();
-  const send = createTraffic().wrap(net.network);
-  const first = send(get("/ai/conversations/c1"));
-  await tick();
-  net.answer(0);
-  await first;
-  send(get("/ai/conversations/c1"));
-  await tick();
-  expect(net.sent).toHaveLength(2);
 });

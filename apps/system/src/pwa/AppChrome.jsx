@@ -1,19 +1,19 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { onUpdate } from "../serviceWorkerRegistration";
 import { applyWhenSafe, createAutoUpdate } from "./autoUpdate";
-import { isDemo } from "../journey/demoMode";
 import { getUnsavedChanges, needsLeaveConfirm } from "../utils/unsavedChanges";
-import { canPromptInstall, openInstallGuide, subscribeInstall } from "./installState";
-import { InstallGuide } from "./InstallApp";
+import { canPromptInstall, openInstallHelp, subscribeInstall } from "./installState";
+import { InstallHelp } from "./InstallApp";
+import { t } from "../i18n/I18nContext";
 
 const HINT_KEY = "pwa_ios_hint_dismissed";
 
 export function canApplySystemUpdate() {
   const path = window.location.pathname;
-  // Photo pickers can use detached inputs. Hold unreported edit pages and
-  // public signing/registration forms even before a keyboard event is seen.
-  const publicForm = /^\/(register|register-student|parent-consent)(\/|$)/.test(path);
-  return !isDemo() && getUnsavedChanges() !== true && !needsLeaveConfirm(path) &&
+  // Hold unreported edit pages, and the public forms (sign-in, password reset)
+  // while they show fields, even before a keyboard event is seen.
+  const publicForm = /^\/(login|forgot-password)(\/|$)/.test(path);
+  return getUnsavedChanges() !== true && !needsLeaveConfirm(path) &&
     !(publicForm && document.querySelector("input:not([type=hidden]),textarea,select,canvas"));
 }
 
@@ -117,31 +117,31 @@ export default function AppChrome() {
     return () => root.removeProperty("--app-chrome-height");
   }, [online, iosHint, installEvt]);
 
-  if (online && !installEvt && !iosHint) return <InstallGuide />;
+  if (online && !installEvt && !iosHint) return <InstallHelp />;
 
-  // The guide sits outside the wrapper: the wrapper lets clicks through
-  // (pointer-events: none), which would make the guide unclickable.
+  // The help sits outside the wrapper: the wrapper lets clicks through
+  // (pointer-events: none), which would make the help unclickable.
   return (
     <>
     <div dir="rtl" ref={bars} style={wrap} data-testid="app-chrome">
       {!online && (
         <div role="status" style={{ ...bar, background: "#7a4b00" }}>
-          لا يوجد اتصال – البيانات من آخر تحديث
+          {t("app.offline")}
         </div>
       )}
       {iosHint && (
         <div role="status" style={bar}>
-          <span>للتثبيت: اضغط مشاركة ثم «إضافة إلى الشاشة الرئيسية»</span>
-          <button type="button" style={btn} onClick={openInstallGuide}>
-            كيف؟
+          <span>{t("app.install.iosHint")}</span>
+          <button type="button" style={btn} onClick={openInstallHelp}>
+            {t("app.install.how")}
           </button>
-          <button type="button" style={btn} onClick={dismissHint} aria-label="إغلاق">
+          <button type="button" style={btn} onClick={dismissHint} aria-label={t("common.close")}>
             ×
           </button>
         </div>
       )}
     </div>
-    <InstallGuide />
+    <InstallHelp />
     </>
   );
 }
