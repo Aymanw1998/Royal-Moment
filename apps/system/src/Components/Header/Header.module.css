@@ -36,6 +36,25 @@
   color: var(--color-gold-dark);
   border: 1px solid var(--color-gold);
 }
+/* Sign-out, next to the user: light red. */
+.logout {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 var(--space-3);
+  border: 1px solid #F0C9C4;
+  border-radius: var(--radius-button);
+  background: var(--color-danger-100);
+  color: var(--color-danger-700);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+  transition: filter var(--dur-fast) ease;
+}
+.logout:hover { filter: brightness(0.96); }
+.logout:disabled { opacity: 0.6; cursor: default; }
 .menuButton {
   display: none;
   border: 0;
@@ -51,4 +70,6 @@
   .date { font-size: var(--fs-sm); text-align: center; }
   .greeting { display: none; }
   .user { padding-inline-start: var(--space-2); }
+  .logout { padding: 0 var(--space-2); }
+  .logoutText { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }

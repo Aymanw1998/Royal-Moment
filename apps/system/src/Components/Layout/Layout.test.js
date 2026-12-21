@@ -33,7 +33,7 @@ const open = async (path = "/settings") => {
 beforeEach(() => { window.localStorage.clear(); window.localStorage.setItem("user_name", "דנה כהן"); jest.clearAllMocks(); getAlerts.mockResolvedValue({ upcoming: [], unpaid: [] }); });
 afterEach(async () => { await view.unmount(); });
 
-test("the menu: the logo, the pages with the current one marked, the user and sign-out", async () => {
+test("the menu: the logo and the pages with the current one marked; sign-out is in the top bar, next to the user", async () => {
   const q = await open("/settings");
   const nav = q("nav[aria-label='תפריט ראשי']");
   expect(nav.querySelector("img[alt='ROYAL MOMENT']")).not.toBeNull();
@@ -41,7 +41,11 @@ test("the menu: the logo, the pages with the current one marked, the user and si
   expect(links.map((a) => a.textContent)).toEqual(["דף הבית", "אירועים", "תפריט אוכל", "סוגי שולחנות", "סוגי אירועים", "משתמשים", "הגדרות"]);
   expect(links[6].getAttribute("aria-current")).toBe("page");
   expect(links[0].getAttribute("aria-current")).toBeNull();
-  await click(byText(nav, "התנתקות"));
+  expect(nav.textContent).not.toContain("התנתקות");
+  const out = q("header button[data-action=logout]");
+  expect(out.textContent).toBe("התנתקות");
+  expect(out.previousElementSibling.textContent).toContain("שלום, דנה כהן");
+  await click(out);
   expect(logout).toHaveBeenCalled();
   expect(view.container.textContent).toContain("settings page");
 });
@@ -87,7 +91,7 @@ test("signing out with unsaved edits asks first", async () => {
   const q = await open("/settings");
   setUnsavedChanges(true);
   ask.mockResolvedValueOnce(false);
-  await click(byText(q("nav"), "התנתקות"));
+  await click(q("header button[data-action=logout]"));
   expect(logout).not.toHaveBeenCalled();
   setUnsavedChanges(null);
 });
