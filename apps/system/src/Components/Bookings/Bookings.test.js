@@ -127,3 +127,27 @@ test("a new booking starts with the hall's base price from the settings, counted
   await press("שמירת טיוטה");
   expect(saveBooking.mock.calls.at(-1)[1].pricing.hallPrice).toBe(700000);
 });
+
+test("times: choosing a start sets the end an hour later; an end at or before the start, or a past date, is refused next to its field", async () => {
+  const { todayIL } = require("../../utils/dates");
+  await open("/bookings/new?date=2030-04-01");
+  expect(q('[name="event.date"]').getAttribute("min")).toBe(todayIL());
+  await typeInto(q('[name="customer.fullName"]'), "משפחת לוי");
+  await typeInto(q('[name="customer.phone"]'), "0501234567");
+  await typeInto(q('[name="event.startTime"]'), "18:30");
+  expect(q('[name="event.endTime"]').value).toBe("19:30");
+  await typeInto(q('[name="event.endTime"]'), "23:00");
+  await typeInto(q('[name="event.startTime"]'), "19:00");
+  expect(q('[name="event.endTime"]').value).toBe("23:00", "a later end is kept");
+  await typeInto(q('[name="event.endTime"]'), "18:00");
+  await press("שמירת טיוטה");
+  expect(saveBooking).not.toHaveBeenCalled();
+  const end = q('[name="event.endTime"]');
+  expect(end.getAttribute("aria-invalid")).toBe("true");
+  expect(end.closest("label").textContent).toContain("שעת הסיום צריכה להיות אחרי שעת ההתחלה");
+  await typeInto(end, "23:00");
+  await typeInto(q('[name="event.date"]'), "2020-01-01");
+  await press("שמירת טיוטה");
+  expect(saveBooking).not.toHaveBeenCalled();
+  expect(q('[name="event.date"]').closest("label").textContent).toContain("תאריך האירוע כבר עבר");
+});

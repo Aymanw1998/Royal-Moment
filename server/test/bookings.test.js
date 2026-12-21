@@ -123,17 +123,17 @@ test("create: a taken number is drawn again (up to 5 times); a repeated requestI
 test("create: overlap is refused with the conflicting booking; cancelled ones free the time", async () => {
   const { server, call } = await startApp();
   try {
-    const a = await create(call, full({ event: { startTime: "18:00", endTime: "02:00" } }));
-    const clash = await create(call, full({ event: { date: "2026-12-25", startTime: "01:00", endTime: "03:00" }, customer: { fullName: "לוי" } }));
+    const a = await create(call, full({ event: { startTime: "12:00", endTime: "18:00" } }));
+    const clash = await create(call, full({ event: { startTime: "17:00", endTime: "20:00" }, customer: { fullName: "לוי" } }));
     assert.equal(clash.status, 409);
     assert.equal(clash.body.code, "OVERLAP");
     assert.equal(clash.body.conflict.id, a.body.booking.id);
     assert.equal(clash.body.conflict.customerName, "משפחת כהן");
     assert.match(clash.body.message, /חופף/);
-    const touching = await create(call, full({ event: { date: "2026-12-25", startTime: "02:00", endTime: "05:00" } }));
+    const touching = await create(call, full({ event: { startTime: "18:00", endTime: "21:00" } }));
     assert.equal(touching.status, 201);
     await call("POST", `/${a.body.booking.id}/cancel`, { reason: "דחייה" });
-    const now = await create(call, full({ event: { date: "2026-12-24", startTime: "20:00", endTime: "22:00" } }));
+    const now = await create(call, full({ event: { startTime: "13:00", endTime: "15:00" } }));
     assert.equal(now.status, 201);
   } finally { server.close(); }
 });
@@ -440,5 +440,35 @@ test("alerts (the bell): the next 3 events, and past events not paid in full unt
     // paying the rest makes the warning go away
     payments.docs.push({ _id: "p9", bookingId: idOf(200001), paymentNumber: 2, paymentDate: "2026-12-21", amount: 300000, type: "final" });
     assert.deepEqual((await call("GET", "/alerts")).body.unpaid.map((b) => b.bookingNumber), [200003]);
+  } finally { server.close(); }
+});
+
+test("a date or start time that has passed is refused, also for a draft; an old event can still be edited", async () => {
+  const bookings = memoryBookings([{ bookingNumber: 777001, status: "approved", customer: { fullName: "ישן", phone: "0500000000" },
+    event: { typeId: "wedding", typeName: "חתונה", date: "2026-12-01", startTime: "19:00", endTime: "23:00", guests: 100 },
+    foodItems: [], tables: [], extras: [], pricing: { discountType: "none", discountValue: 0 }, summary: { total: 0 }, updatedAt: "2026-12-01T10:00:00.000Z" }]);
+  const { server, call } = await startApp({ bookings, numbers: [555001, 555002, 555003] });
+  try {
+    const at = (date, startTime = "19:00", endTime = "23:00") => full({ event: { date, startTime, endTime } });
+    const yesterday = await create(call, at("2026-12-20"));
+    assert.equal(yesterday.status, 400);
+    assert.equal(yesterday.body.field, "event.date");
+    assert.match(yesterday.body.message, /כבר עבר/);
+    assert.equal((await create(call, { ...at("2026-12-20"), draft: true })).body.field, "event.date");
+    const earlierToday = await create(call, at("2026-12-21", "11:00", "13:00")); // it is 12:00 in Israel
+    assert.equal(earlierToday.body.field, "event.startTime");
+    for (const [start, end] of [["18:00", "18:00"], ["18:00", "17:00"], ["18:00", "02:00"]]) {
+      const res = await create(call, at("2026-12-28", start, end));
+      assert.equal(res.body.field, "event.endTime", start + "–" + end);
+      assert.match(res.body.message, /אחרי שעת ההתחלה/);
+    }
+    assert.equal((await create(call, at("2047-01-01"))).body.field, "event.date");
+    assert.equal((await create(call, at("2026-12-21", "18:00", "23:00"))).status, 201, "later today is fine");
+
+    const old = bookings.docs[0];
+    const notes = await call("PUT", "/" + old._id, { ...full({ event: old.event }), baseVersion: old.updatedAt, terms: { internalNotes: "סגירת חשבון" } });
+    assert.equal(notes.status, 200, "the date did not change, so it is not checked");
+    const moved = await call("PUT", "/" + old._id, { ...full({ event: { ...old.event, date: "2026-12-02" } }), baseVersion: notes.body.booking.updatedAt });
+    assert.equal(moved.body.field, "event.date");
   } finally { server.close(); }
 });

@@ -79,13 +79,15 @@ test("the back button under a chosen day brings the upcoming events back", async
   expect(panel().textContent).toContain("משפחת כהן");
 });
 
-test("an empty day offers a booking on it", async () => {
+test("an empty day offers an event on it; a day that passed does not", async () => {
   const q = await open();
   const panel = () => q("[data-panel=list]");
   await click(q("[data-date='2026-12-15'] button"));
   expect(panel().textContent).toContain("אין אירועים ביום זה");
+  expect(panel().textContent).not.toContain("יצירת אירוע בתאריך זה");
+  await click(q("[data-date='2026-12-28'] button"));
   await click(byText(panel(), "יצירת אירוע בתאריך זה"));
-  expect(location.pathname + location.search).toBe("/bookings/new?date=2026-12-15");
+  expect(location.pathname + location.search).toBe("/bookings/new?date=2026-12-28");
 });
 
 test("an event opens its booking; upcoming events link to theirs", async () => {

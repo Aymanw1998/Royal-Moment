@@ -11,10 +11,11 @@ export const methods = { cash: "מזומן", credit: "אשראי", transfer: "ה
 export const sections = { foodItems: "תפריט אוכל", tables: "שולחנות", extras: "תוספות" };
 export const terms = { internalNotes: "הערות פנימיות", customerNotes: "הערות ללקוח" };
 
-export function Field({ label, options, multiline, ...props }) {
+export function Field({ label, options, multiline, error, ...props }) {
   return <label className={s.field}>{label}
     {options ? <select {...props}>{Object.entries(options).map(([key, text]) => <option key={key} value={key}>{text}</option>)}</select>
       : multiline ? <textarea rows={3} {...props} /> : <input {...props} />}
+    {error && <span className={s.fieldError}>{error}</span>}
   </label>;
 }
 export function Notice({ error, reload }) {

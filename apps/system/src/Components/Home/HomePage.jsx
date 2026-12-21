@@ -114,9 +114,11 @@ export default function HomePage() {
                     : (
                       <div className={styles.empty}>
                         <p>{t("home.day.empty")}</p>
-                        <button type="button" className={styles.createOn} onClick={() => navigate(`/bookings/new?date=${selected}`)}>
-                          {t("home.day.create")}
-                        </button>
+                        {selected >= today && (
+                          <button type="button" className={styles.createOn} onClick={() => navigate(`/bookings/new?date=${selected}`)}>
+                            {t("home.day.create")}
+                          </button>
+                        )}
                       </div>
                     )}
                 </section>

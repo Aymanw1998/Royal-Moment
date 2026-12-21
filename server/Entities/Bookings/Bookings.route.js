@@ -126,7 +126,7 @@ function createBookingsRouter(deps) {
       const same = await model.findByRequestId(requestId);
       if (same) return res.json({ ok: true, booking: view(same) });
       const config = await settings.get();
-      const checked = normalizeBooking(req.body, { draft, settings: config });
+      const checked = normalizeBooking(req.body, { draft, settings: config, now: now() });
       if (!checked.ok) invalid(checked.field, checked.message);
       const doc = { ...checked.value, requestId, status: draft ? "draft" : "pending" };
       return reserve(doc, () => insert(req, res, doc));
@@ -150,7 +150,7 @@ function createBookingsRouter(deps) {
     if (current.event.typeId && input.event?.typeId === current.event.typeId) {
       config.eventTypes = [{ id: current.event.typeId, name: current.event.typeName }, ...config.eventTypes];
     }
-    const checked = normalizeBooking(input, { draft: status === "draft" || status === "cancelled", settings: config });
+    const checked = normalizeBooking(input, { draft: status === "draft" || status === "cancelled", settings: config, now: now(), previous: current.event });
     if (!checked.ok) invalid(checked.field, checked.message);
     const patch = { ...checked.value, status };
     if (!TAKES_TIME.includes(current.status) && lockedView(current) !== lockedView(patch)) {

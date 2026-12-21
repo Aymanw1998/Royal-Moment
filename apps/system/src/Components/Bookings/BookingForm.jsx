@@ -14,9 +14,30 @@ import ReadOnlyArea from "../../locks/ReadOnlyArea";
 import { Field, Notice, Summary, sections, terms } from "./BookingParts";
 import { bookingPath } from "../../utils/bookingPath";
 import s from "./Bookings.module.css";
+import { todayIL } from "../../utils/dates";
 
 const kinds = Object.keys(sections);
 const discounts = { none: "ללא הנחה", amount: "סכום בש״ח", percent: "אחוזים", agreed: "מחיר מוסכם" };
+// "HH:mm" an hour after `time`, at most 23:59 (an event ends on its own day).
+export const hourAfter = (time) => {
+  const [h, m] = String(time).split(":").map(Number);
+  if (!Number.isInteger(h) || !Number.isInteger(m)) return "";
+  return h >= 23 ? "23:59" : String(h + 1).padStart(2, "0") + ":" + String(m).padStart(2, "0");
+};
+const ISRAEL_TIME = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Jerusalem", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+
+// The same checks as the server, before sending: the end after the start, and a
+// new date or start time not in the past. An unchanged date and start are let be.
+export function whenError(event, previous, now = new Date()) {
+  const refuse = (field, message) => Object.assign(new Error(message), { field });
+  const { date, startTime, endTime } = event;
+  if (startTime && endTime && endTime <= startTime) return refuse("event.endTime", "שעת הסיום צריכה להיות אחרי שעת ההתחלה");
+  if (!date || (previous && previous.date === date && previous.startTime === startTime)) return null;
+  const today = todayIL(now);
+  if (date < today) return refuse("event.date", "תאריך האירוע כבר עבר. יש לבחור היום או תאריך עתידי");
+  if (date === today && startTime && startTime <= ISRAEL_TIME.format(now)) return refuse("event.startTime", "שעת ההתחלה של היום כבר עברה");
+  return null;
+}
 const newRequest = () => window.crypto?.randomUUID?.() || Date.now() + "-" + Math.random();
 
 function startForm(booking, config, date) {
@@ -94,6 +115,7 @@ export default function BookingForm({ id = null }) {
   const update = (key, value) => { setUnsavedChanges(true); set({ ...values, [key]: value }); };
   const field = (group, key) => ({
     name: group + "." + key, value: values[group][key] ?? "", "aria-invalid": error?.field === group + "." + key,
+    error: error?.field === group + "." + key ? error.message : undefined,
     onChange: (e) => update(group, { ...values[group], [key]: e.target.value }),
   });
   const input = bookingInput(values);
@@ -103,6 +125,8 @@ export default function BookingForm({ id = null }) {
   const submit = async (draft) => {
     if (busy) return;
     if (mathError) return fail(mathError);
+    const when = whenError(input.event, booking?.event);
+    if (when) return fail(when);
     if (input.pricing.discountValue === null) return fail(new Error("יש להזין סכום הנחה תקין"));
     if (input.pricing.hallPrice === null) return fail(Object.assign(new Error("יש להזין מחיר אולם תקין"), { field: "pricing.hallPrice" }));
     setBusy(true);
@@ -131,8 +155,10 @@ export default function BookingForm({ id = null }) {
         </div></section>
         <section className={s.card}><h2>פרטי האירוע</h2><div className={s.grid}>
           <Field label="סוג אירוע" options={{ "": "בחירת אירוע", ...types }} {...field("event", "typeId")} />
-          <Field label="תאריך *" type="date" disabled={locked} {...field("event", "date")} />
-          <Field label="שעת התחלה *" type="time" disabled={locked} {...field("event", "startTime")} />
+          <Field label="תאריך *" type="date" min={todayIL()} disabled={locked} {...field("event", "date")} />
+          <Field label="שעת התחלה *" type="time" disabled={locked} {...field("event", "startTime")}
+            onChange={(e) => { const startTime = e.target.value; const { endTime } = values.event;
+              update("event", { ...values.event, startTime, endTime: !endTime || endTime <= startTime ? hourAfter(startTime) : endTime }); }} />
           <Field label="שעת סיום *" type="time" disabled={locked} {...field("event", "endTime")} />
           <Field label="מספר אורחים" type="number" min={1} {...field("event", "guests")} />
           <Field label="הערות מיוחדות" {...field("event", "specialNotes")} />

@@ -75,9 +75,24 @@ function pricingOf(input, settings) {
   return { hallPrice, discountType, discountValue, vatIncluded, vatRate };
 }
 
+const YEARS_AHEAD = 20;
+
+// A new date or start time must not have passed (Israel time) and must be at most
+// 20 years ahead; the end comes after the start on the same day. An unchanged date
+// and start (editing an old event) are not checked against the clock.
+function checkWhen(e, now, previous) {
+  if (e.endTime <= e.startTime) throw new Invalid("event.endTime", "שעת הסיום צריכה להיות אחרי שעת ההתחלה");
+  if (!now || (previous && previous.date === e.date && previous.startTime === e.startTime)) return;
+  const today = israelNow(now);
+  if (e.date < today.date) throw new Invalid("event.date", "תאריך האירוע כבר עבר. יש לבחור היום או תאריך עתידי");
+  if (e.date === today.date && e.startTime <= today.time) throw new Invalid("event.startTime", "שעת ההתחלה של היום כבר עברה");
+  if (Number(e.date.slice(0, 4)) > Number(today.date.slice(0, 4)) + YEARS_AHEAD) throw new Invalid("event.date", `אפשר לקבוע אירוע עד ${YEARS_AHEAD} שנה קדימה`);
+}
+
 // The booking a form sends, checked. draft: only name, phone, date and times
-// are required. Returns { ok, value } | { ok:false, field, message }.
-function normalizeBooking(body = {}, { draft = false, settings = {} } = {}) {
+// are required. now: the clock for new dates (previous: the stored event, whose
+// unchanged date is not checked). Returns { ok, value } | { ok:false, field, message }.
+function normalizeBooking(body = {}, { draft = false, settings = {}, now = null, previous = null } = {}) {
   try {
     const c = body.customer && typeof body.customer === "object" ? body.customer : {};
     const e = body.event && typeof body.event === "object" ? body.event : {};
@@ -96,6 +111,7 @@ function normalizeBooking(body = {}, { draft = false, settings = {} } = {}) {
     if (!isDate(e.date)) throw new Invalid("event.date", "יש להזין תאריך תקין");
     if (!isTime(e.startTime)) throw new Invalid("event.startTime", "יש להזין שעת התחלה תקינה");
     if (!isTime(e.endTime)) throw new Invalid("event.endTime", "יש להזין שעת סיום תקינה");
+    checkWhen(e, now, previous);
     let guests = null;
     if (e.guests !== undefined && e.guests !== null && e.guests !== "") {
       if (!intIn(e.guests, 1, 100000)) throw new Invalid("event.guests", "מספר האורחים צריך להיות מספר שלם, 1 ומעלה");
