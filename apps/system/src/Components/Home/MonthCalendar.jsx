@@ -65,13 +65,13 @@ export default function MonthCalendar({ month, events = [], today, selected, onS
                     <button type="button" key={event.id} data-event={event.id} className={`${styles.event} ${styles[event.status] || ""}`}
                       title={`${event.startTime}–${event.endTime} ${event.customerName} · ${t(`home.status.${event.status}`)}`}
                       onClick={() => onOpen(event)}>
-                      {event.startTime} {event.customerName}
+                      <span className={styles.eventTime}>{event.startTime}</span> <span className={styles.eventName}>{event.customerName}</span>
                     </button>
                   ))}
                   {hidden > 0 && (
                     <button type="button" className={styles.more} onClick={() => onSelect(date)}
                       aria-label={t("home.calendar.moreLabel", { count: hidden })}>
-                      <span aria-hidden="true">{t("home.calendar.more", { count: hidden })}</span>
+                      <span aria-hidden="true" dir="ltr">{t("home.calendar.more", { count: hidden })}</span>
                     </button>
                   )}
                 </div>

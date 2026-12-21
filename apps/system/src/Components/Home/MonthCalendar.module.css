@@ -37,7 +37,7 @@
   display: flex;
   flex-direction: column;
   gap: 3px;
-  min-height: 104px;
+  min-height: 118px;
   min-width: 0;
   padding: 4px;
   border-inline-start: 1px solid var(--color-border);
@@ -71,12 +71,13 @@
   color: var(--color-text-primary);
   font: inherit;
   font-size: 13px;
+  line-height: 1.35;
   text-align: start;
-  white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
   cursor: pointer;
 }
+.eventTime { display: block; font-size: 12px; font-weight: 600; color: var(--color-text-secondary); }
+.eventName { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .event:hover { filter: brightness(0.97); }
 .more { border: 0; background: none; color: var(--color-gold-dark); font-weight: 600; padding-inline: 4px; }
 .draft { --tone: var(--color-text-secondary); --tone-bg: var(--color-background); }
@@ -89,5 +90,6 @@
   .title { min-width: 0; font-size: var(--fs-h3); }
   .day { min-height: 64px; padding: 2px; }
   .event { font-size: 0; padding: 0; height: 6px; border-inline-start-width: 0; background: var(--tone, var(--color-gold-dark)); }
+  .event .eventTime, .event .eventName { display: none; }
   .more { font-size: 11px; padding: 0 2px; }
 }

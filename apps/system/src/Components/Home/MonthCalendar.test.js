@@ -29,6 +29,7 @@ test("a day shows two events with time and name, then +N", async () => {
   const busy = cell("2026-12-24");
   const shown = [...busy.querySelectorAll("[data-event]")].map((b) => b.textContent);
   expect(shown).toEqual(["12:00 כהן", "18:00 לוי"]);
+  expect(busy.querySelector("[dir=ltr]").textContent).toBe("+1");
   expect(busy.textContent).toContain("+1");
   expect(busy.querySelector("[data-event='2']").className).toMatch(/pending/);
 });
