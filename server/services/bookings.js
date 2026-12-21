@@ -1,6 +1,6 @@
 // Bookings (spec §7 stage 4): input rules, overlap, status rules, the
 // computed fields, and the job that completes finished events.
-const { computeBooking, DISCOUNT_TYPES } = require("../../shared/bookingMath");
+const { computeBooking, paidOf, paymentStatusOf, DISCOUNT_TYPES } = require("../../shared/bookingMath");
 const { israelNow, addDays, eventStart, eventEnd, stamp } = require("../utils/israelTime");
 
 const TAKES_TIME = ["draft", "pending", "approved"];
@@ -153,6 +153,15 @@ const hasEnded = (event, now) => {
   return stamp(eventEnd(event)) <= `${here.date} ${here.time}`;
 };
 
+// A stored booking with paid, balance and payment status read from its recorded
+// payments now, so they are never older than the payments (the price is as last saved).
+function withPayments(doc, rows) {
+  const total = Number(doc.summary?.total) || 0;
+  const paid = paidOf(rows);
+  const summary = { ...doc.summary, ...paid, total, balance: total - paid.paidNet };
+  return { ...doc, summary, paymentStatus: paymentStatusOf(paid.paidNet, total) };
+}
+
 // The stored booking with its computed fields, as the screens get it.
 function withTotals(doc, payments) {
   const result = computeBooking({ ...doc, payments });
@@ -179,6 +188,7 @@ async function completeFinished({ model, now = () => new Date(), holderOf = asyn
 }
 
 module.exports = {
+  withPayments,
   normalizeBooking, overlaps, daysOf, neighbourDays, canTransition, lockedView, hasEnded, withTotals, toClient, completeFinished,
   TAKES_TIME, STATUSES, LINE_KINDS, isDate,
 };

@@ -2,7 +2,7 @@ const express = require("express");
 const { randomInt } = require("node:crypto");
 const { editorStamp, holderOf } = require("../../middleware/lockGuard");
 const { normalizeBooking, canTransition, lockedView, daysOf, neighbourDays, overlaps, hasEnded,
-  completeFinished, withTotals, TAKES_TIME, isDate } = require("../../services/bookings");
+  completeFinished, withTotals, withPayments, TAKES_TIME, isDate } = require("../../services/bookings");
 const { bookingWrites, route, invalid, refuse, Refusal } = require("./bookingWrites");
 const { mountPayments, paymentList } = require("../Payments/Payments.route");
 const { BookingModelDef } = require("./Booking.model");
@@ -79,12 +79,18 @@ function createBookingsRouter(deps) {
     refuse(409, "NUMBER_TAKEN", "לא ניתן להקצות מספר הזמנה, נסו שוב");
   }
 
-  router.get("/", route(async (req, res) => res.json(pageOf(await model.list(), req.query, now(), view))));
+  router.get("/", route(async (req, res) => {
+    const [rows, all] = await Promise.all([model.list(), payments.listActive()]);
+    const byBooking = new Map();
+    for (const p of all) byBooking.set(String(p.bookingId), [...(byBooking.get(String(p.bookingId)) || []), p]);
+    res.json(pageOf(rows.map((b) => withPayments(b, byBooking.get(String(b._id)) || [])), req.query, now(), view));
+  }));
   // The screens address a booking by its number; everything else by its id.
   router.get("/:id", route(async (req, res) => {
     const byNumber = /^\d{1,9}$/.test(req.params.id) && await model.findByNumber(req.params.id);
     const doc = byNumber || await load(req.params.id);
-    res.json({ ok: true, booking: view(doc), payments: paymentList(await payments.listFor(doc._id)) });
+    const rows = await payments.listFor(doc._id);
+    res.json({ ok: true, booking: view(withPayments(doc, rows)), payments: paymentList(rows) });
   }));
 
   router.post("/", route(async (req, res) => {

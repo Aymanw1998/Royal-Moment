@@ -42,6 +42,22 @@ function discountOf(subtotal, pricing) {
 
 // input: { foodItems, tables, extras, pricing: { discountType, discountValue,
 // vatIncluded, vatRate }, payments: [{ type, amount }], status, cancellation }
+// What the payments mean against the deal's total.
+function paymentStatusOf(paidNet, total) {
+  return paidNet <= 0 ? "unpaid" : paidNet < total ? "partial" : paidNet === total ? "paid" : "refund_due";
+}
+
+// The paid amounts from the recorded payments: deposits, other payments, refunds, net.
+function paidOf(payments) {
+  var amountOf = function (types) {
+    return sum((payments || []).filter(function (p) { return types.indexOf(p.type) >= 0; }), function (p) { return Number(p.amount) || 0; });
+  };
+  var deposits = amountOf(["deposit"]);
+  var otherPayments = amountOf(["partial", "final"]);
+  var refunds = amountOf(["refund"]);
+  return { deposits: deposits, otherPayments: otherPayments, refunds: refunds, paidNet: deposits + otherPayments - refunds };
+}
+
 function computeBooking(input) {
   var food = lineTotals(input.foodItems);
   var tables = lineTotals(input.tables);
@@ -68,16 +84,13 @@ function computeBooking(input) {
   }
   if (input.status === "cancelled" && input.cancellation) total = roundHalfUp(Number(input.cancellation.retainedAmount) || 0);
 
-  var payments = input.payments || [];
-  var amountOf = function (types) {
-    return sum(payments.filter(function (p) { return types.indexOf(p.type) >= 0; }), function (p) { return Number(p.amount) || 0; });
-  };
-  var deposits = amountOf(["deposit"]);
-  var otherPayments = amountOf(["partial", "final"]);
-  var refunds = amountOf(["refund"]);
-  var paidNet = deposits + otherPayments - refunds;
+  var paid = paidOf(input.payments);
+  var deposits = paid.deposits;
+  var otherPayments = paid.otherPayments;
+  var refunds = paid.refunds;
+  var paidNet = paid.paidNet;
   var balance = total - paidNet;
-  var paymentStatus = paidNet <= 0 ? "unpaid" : paidNet < total ? "partial" : paidNet === total ? "paid" : "refund_due";
+  var paymentStatus = paymentStatusOf(paidNet, total);
 
   return {
     lines: { foodItems: food, tables: tables, extras: extras },
@@ -90,4 +103,4 @@ function computeBooking(input) {
   };
 }
 
-module.exports = { computeBooking: computeBooking, roundHalfUp: roundHalfUp, PAYMENT_STATUSES: PAYMENT_STATUSES, DISCOUNT_TYPES: DISCOUNT_TYPES };
+module.exports = { computeBooking: computeBooking, paidOf: paidOf, paymentStatusOf: paymentStatusOf, roundHalfUp: roundHalfUp, PAYMENT_STATUSES: PAYMENT_STATUSES, DISCOUNT_TYPES: DISCOUNT_TYPES };

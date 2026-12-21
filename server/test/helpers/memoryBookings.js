@@ -42,6 +42,7 @@ function memoryPayments(rows = []) {
     docs,
     async listFor(bookingId) { return clone(docs.filter((p) => p.bookingId === String(bookingId))); },
     async list() { return clone(docs); },
+    async listActive() { return clone(docs); },
     async create(data) { const doc = { _id: oid(), ...clone(data) }; docs.push(doc); return clone(doc); },
     async findById(id) { return clone(docs.find((p) => p._id === String(id))) || null; },
     async update(id, patch) { const d = docs.find((p) => p._id === String(id)); if (!d) return null; Object.assign(d, clone(patch)); return clone(d); },

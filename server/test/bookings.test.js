@@ -272,7 +272,7 @@ test("delete: refused while it has payments; otherwise into the recycle bin, and
 });
 
 test("list: upcoming vs history, search, filters, sort, pages; past drafts marked", async () => {
-  const { server, call, bookings } = await startApp();
+  const { server, call, bookings, payments } = await startApp();
   try {
     const mk = (n, date, status, name, phone = "0501111111", balance = 0, paymentStatus = "unpaid") => bookings.docs.push({
       _id: String(n).padStart(24, "0"), bookingNumber: 100000 + n, status, paymentStatus,
@@ -280,6 +280,7 @@ test("list: upcoming vs history, search, filters, sort, pages; past drafts marke
       summary: { total: 100, paidNet: 0, balance }, createdAt: new Date(1), updatedAt: new Date(1),
     });
     mk(1, "2026-12-24", "approved", "כהן"); mk(2, "2026-12-30", "pending", "לוי", "0529999999", 50, "partial");
+    payments.docs.push({ _id: "p".repeat(24), bookingId: String(2).padStart(24, "0"), paymentNumber: 1, paymentDate: "2026-12-01", amount: 50, type: "deposit" });
     mk(3, "2026-12-10", "completed", "מזרחי"); mk(4, "2026-12-26", "cancelled", "פרץ"); mk(5, "2026-12-15", "draft", "אבו");
     const up = await call("GET", "?tab=upcoming");
     assert.deepEqual(up.body.items.map((b) => b.customer.fullName), ["כהן", "לוי"]);
@@ -308,6 +309,27 @@ test("get: the booking with its payments; unknown → 404", async () => {
     assert.equal(res.body.payments.length, 1);
     assert.equal((await call("GET", `/${"f".repeat(24)}`)).status, 404);
     assert.equal((await call("GET", "/nope")).status, 404);
+  } finally { server.close(); }
+});
+
+test("paid and balance always come from the recorded payments, even when a stored summary is out of date", async () => {
+  const bookings = memoryBookings([{ bookingNumber: 481201, status: "approved", customer: { fullName: "משפחת כהן", phone: "0500000000" },
+    event: { date: "2027-01-10", startTime: "19:00", endTime: "23:00" }, summary: { total: 4500000, balance: 2500000 } }]);
+  const id = bookings.docs[0]._id;
+  const payments = memoryPayments([
+    { bookingId: id, paymentNumber: 1, paymentDate: "2026-12-02", amount: 2000000, type: "deposit" },
+    { bookingId: id, paymentNumber: 2, paymentDate: "2026-12-10", amount: 500000, type: "partial" },
+    { bookingId: id, paymentNumber: 3, paymentDate: "2026-12-11", amount: 100000, type: "refund" },
+  ]);
+  const { server, call } = await startApp({ bookings, payments });
+  try {
+    for (const b of [(await call("GET", "?tab=upcoming")).body.items[0], (await call("GET", "/481201")).body.booking]) {
+      assert.equal(b.summary.total, 4500000);
+      assert.equal(b.summary.paidNet, 2400000);
+      assert.equal(b.summary.balance, 2100000);
+      assert.equal(b.paymentStatus, "partial");
+    }
+    assert.equal((await call("GET", "?tab=upcoming&paymentStatus=partial")).body.total, 1);
   } finally { server.close(); }
 });
 
