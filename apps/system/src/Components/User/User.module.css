@@ -1,0 +1,255 @@
+
+/* new */
+.container {
+  padding: 1rem;
+  max-width: 1000px;
+  margin: auto;
+  direction: rtl;
+}
+
+.subsTable {
+  width: 100%;
+  border-collapse: collapse;
+  box-shadow: var(--shadow-sm);
+}
+
+.subsTable thead {
+  background-color: var(--color-primary-700);
+  color: var(--color-text-on-primary);
+}
+
+.subsTable th,
+.subsTable td {
+  border: 1px solid var(--color-border);
+  padding: 10px;
+  text-align: center;
+}
+
+.subsTable tr:nth-child(even) {
+  background-color: var(--color-background);
+}
+
+.subsTable tr:hover {
+  background-color: var(--color-primary-50);
+  cursor: pointer;
+}
+
+.actions-buttons {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.actionsbButtons button {
+  padding: 5px 10px;
+  border-radius: var(--radius-sm);
+  border: none;
+  background-color: var(--color-primary-500);
+  color: var(--color-text-on-primary);
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.actionsButtons button:hover {
+  background-color: var(--color-primary-600);
+}
+
+.formContainer {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 600px;
+  margin: auto;
+  margin-top: 2rem;
+}
+
+.formContainer label {
+  font-weight: bold;
+  margin-bottom: 4px;
+}
+
+.formContainer input {
+  padding: 10px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  font-size: 1rem;
+}
+
+.formContainer button:not([data-ui="button"]) {
+  align-self: flex-start;
+  padding: 10px 20px;
+  background-color: var(--color-primary-500);
+  color: var(--color-text-on-primary);
+  border: none;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.formContainer button:not([data-ui="button"]):hover {
+  background-color: var(--color-primary-600);
+}
+
+.pageTitle {
+  text-align: center;
+}
+
+.toolbar {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: var(--space-4);
+}
+
+.searchInput {
+  flex: 1 1 260px;
+  min-width: 0;
+  padding: 10px 12px;
+  font-size: var(--fs-sm);
+}
+
+.filterRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  margin-bottom: var(--space-3);
+}
+
+.filterSelect {
+  min-width: 220px;
+  padding: 10px 12px;
+}
+
+.summary {
+  margin: 0 0 var(--space-3);
+  color: var(--color-text-secondary);
+  font-size: var(--fs-sm);
+}
+
+.rowActions {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.formError {
+  margin-top: var(--space-3);
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--color-danger-100);
+  color: var(--color-danger-700);
+}
+
+.emptyState {
+  text-align: center;
+  padding: var(--space-4);
+  color: var(--color-text-secondary);
+}
+
+@media (max-width: 768px) {
+  .subTable thead {
+    display: none;
+  }
+
+  .subTable, .subTable tbody, .subTable tr, .subTable td {
+    display: block;
+    width: 100%;
+  }
+
+  .subTable tr {
+    margin-bottom: 1rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background-color: var(--color-surface);
+    padding: 10px;
+  }
+
+
+  .subTable td:first-child {
+    padding-top: .5em;
+  }
+
+  .subTable td:last-child {
+    padding-bottom: .5em;
+  }
+
+  .subTable td::before {
+      content: attr(data-label);
+      font-weight: bold;
+      width: 6.5em;
+      display: inline-block;
+  }
+}
+/* Phones get compact cards (MobileUserList); wider screens keep the table. */
+.mobileOnly { display: none; }
+
+@media (max-width: 768px) {
+  .mobileOnly { display: block; }
+  .desktopOnly { display: none; }
+}
+
+/* The show/hide eye inside a password field. `button.togglePassword` and its
+   :hover rule outrank the form's generic button rules (filled background,
+   padding), which would otherwise hide the icon or push it out of the field. */
+.passwordWrapper {
+  position: relative;
+  display: flex;
+}
+
+.passwordWrapper input {
+  flex: 1;
+  padding-inline-end: 40px;
+}
+
+.passwordWrapper button.togglePassword {
+  position: absolute;
+  inset-inline-end: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  align-self: auto;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.passwordWrapper button.togglePassword:hover {
+  color: var(--color-link);
+  background: var(--color-primary-50);
+}
+
+/* A name in the list that opens the record's page. */
+/* The profile photo beside a name in a list row. */
+.nameCell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.nameLink {
+  color: var(--color-link);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.nameLink:hover {
+  text-decoration: underline;
+}
+
+/* A list row that opens the record's page (owner, 2026-11-02). */
+.openRow {
+  cursor: pointer;
+}
+
+.openRow:hover td {
+  background: var(--color-primary-50, rgba(30, 101, 128, 0.06));
+}

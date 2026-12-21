@@ -1,0 +1,47 @@
+/* The soft frame around the element the guide talks about. Its large shadow
+   dims the rest of the page lightly. Clicks pass through it. */
+.highlight {
+  position: fixed;
+  z-index: 10100;
+  border: 2px solid #257a97;
+  border-radius: 12px;
+  box-shadow: 0 0 0 9999px rgba(15, 30, 40, 0.28), 0 0 14px 3px rgba(37, 122, 151, 0.55);
+  pointer-events: none;
+  transition: top 0.2s ease, left 0.2s ease, width 0.2s ease, height 0.2s ease;
+  animation: framePulse 2s ease-in-out infinite;
+}
+
+@keyframes framePulse {
+  0%, 100% { box-shadow: 0 0 0 9999px rgba(15, 30, 40, 0.28), 0 0 8px 2px rgba(37, 122, 151, 0.4); }
+  50% { box-shadow: 0 0 0 9999px rgba(15, 30, 40, 0.28), 0 0 18px 5px rgba(37, 122, 151, 0.7); }
+}
+
+/* Which chapter is running, under the orange training bar. */
+.chapterBar {
+  position: fixed;
+  top: 52px;
+  left: 50%;
+  z-index: 10150;
+  transform: translateX(-50%);
+  max-width: calc(100vw - 32px);
+  padding: 6px 16px;
+  background: #164d63;
+  color: #fff;
+  border-radius: 999px;
+  box-shadow: 0 4px 12px rgba(13, 48, 64, 0.25);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .highlight { transition: none; animation: none; }
+}
+
+@media (max-width: 767px) {
+  .chapterBar { top: 76px; font-size: 13px; }
+}

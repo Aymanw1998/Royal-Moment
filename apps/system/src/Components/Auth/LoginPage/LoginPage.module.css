@@ -1,0 +1,331 @@
+/* The same screen on all three sites: the logo, the names, one white card. */
+.container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  box-sizing: border-box;
+  padding: var(--space-6) var(--space-3);
+  background: var(--color-primary-900);
+}
+
+.brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  margin-bottom: var(--space-4);
+}
+
+.brandLogo {
+  display: grid;
+  place-items: center;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  background: var(--color-surface);
+  box-shadow: 0 0 0 4px var(--color-accent-500), 0 10px 26px rgba(0, 0, 0, 0.3);
+  overflow: hidden;
+}
+
+.brandLogo img {
+  width: 80%;
+  height: 80%;
+  object-fit: contain;
+}
+
+.brand h1 {
+  margin: var(--space-3) 0 0;
+  font-size: var(--fs-2xl);
+  font-weight: 800;
+  color: #fff;
+}
+
+.brand p {
+  margin: 2px 0 0;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  color: #ffc46b;
+}
+
+.cardArea {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+
+.loginForm {
+  width: 100%;
+  max-width: 360px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  position: relative;
+  z-index: 1;
+  background-color: var(--color-surface);
+  padding: var(--space-6);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  border: 1px solid var(--color-border);
+}
+
+.loginForm h2 {
+  text-align: center;
+  color: var(--color-primary-700);
+  margin-bottom: var(--space-2);
+}
+
+.loginForm input {
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  font-size: var(--fs-sm);
+}
+
+.fieldLabel {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  margin-bottom: -6px;
+}
+
+.passwordWrapper {
+  position: relative;
+  display: flex;
+}
+
+.passwordWrapper input {
+  padding-inline-end: 40px;
+}
+
+.togglePassword {
+  position: absolute;
+  inset-inline-end: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-sm);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.togglePassword:hover {
+  color: var(--color-link);
+  background: var(--color-primary-50);
+}
+
+.forgotLink {
+  align-self: auto;
+  background: none;
+  border: none;
+  padding: 0;
+  text-align: right;
+  font-size: var(--fs-xs);
+  color: var(--color-link);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.forgotLink:hover {
+  text-decoration: underline;
+}
+
+.loginForm button {
+  padding: 12px;
+  background-color: var(--color-primary-500);
+  color: var(--color-text-on-primary);
+  border: none;
+  border-radius: var(--radius-md);
+  font-weight: 600;
+  font-size: var(--fs-sm);
+  cursor: pointer;
+  transition: background-color var(--transition-fast), transform var(--transition-fast);
+}
+
+.loginForm button:hover {
+  background-color: var(--color-primary-600);
+}
+
+.loginForm button:active {
+  transform: translateY(1px);
+}
+
+/* The eye button sits inside the password field, so the form's button look
+   above must not reach it. Its pressed nudge replaced the button's centring:
+   the button jumped down under the pointer and the click was often lost. */
+.loginForm .togglePassword,
+.loginForm .togglePassword:active {
+  padding: 0;
+  background: transparent;
+  color: var(--color-text-secondary);
+  transform: translateY(-50%);
+}
+
+.loginForm .togglePassword:hover {
+  color: var(--color-link);
+  background: var(--color-primary-50);
+}
+
+.loginForm hr {
+  border: none;
+  border-top: 1px solid var(--color-border);
+  margin: var(--space-1) 0;
+}
+
+.secondaryButton {
+  background-color: var(--color-surface) !important;
+  color: var(--color-link) !important;
+  border: 1px solid var(--color-border-strong) !important;
+}
+
+.secondaryButton:hover {
+  background-color: var(--color-primary-50) !important;
+}
+
+.create {
+  font-size: var(--fs-xs);
+  text-align: center;
+  color: var(--color-text-secondary);
+}
+
+.create a {
+  color: var(--color-link);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+/* Passkey first, the sign-in itself in the association's orange. */
+.loginForm .passkeyButton {
+  min-height: 48px;
+  background-color: var(--color-primary-700);
+  font-weight: 800;
+}
+
+.loginForm .passkeyButton:hover {
+  background-color: var(--color-primary-900);
+}
+
+.loginForm .submitButton {
+  min-height: 48px;
+  background-color: var(--color-accent-500);
+  color: var(--color-primary-900);
+  font-weight: 800;
+}
+
+.loginForm .submitButton:hover {
+  background-color: var(--color-accent-600);
+}
+
+.or {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--fs-xs);
+  color: var(--color-text-secondary);
+}
+
+.or::before,
+.or::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--color-border);
+}
+
+.links {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.loginForm .forgotLink,
+.loginForm .forgotLink:hover {
+  padding: 0;
+  background: none;
+  color: var(--color-primary-700);
+  font-weight: 700;
+}
+
+@media (max-width: 480px) {
+  .loginForm {
+    padding: var(--space-4);
+  }
+}
+
+/* popup */
+.popupOverlay {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  padding: var(--space-4);
+  background: rgba(6, 48, 44, 0.55);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 50;
+}
+
+.popup {
+  background: var(--color-surface);
+  padding: var(--space-5);
+  border-radius: var(--radius-lg);
+  width: 100%;
+  max-width: 380px;
+  box-shadow: var(--shadow-lg);
+  animation: popupShow 0.25s ease;
+}
+
+.popup .closeButton {
+  margin-top: var(--space-3);
+}
+
+@keyframes popupShow {
+  from {
+    transform: scale(0.92);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.popupTitle {
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  margin-bottom: var(--space-3);
+  text-align: center;
+}
+
+.closeButton {
+  width: 100%;
+  padding: var(--space-2);
+  background: var(--color-text-secondary);
+  color: var(--color-text-on-primary);
+  border: none;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+/* Forced password change (ForcedPasswordChange.jsx) */
+.formHint {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--color-text-secondary);
+}
+
+.formError {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--color-danger-700);
+}

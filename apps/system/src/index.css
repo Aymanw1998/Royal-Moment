@@ -1,0 +1,266 @@
+/* ==========================================================================
+   Tamheed design tokens
+   One shared system for color, type, spacing, radius and elevation.
+   Components should reference these var(--...) tokens instead of hardcoding
+   new hex values, so the whole app stays visually consistent.
+   ========================================================================== */
+:root {
+  /* The tokens themselves (colors, spacing, radius, shadows, type, motion and
+     the dark theme) come from shared/tokens.css, loaded first by index.js as
+     generated/tokens.css. Only this app's older alias stays here. */
+  --text-color: var(--color-text-primary);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+/* Grows with the page, so what follows the page (the update bar) comes after it. */
+#root {
+  min-height: 100%;
+  margin: 0;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: var(--fs-base);
+  line-height: 1.6;
+  color: var(--color-text-primary);
+  background: var(--color-background);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-weight: 600;
+  line-height: 1.3;
+  margin: 0 0 var(--space-3);
+  color: var(--color-text-primary);
+}
+
+p {
+  margin: 0 0 var(--space-3);
+}
+
+a {
+  color: var(--color-link);
+}
+
+code {
+  font-family: source-code-pro, Menlo, Monaco, Consolas, "Courier New",
+    monospace;
+}
+
+/* Baseline element styling so unstyled/partially-styled controls still look
+   professional and consistent across every page. Component-level CSS
+   Modules (more specific class selectors) still win where they set their
+   own styles. */
+button {
+  font-family: inherit;
+  cursor: pointer;
+}
+
+input,
+select,
+textarea {
+  font-family: inherit;
+  font-size: var(--fs-sm);
+  color: var(--color-text-primary);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  padding: 10px 12px;
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+  outline: none;
+  border-color: var(--color-primary-400);
+  box-shadow: 0 0 0 3px var(--color-primary-100);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-primary-400);
+  outline-offset: 2px;
+}
+
+table {
+  border-collapse: collapse;
+}
+
+/* Shared data-table look for the plain `<table className="table ...">`
+   markup used by the various "view all" list pages (students/users/reports).
+   Kept as a bare (non-module) class since those pages compose it with a
+   CSS-module class on the same element. */
+.table {
+  width: 100%;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-sm);
+}
+
+.table th {
+  background: var(--color-primary-50);
+  color: var(--color-text-secondary);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  text-align: start;
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.table td {
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--color-border);
+  font-size: var(--fs-sm);
+  color: var(--color-text-primary);
+}
+
+.table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.table tbody tr:hover {
+  background: var(--color-primary-50);
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--color-border-strong);
+  border-radius: var(--radius-full);
+}
+
+.freeze-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(255, 255, 255, 0.6);
+  z-index: 9999;
+  cursor: not-allowed;
+}
+
+/* ---- Motion (package A) ---------------------------------------------- */
+/* Page content fades in on every navigation (PageTransition). */
+@keyframes page-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+/* backwards, not both: a transform kept after the animation would pin every
+   fixed window inside the page to the page instead of the screen (owner, 2026-11-12). */
+.page-enter { animation: page-in var(--dur-slow) var(--ease-out) backwards; }
+
+/* Rows of a list arrive one after another (style="--i: n" on each). */
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.rise-in { animation: rise-in var(--dur-slow) var(--ease-out) both; animation-delay: calc(min(var(--i, 0), 12) * 35ms); }
+
+/* A row leaving (moved to the trash): slides out. */
+@keyframes row-out {
+  to { opacity: 0; transform: translateX(-24px); }
+}
+.row-out { animation: row-out var(--dur-base) var(--ease-out) forwards; pointer-events: none; }
+
+/* Hidden from sight, read by screen readers. */
+.sr-only {
+  position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+/* The phone's "reduce motion" setting turns every animation off. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Tabs followed by a TabIndicator: the indicator draws the selected state. */
+[data-tab-indicator="pill"] > [role="tab"] { position: relative; z-index: 1; transition: color var(--dur-base) ease; }
+[data-tab-indicator="pill"] > [role="tab"][aria-selected="true"] {
+  background: transparent !important;
+  border-color: transparent !important;
+  color: var(--color-text-on-primary) !important;
+}
+[data-tab-indicator="underline"] > [role="tab"][aria-selected="true"] { border-bottom-color: transparent !important; }
+
+/* The first wrong field after a failed save (revealFirstError). */
+@keyframes field-shake {
+  0%, 100% { transform: none; }
+  20% { transform: translateX(-6px); }
+  40% { transform: translateX(5px); }
+  60% { transform: translateX(-3px); }
+  80% { transform: translateX(2px); }
+}
+.field-shake { animation: field-shake 400ms ease; }
+input[aria-invalid="true"], select[aria-invalid="true"], textarea[aria-invalid="true"] {
+  border-color: var(--color-danger-500);
+  box-shadow: 0 0 0 3px var(--color-danger-100);
+}
+
+/* Long tables keep their column titles in view under the sticky header. */
+@media (min-width: 769px) {
+  .table thead th {
+    position: sticky;
+    top: var(--sticky-top, 0px);
+    z-index: 2;
+    box-shadow: 0 1px 0 var(--color-border);
+  }
+}
+
+/* Touch screens: fields and plain buttons at least finger-sized (44px). */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+  select,
+  textarea { min-height: 44px; font-size: max(16px, var(--fs-sm)); }
+  input[type="checkbox"], input[type="radio"] { width: 22px; height: 22px; }
+}
+
+/* Full-width form actions (save / back / delete) on every form. */
+.form-action { width: 100%; }
+
+/* Plain buttons with no class of their own get the shared secondary look,
+   in both themes (package C, 2026-11-08). Classed buttons keep their styles. */
+button:not([class]) {
+  min-height: 36px;
+  padding: 6px 14px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+  font-weight: 600;
+  line-height: 1.2;
+  transition: background-color var(--dur-fast) ease, transform var(--dur-fast) ease;
+}
+button:not([class]):hover:not(:disabled) { background: var(--color-primary-50); }
+button:not([class]):active:not(:disabled) { transform: scale(0.97); }
+button:not([class]):disabled { opacity: 0.55; cursor: not-allowed; }
