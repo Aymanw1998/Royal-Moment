@@ -1,0 +1,60 @@
+import { I18nProvider } from "../../i18n/I18nContext";
+import { render, click, byText } from "../../testing/render";
+import MonthCalendar from "./MonthCalendar";
+
+const ev = (id, date, startTime, name, status = "approved") => ({ id, bookingNumber: 100000 + Number(id), customerName: name, eventType: "חתונה", date, startTime, endTime: "23:00", status, guests: 100 });
+const EVENTS = [ev("1", "2026-12-24", "12:00", "כהן"), ev("2", "2026-12-24", "18:00", "לוי", "pending"), ev("3", "2026-12-24", "20:00", "מזרחי"), ev("4", "2026-12-10", "19:00", "פרץ")];
+
+let view;
+const open = async (props = {}) => {
+  const handlers = { onSelect: jest.fn(), onMonthChange: jest.fn(), onOpen: jest.fn() };
+  view = await render(<I18nProvider><MonthCalendar month="2026-12" today="2026-12-21" selected="2026-12-21" events={EVENTS} {...handlers} {...props} /></I18nProvider>);
+  return handlers;
+};
+const cell = (date) => view.container.querySelector(`[data-date="${date}"]`);
+afterEach(async () => { await view.unmount(); });
+
+test("the month, Sunday first (the right-hand column in RTL), today and the selected day marked", async () => {
+  await open({ selected: "2026-12-24" });
+  expect(view.container.querySelector("h2").textContent).toBe("דצמבר 2026");
+  expect([...view.container.querySelectorAll("[role=columnheader]")].map((h) => h.textContent)).toEqual(["א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳", "ש׳"]);
+  expect(view.container.querySelectorAll("[role=gridcell]")).toHaveLength(35);
+  expect(cell("2026-12-21").getAttribute("aria-current")).toBe("date");
+  expect(cell("2026-12-24").getAttribute("aria-selected")).toBe("true");
+  expect(cell("2026-11-29").className).toMatch(/outside/);
+});
+
+test("a day shows two events with time and name, then +N", async () => {
+  await open();
+  const busy = cell("2026-12-24");
+  const shown = [...busy.querySelectorAll("[data-event]")].map((b) => b.textContent);
+  expect(shown).toEqual(["12:00 כהן", "18:00 לוי"]);
+  expect(busy.textContent).toContain("+1");
+  expect(busy.querySelector("[data-event='2']").className).toMatch(/pending/);
+});
+
+test("clicking an event opens it; clicking a day selects it", async () => {
+  const h = await open();
+  await click(cell("2026-12-10").querySelector("[data-event]"));
+  expect(h.onOpen).toHaveBeenCalledWith(EVENTS[3]);
+  expect(h.onSelect).not.toHaveBeenCalled();
+  await click(cell("2026-12-15").querySelector("button"));
+  expect(h.onSelect).toHaveBeenCalledWith("2026-12-15");
+  await click(byText(cell("2026-12-24"), "+1"));
+  expect(h.onSelect).toHaveBeenLastCalledWith("2026-12-24");
+});
+
+test("next, previous, a year and today", async () => {
+  const h = await open({ month: "2027-03" });
+  await click(view.container.querySelector("button[aria-label='החודש הבא']"));
+  expect(h.onMonthChange).toHaveBeenLastCalledWith("2027-04");
+  await click(view.container.querySelector("button[aria-label='החודש הקודם']"));
+  expect(h.onMonthChange).toHaveBeenLastCalledWith("2027-02");
+  const year = view.container.querySelector("select[aria-label='שנה']");
+  const { act } = require("react");
+  await act(async () => { year.value = "2028"; year.dispatchEvent(new Event("change", { bubbles: true })); });
+  expect(h.onMonthChange).toHaveBeenLastCalledWith("2028-03");
+  await click(byText(view.container, "היום"));
+  expect(h.onMonthChange).toHaveBeenLastCalledWith("2026-12");
+  expect(h.onSelect).toHaveBeenLastCalledWith("2026-12-21");
+});
