@@ -1,8 +1,5 @@
 // The home page and its calendar.
 const home = {
-  greeting: "שלום, {name}",
-  greetingNoName: "שלום",
-  newBooking: "יצירת הזמנה חדשה",
   cards: {
     eventsThisMonth: "אירועים החודש",
     upcomingEvents: "אירועים עתידיים",

@@ -39,11 +39,11 @@ beforeEach(() => {
 });
 afterEach(async () => { await view.unmount(); });
 
-test("greeting, today's date and the four cards", async () => {
+test("no greeting card: the page opens on the four cards", async () => {
   await open();
   const text = view.container.textContent;
-  expect(text).toContain("שלום, דנה כהן");
-  expect(text).toContain("יום שני, 21 בדצמבר 2026");
+  expect(text).not.toContain("שלום,");
+  expect(text).not.toContain("יצירת הזמנה חדשה");
   const cards = [...view.container.querySelectorAll("[data-card]")].map((c) => c.textContent);
   expect(cards[0]).toContain("אירועים החודש");
   expect(cards[0]).toContain("4");
@@ -53,12 +53,6 @@ test("greeting, today's date and the four cards", async () => {
   expect(cards[3]).toContain("יתרות לתשלום");
   expect(cards[3]).toContain("8,300.50");
   expect(useLiveRefresh).toHaveBeenCalledWith(["booking", "payment"], expect.any(Function));
-});
-
-test("the new booking button goes to the booking form", async () => {
-  await open();
-  await click(byText(view.container, "יצירת הזמנה חדשה"));
-  expect(location.pathname).toBe("/bookings/new");
 });
 
 test("today's events at first; another day when clicked; an empty day offers a booking on it", async () => {

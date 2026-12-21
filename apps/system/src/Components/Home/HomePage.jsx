@@ -1,13 +1,11 @@
-// The home page: a greeting with today's date and "new booking", four summary
-// cards, the monthly calendar, the selected day's events and the upcoming
+// The home page: four summary cards, the monthly calendar, the selected day's events and the upcoming
 // events. Re-read when a booking or payment changes anywhere (live updates).
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useI18n } from "../../i18n/I18nContext";
 import { getDashboard } from "../../WebServer/services/dashboard";
 import useLiveRefresh from "../../locks/useLiveRefresh";
-import { getStoredUserName } from "../../utils/session";
-import { formatDateHe, formatShortDate, todayIL } from "../../utils/dates";
+import { formatShortDate, todayIL } from "../../utils/dates";
 import { formatMoney } from "../../utils/money";
 import Icon from "../UI/Icon";
 import MonthCalendar from "./MonthCalendar";
@@ -53,7 +51,6 @@ export default function HomePage() {
   // (a live refresh, a quick second click) is dropped.
   const requestRef = useRef(0);
   const shownRef = useRef(null);
-  const name = getStoredUserName();
 
   const load = useCallback(async (wanted = monthRef.current, day = null) => {
     const request = ++requestRef.current;
@@ -89,17 +86,6 @@ export default function HomePage() {
 
   return (
     <div className={styles.page}>
-      <section className={styles.hero}>
-        <div>
-          <h1 className={styles.hello}>{name ? t("home.greeting", { name }) : t("home.greetingNoName")}</h1>
-          <p className={styles.today}>{formatDateHe(today)}</p>
-        </div>
-        <button type="button" className={styles.newBooking} onClick={() => navigate("/bookings/new")}>
-          <Icon name="plus" size={18} />
-          <span>{t("home.newBooking")}</span>
-        </button>
-      </section>
-
       {error && (
         <div role="alert" className={styles.error}>
           <span>{error}</span>
