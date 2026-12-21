@@ -8,7 +8,7 @@ jest.mock("../../WebServer/services/settings", () => ({ getSettings: jest.fn(), 
 const SETTINGS = {
   vat: { rate: 18, included: true },
   hallPrice: 1500000,
-  paymentMethods: ["cash", "credit", "transfer", "check", "other"],
+  paymentMethods: ["credit", "cash", "transfer", "bit"],
   eventTypes: [{ id: "wedding", name: "חתונה" }, { id: "other", name: "אחר" }],
   reminders: { daysBefore: [7, 1] },
 };

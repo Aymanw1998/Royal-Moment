@@ -151,3 +151,18 @@ test("times: choosing a start sets the end an hour later; an end at or before th
   expect(saveBooking).not.toHaveBeenCalled();
   expect(q('[name="event.date"]').closest("label").textContent).toContain("תאריך האירוע כבר עבר");
 });
+
+test("record a payment: type, method, amount, date, then the optional reference and note", async () => {
+  getBooking.mockResolvedValue(stored());
+  bookingAction.mockResolvedValue({ ok: true });
+  await open("/bookings/346880");
+  await press("רישום תשלום");
+  const form = q("form");
+  const labels = [...form.querySelectorAll("label")].map((l) => l.childNodes[0].textContent.trim());
+  expect(labels).toEqual(["סוג תשלום", "אמצעי תשלום", "סכום (₪)", "תאריך תשלום", "אסמכתא (לא חובה)", "הערה (לא חובה)"]);
+  expect([...q('[name="type"]').options].map((o) => o.textContent)).toEqual(["מקדמה", "חלקי", "סופי"]);
+  expect([...q('[name="method"]').options].map((o) => o.textContent)).toEqual(["אשראי", "מזומן", "העברה בנקאית", "ביט"]);
+  await typeInto(q('[name="amount"]'), "50");
+  await press("שמירת תשלום");
+  expect(bookingAction).toHaveBeenCalledWith("a".repeat(24), "post", "/payments", expect.objectContaining({ type: "deposit", method: "credit", amount: 5000 }));
+});

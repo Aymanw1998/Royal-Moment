@@ -1,13 +1,14 @@
 const { isDate } = require("../../services/bookings");
 const { route, refuse, invalid } = require("../Bookings/bookingWrites");
-const { PAYMENT_METHODS } = require("../../services/businessSettings");
+const { PAYMENT_METHODS, OLD_PAYMENT_METHODS } = require("../../services/businessSettings");
 
-function paymentInput(body, booking) {
+function paymentInput(body, booking, old) {
   const { paymentDate, dueDate, amount, method, type, reference = "", notes = "" } = body;
   if (!isDate(paymentDate)) invalid("paymentDate", "יש להזין תאריך תשלום תקין");
   if (dueDate && !isDate(dueDate)) invalid("dueDate", "תאריך הפירעון אינו תקין");
   if (!Number.isSafeInteger(amount) || amount <= 0) invalid("amount", "הסכום צריך להיות חיובי");
-  if (!PAYMENT_METHODS.includes(method)) invalid("method", "יש לבחור אמצעי תשלום");
+  const kept = old && old.method === method && OLD_PAYMENT_METHODS.includes(method);
+  if (!PAYMENT_METHODS.includes(method) && !kept) invalid("method", "יש לבחור אמצעי תשלום");
   if (!["deposit", "partial", "final", "refund"].includes(type)) invalid("type", "יש לבחור סוג תשלום");
   if (booking.status === "cancelled" && type !== "refund") refuse(409, "REFUND_ONLY", "באירוע שבוטל אפשר לרשום רק החזר");
   if (typeof reference !== "string" || reference.length > 200) invalid("reference", "אסמכתא לא תקינה");
@@ -31,7 +32,7 @@ function mountPayments(router, payments, { write, load, save, tell, now }) {
     const deleting = req.method === "DELETE";
     const old = rows.find((row) => String(row._id) === req.params.pid);
     if (!adding && !old) refuse(404, "NOT_FOUND", "התשלום לא נמצא");
-    const input = deleting ? null : paymentInput({ ...old, ...req.body }, current);
+    const input = deleting ? null : paymentInput({ ...old, ...req.body }, current, old);
     const number = Math.max(current.lastPaymentNumber || 0, ...rows.map((p) => p.paymentNumber || 0));
     let payment, undo;
     if (adding) {

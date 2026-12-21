@@ -32,7 +32,7 @@ test("defaults: VAT 18% included, the eight event types, reminders 7 and 1 days 
   assert.equal(DEFAULT_SETTINGS.hallPrice, 0);
   assert.deepEqual(DEFAULT_SETTINGS.eventTypes.map((t) => t.name), ["חתונה", "אירוסין", "חינה", "יום הולדת", "ברית", "אירוע משפחתי", "אירוע עסקי", "אחר"]);
   assert.deepEqual(DEFAULT_SETTINGS.reminders, { daysBefore: [7, 1] });
-  assert.deepEqual(DEFAULT_SETTINGS.paymentMethods, ["cash", "credit", "transfer", "check", "other"]);
+  assert.deepEqual(DEFAULT_SETTINGS.paymentMethods, ["credit", "cash", "transfer", "bit"]);
   assert.deepEqual(Object.keys(DEFAULT_SETTINGS), ["vat", "hallPrice", "paymentMethods", "eventTypes", "reminders"]);
 });
 
@@ -89,7 +89,7 @@ test("normalize: event types keep their ids and new ones get one; reminders dedu
 
 test("payment methods are fixed: all of them, whatever is stored or sent", () => {
   const { value } = normalizeSettings({ paymentMethods: ["cash"] }, { paymentMethods: ["credit"] });
-  assert.deepEqual(value.paymentMethods, ["cash", "credit", "transfer", "check", "other"]);
+  assert.deepEqual(value.paymentMethods, ["credit", "cash", "transfer", "bit"]);
 });
 
 test("event type names keep plain text only: tags and scripts are removed, & stays &", () => {

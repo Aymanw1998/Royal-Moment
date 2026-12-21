@@ -5,7 +5,7 @@ import { formatShortDate, todayIL } from "../../utils/dates";
 import { formatMoney, moneyInput, parseMoney } from "../../utils/money";
 import useLiveRefresh from "../../locks/useLiveRefresh";
 import { ask } from "../Provides/confirmBus";
-import { Field, Notice, Summary, methods, types, paid, sections, statuses, terms } from "./BookingParts";
+import { Field, Notice, Summary, methods, oldMethods, types, paid, sections, statuses, terms } from "./BookingParts";
 import { bookingPath, isBookingId } from "../../utils/bookingPath";
 import BookingStatus from "./BookingStatus";
 import s from "./Bookings.module.css";
@@ -13,10 +13,15 @@ import s from "./Bookings.module.css";
 function ActionForm({ booking, action, close, run, error, busy, reload }) {
   const { payment, cancel } = action;
   const [values, set] = useState(() => cancel ? { reason: "", retainedAmount: moneyInput(Math.max(0, booking.summary.paidNet)) } :
-    { type: booking.status === "cancelled" ? "refund" : "deposit", method: "cash", paymentDate: todayIL(), ...payment,
+    { type: booking.status === "cancelled" ? "refund" : "deposit", method: "credit", paymentDate: todayIL(), ...payment,
       dueDate: payment?.dueDate || "", amount: payment ? moneyInput(payment.amount) : "" });
   const field = (key) => ({ name: key, value: values[key] ?? "", onChange: (e) => set({ ...values, [key]: e.target.value }) });
   const [validation, setValidation] = useState(null);
+  // Deposit, partial or final; a refund only on a cancelled event, or when
+  // editing one already recorded.
+  const paymentTypes = booking.status === "cancelled" ? { refund: types.refund }
+    : { deposit: types.deposit, partial: types.partial, final: types.final, ...(payment?.type === "refund" && { refund: types.refund }) };
+  const methodOptions = { ...methods, ...(oldMethods[payment?.method] && { [payment.method]: oldMethods[payment.method] }) };
   const submit = async (e) => {
     setValidation(null);
     e.preventDefault();
@@ -35,13 +40,12 @@ function ActionForm({ booking, action, close, run, error, busy, reload }) {
         <Field label="סיבת הביטול" {...field("reason")} />
         <Field label="סכום שנשאר לעסק (₪)" required inputMode="decimal" {...field("retainedAmount")} />
       </> : <>
-        <Field label="סוג תשלום" options={booking.status === "cancelled" ? { refund: types.refund } : types} {...field("type")} />
-        <Field label="אמצעי תשלום" options={methods} {...field("method")} />
+        <Field label="סוג תשלום" required options={paymentTypes} {...field("type")} />
+        <Field label="אמצעי תשלום" required options={methodOptions} {...field("method")} />
         <Field label="סכום (₪)" inputMode="decimal" required {...field("amount")} />
         <Field label="תאריך תשלום" type="date" required {...field("paymentDate")} />
-        <Field label="תאריך פירעון" type="date" {...field("dueDate")} />
-        <Field label="אסמכתא" {...field("reference")} />
-        <Field label="הערות" {...field("notes")} />
+        <Field label="אסמכתא (לא חובה)" {...field("reference")} />
+        <Field label="הערה (לא חובה)" {...field("notes")} />
       </>}
     </div>
     <Notice error={validation || error} reload={reload} />
@@ -122,7 +126,7 @@ export default function BookingView() {
       {!payments.length && <p className={s.muted}>טרם נרשמו תשלומים</p>}
       {payments.map((p) => <div key={p.id} className={s.head}>
         <div><strong>#{p.paymentNumber} · {types[p.type]} · {formatMoney(p.amount)}</strong>
-          <p>{formatShortDate(p.paymentDate)} · {methods[p.method]} {p.dueDate && " · פירעון " + formatShortDate(p.dueDate)}</p>
+          <p>{formatShortDate(p.paymentDate)} · {methods[p.method] || oldMethods[p.method]} {p.dueDate && " · פירעון " + formatShortDate(p.dueDate)}</p>
           <p className={s.muted}>{[p.reference, p.notes].filter(Boolean).join(" · ")}</p></div>
         {!action && <div className={s.actions}>
           {(!cancelled || p.type === "refund") && <button className={s.secondary} onClick={() => start({ payment: p })}>עריכת תשלום</button>}

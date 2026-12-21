@@ -380,7 +380,7 @@ test("payments update the balance, preserve numbering and respect cancellation",
   t.after(() => server.close());
   const b = (await create(call, full())).body.booking;
   const path = "/" + b.id + "/payments";
-  for (const patch of [{ amount: 0 }, { paymentDate: "2026-15-99" }, { method: "no" }, { type: "no" }]) {
+  for (const patch of [{ amount: 0 }, { paymentDate: "2026-15-99" }, { method: "no" }, { method: "check" }, { method: "other" }, { type: "no" }]) {
     assert.equal((await call("POST", path, { ...payment, ...patch })).status, 400);
   }
   const responses = await Promise.all([call("POST", path, payment), call("POST", path, payment)]);
@@ -392,6 +392,9 @@ test("payments update the balance, preserve numbering and respect cancellation",
   const third = await call("POST", path, payment);
   assert.equal(third.body.payment.paymentNumber, 3);
   assert.equal(third.body.booking.summary.balance, b.summary.total - 30000);
+  const bit = await call("POST", path, { ...payment, method: "bit" });
+  assert.equal(bit.status, 201);
+  await call("DELETE", path + "/" + bit.body.payment.id);
   await call("POST", "/" + b.id + "/cancel", { retainedAmount: 0 });
   assert.equal((await call("POST", path, payment)).body.code, "REFUND_ONLY");
   const refund = await call("POST", path, { ...payment, type: "refund" });

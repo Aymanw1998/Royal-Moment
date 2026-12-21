@@ -7,7 +7,10 @@ import s from "./Bookings.module.css";
 export const statuses = { draft: "טיוטה", pending: "ממתינה", approved: "מאושרת", completed: "הושלמה", cancelled: "בוטלה" };
 export const paid = { unpaid: "טרם שולם", partial: "שולם חלקית", paid: "שולם", refund_due: "נדרש החזר" };
 export const types = { deposit: "מקדמה", partial: "חלקי", final: "סופי", refund: "החזר" };
-export const methods = { cash: "מזומן", credit: "אשראי", transfer: "העברה בנקאית", check: "המחאה", other: "אחר" };
+// The methods offered for a new payment, in this order; older payments may
+// still show a method no longer offered (oldMethods).
+export const methods = { credit: "אשראי", cash: "מזומן", transfer: "העברה בנקאית", bit: "ביט" };
+export const oldMethods = { check: "המחאה", other: "אחר" };
 export const sections = { foodItems: "תפריט אוכל", tables: "שולחנות", extras: "תוספות" };
 export const terms = { internalNotes: "הערות פנימיות", customerNotes: "הערות ללקוח" };
 

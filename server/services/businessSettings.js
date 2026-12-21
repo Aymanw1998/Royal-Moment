@@ -5,7 +5,9 @@
 const crypto = require("crypto");
 const sanitizeHtml = require("sanitize-html");
 
-const PAYMENT_METHODS = ["cash", "credit", "transfer", "check", "other"];
+const PAYMENT_METHODS = ["credit", "cash", "transfer", "bit"];
+// Methods no longer offered: a payment already recorded with one keeps it.
+const OLD_PAYMENT_METHODS = ["check", "other"];
 const REMINDER_DAYS = [30, 14, 7, 3, 1];
 const MAX_TYPE_NAME = 40;
 
@@ -112,4 +114,4 @@ function normalizeSettings(current, patch = {}) {
   }
 }
 
-module.exports = { DEFAULT_SETTINGS, PAYMENT_METHODS, normalizeSettings };
+module.exports = { DEFAULT_SETTINGS, PAYMENT_METHODS, OLD_PAYMENT_METHODS, normalizeSettings };
