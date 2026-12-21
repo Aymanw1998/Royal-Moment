@@ -11,11 +11,11 @@ import styles from './NavigationMenu.module.css';
 
 const LINKS = [
   { to: '/', key: 'app.nav.home', icon: 'home', end: true },
-  { to: '/bookings', key: 'app.nav.bookings', icon: 'calendar' },
-  { to: '/food-items', key: 'app.nav.foodItems', icon: 'food' },
-  { to: '/tables', key: 'app.nav.tables', icon: 'menu' },
-  { to: '/event-types', key: 'app.nav.eventTypes', icon: 'ball' },
-  { to: '/users', key: 'app.nav.users', icon: 'users' },
+  { to: '/bookings', key: 'app.nav.bookings', icon: 'calendar_event' },
+  { to: '/food-items', key: 'app.nav.foodItems', icon: 'kitchen' },
+  { to: '/tables', key: 'app.nav.tables', icon: 'layout_grid' },
+  { to: '/event-types', key: 'app.nav.eventTypes', icon: 'category' },
+  { to: '/users', key: 'app.nav.users', icon: 'users_group' },
   { to: '/settings', key: 'app.nav.settings', icon: 'settings' },
 ];
 

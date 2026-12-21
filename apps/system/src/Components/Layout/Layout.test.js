@@ -40,10 +40,14 @@ test("the menu: the logo and the pages with the current one marked; sign-out is 
   const links = [...nav.querySelectorAll("a")];
   expect(links.map((a) => a.textContent)).toEqual(["דף הבית", "אירועים", "תפריט אוכל", "סוגי שולחנות", "סוגי אירועים", "משתמשים", "הגדרות"]);
   expect(links[6].getAttribute("aria-current")).toBe("page");
+  expect(links.map((l) => l.querySelector("svg").getAttribute("data-icon")))
+    .toEqual(["home", "calendar_event", "kitchen", "layout_grid", "category", "users_group", "settings"]);
+  expect(links.every((l) => l.querySelector("svg path").getAttribute("d"))).toBe(true);
   expect(links[0].getAttribute("aria-current")).toBeNull();
   expect(nav.textContent).not.toContain("התנתקות");
   const out = q("header button[data-action=logout]");
   expect(out.textContent).toBe("התנתקות");
+  expect(out.querySelector("svg").getAttribute("data-icon")).toBe("logout");
   expect(out.previousElementSibling.textContent).toContain("שלום, דנה כהן");
   await click(out);
   expect(logout).toHaveBeenCalled();
