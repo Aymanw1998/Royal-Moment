@@ -1,15 +1,10 @@
 // The home page and its calendar.
 const home = {
-  cards: {
-    eventsThisMonth: "אירועים החודש",
-    upcomingEvents: "אירועים עתידיים",
-    incomeThisMonth: "הכנסות החודש",
-    openBalances: "יתרות לתשלום",
-  },
   day: {
     title: "אירועים ב-{date}",
     empty: "אין אירועים ביום זה",
     create: "יצירת הזמנה בתאריך זה",
+    back: "חזרה לאירועים הקרובים",
     guests: "{count} אורחים",
   },
   upcoming: { title: "אירועים קרובים", empty: "אין אירועים קרובים", all: "לכל ההזמנות" },

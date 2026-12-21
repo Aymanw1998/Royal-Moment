@@ -1,22 +1,13 @@
-// The home page: four summary cards, the monthly calendar, the selected day's events and the upcoming
-// events. Re-read when a booking or payment changes anywhere (live updates).
+// The home page: the monthly calendar beside one list: the upcoming events, or a
+// chosen day's events while a day is chosen (choosing it again lets it go). Re-read when a booking or payment changes anywhere (live updates).
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useI18n } from "../../i18n/I18nContext";
 import { getDashboard } from "../../WebServer/services/dashboard";
 import useLiveRefresh from "../../locks/useLiveRefresh";
 import { formatShortDate, todayIL } from "../../utils/dates";
-import { formatMoney } from "../../utils/money";
-import Icon from "../UI/Icon";
 import MonthCalendar from "./MonthCalendar";
 import styles from "./HomePage.module.css";
-
-const CARDS = [
-  { key: "eventsThisMonth", icon: "calendar" },
-  { key: "upcomingEvents", icon: "bell" },
-  { key: "incomeThisMonth", icon: "report", money: true },
-  { key: "openBalances", icon: "inbox", money: true },
-];
 
 function EventRow({ event, showDate = false }) {
   const { t } = useI18n();
@@ -63,12 +54,8 @@ export default function HomePage() {
       setData(next);
       setError("");
       setMonth(next.month);
-      // A new month selects a day in it: the one asked for, today, or the 1st.
-      setSelected((current) => {
-        if (day) return day;
-        if (current && !changedMonth) return current;
-        return next.today.startsWith(next.month) ? next.today : `${next.month}-01`;
-      });
+      // A day asked for is chosen; a new month lets go of the chosen day.
+      setSelected((current) => (day || (changedMonth ? null : current)));
     } catch (err) {
       if (request !== requestRef.current) return;
       setError(err.message || t("home.error"));
@@ -82,7 +69,11 @@ export default function HomePage() {
   useLiveRefresh(["booking", "payment"], () => load());
 
   const today = data?.today || todayIL();
-  const dayEvents = data ? data.calendar.filter((e) => e.date === selected) : [];
+  const dayEvents = data && selected ? data.calendar.filter((e) => e.date === selected) : [];
+  const choose = (day) => {
+    if (day.slice(0, 7) !== month) load(day.slice(0, 7), day);
+    else setSelected((current) => (current === day ? null : day));
+  };
 
   return (
     <div className={styles.page}>
@@ -97,18 +88,6 @@ export default function HomePage() {
 
       {data && (
         <>
-          <section className={styles.cards}>
-            {CARDS.map((card) => (
-              <div key={card.key} data-card={card.key} className={styles.card}>
-                <span className={styles.cardIcon} aria-hidden="true"><Icon name={card.icon} size={22} /></span>
-                <span className={styles.cardLabel}>{t(`home.cards.${card.key}`)}</span>
-                <span className={card.money ? `${styles.cardValue} price` : styles.cardValue}>
-                  {card.money ? formatMoney(data.cards[card.key]) : data.cards[card.key]}
-                </span>
-              </div>
-            ))}
-          </section>
-
           <div className={styles.main}>
             <MonthCalendar
               month={month}
@@ -116,32 +95,37 @@ export default function HomePage() {
               today={today}
               selected={selected}
               loading={loading}
-              onSelect={(day) => (day.slice(0, 7) === month ? setSelected(day) : load(day.slice(0, 7), day))}
+              onSelect={choose}
               onMonthChange={(next) => { setMonth(next); load(next); }}
               onOpen={(event) => navigate(`/bookings/${event.id}`)}
             />
 
             <aside className={styles.side}>
-              <section data-panel="day" className={styles.panel}>
-                <h2 className={styles.panelTitle}>{t("home.day.title", { date: formatShortDate(selected || today) })}</h2>
-                {dayEvents.length > 0
-                  ? <div className={styles.list}>{dayEvents.map((e) => <EventRow key={e.id} event={e} />)}</div>
-                  : (
-                    <div className={styles.empty}>
-                      <p>{t("home.day.empty")}</p>
-                      <button type="button" className={styles.createOn} onClick={() => navigate(`/bookings/new?date=${selected || today}`)}>
-                        {t("home.day.create")}
-                      </button>
-                    </div>
-                  )}
-              </section>
-
-              <section data-panel="upcoming" className={styles.panel}>
-                <h2 className={styles.panelTitle}>{t("home.upcoming.title")}</h2>
-                {data.upcoming.length > 0
-                  ? <div className={styles.list}>{data.upcoming.map((e) => <EventRow key={e.id} event={e} showDate />)}</div>
-                  : <p className={styles.emptyText}>{t("home.upcoming.empty")}</p>}
-              </section>
+              {selected ? (
+                <section data-panel="list" className={styles.panel}>
+                  <div className={styles.panelHead}>
+                    <h2 className={styles.panelTitle}>{t("home.day.title", { date: formatShortDate(selected) })}</h2>
+                    <button type="button" className={styles.back} onClick={() => setSelected(null)}>{t("home.day.back")}</button>
+                  </div>
+                  {dayEvents.length > 0
+                    ? <div className={styles.list}>{dayEvents.map((e) => <EventRow key={e.id} event={e} />)}</div>
+                    : (
+                      <div className={styles.empty}>
+                        <p>{t("home.day.empty")}</p>
+                        <button type="button" className={styles.createOn} onClick={() => navigate(`/bookings/new?date=${selected}`)}>
+                          {t("home.day.create")}
+                        </button>
+                      </div>
+                    )}
+                </section>
+              ) : (
+                <section data-panel="list" className={styles.panel}>
+                  <h2 className={styles.panelTitle}>{t("home.upcoming.title")}</h2>
+                  {data.upcoming.length > 0
+                    ? <div className={styles.list}>{data.upcoming.map((e) => <EventRow key={e.id} event={e} showDate />)}</div>
+                    : <p className={styles.emptyText}>{t("home.upcoming.empty")}</p>}
+                </section>
+              )}
             </aside>
           </div>
         </>

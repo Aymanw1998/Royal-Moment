@@ -39,30 +39,48 @@ beforeEach(() => {
 });
 afterEach(async () => { await view.unmount(); });
 
-test("no greeting card: the page opens on the four cards", async () => {
-  await open();
+test("the page opens on the calendar and the upcoming events, without summary cards", async () => {
+  const q = await open();
   const text = view.container.textContent;
   expect(text).not.toContain("שלום,");
   expect(text).not.toContain("יצירת הזמנה חדשה");
-  const cards = [...view.container.querySelectorAll("[data-card]")].map((c) => c.textContent);
-  expect(cards[0]).toContain("אירועים החודש");
-  expect(cards[0]).toContain("4");
-  expect(cards[1]).toContain("אירועים עתידיים");
-  expect(cards[2]).toContain("הכנסות החודש");
-  expect(cards[2]).toContain("12,500");
-  expect(cards[3]).toContain("יתרות לתשלום");
-  expect(cards[3]).toContain("8,300.50");
+  expect(view.container.querySelector("[data-card]")).toBeNull();
+  expect(text).not.toContain("אירועים החודש");
+  expect(text).not.toContain("יתרות לתשלום");
+  expect(q("[aria-selected=true]")).toBeNull();
+  const panel = q("[data-panel=list]");
+  expect(panel.textContent).toContain("אירועים קרובים");
+  expect(panel.textContent).toContain("משפחת כהן");
+  expect(panel.textContent).toContain("משפחת לוי");
   expect(useLiveRefresh).toHaveBeenCalledWith(["booking", "payment"], expect.any(Function));
 });
 
-test("today's events at first; another day when clicked; an empty day offers a booking on it", async () => {
+test("choosing a day replaces the upcoming events with its own; choosing it again brings them back", async () => {
   const q = await open();
-  const panel = () => q("[data-panel=day]");
-  expect(panel().textContent).toContain("משפחת כהן");
+  const panel = () => q("[data-panel=list]");
   await click(q("[data-date='2026-12-24'] button"));
-  expect(panel().textContent).toContain("אירועים ב-");
+  expect(panel().textContent).toContain("אירועים ב-24.12.2026");
   expect(panel().textContent).toContain("משפחת לוי");
   expect(panel().textContent).toContain("ממתינה לאישור");
+  expect(panel().textContent).not.toContain("משפחת כהן");
+  await click(q("[data-date='2026-12-24'] button"));
+  expect(panel().textContent).toContain("אירועים קרובים");
+  expect(panel().textContent).toContain("משפחת כהן");
+  expect(q("[aria-selected=true]")).toBeNull();
+});
+
+test("the back button under a chosen day brings the upcoming events back", async () => {
+  const q = await open();
+  const panel = () => q("[data-panel=list]");
+  await click(q("[data-date='2026-12-24'] button"));
+  await click(byText(panel(), "חזרה לאירועים הקרובים"));
+  expect(panel().textContent).toContain("אירועים קרובים");
+  expect(panel().textContent).toContain("משפחת כהן");
+});
+
+test("an empty day offers a booking on it", async () => {
+  const q = await open();
+  const panel = () => q("[data-panel=list]");
   await click(q("[data-date='2026-12-15'] button"));
   expect(panel().textContent).toContain("אין אירועים ביום זה");
   await click(byText(panel(), "יצירת הזמנה בתאריך זה"));
@@ -71,7 +89,7 @@ test("today's events at first; another day when clicked; an empty day offers a b
 
 test("an event opens its booking; upcoming events link to theirs", async () => {
   const q = await open();
-  const links = [...q("[data-panel=upcoming]").querySelectorAll("a")];
+  const links = [...q("[data-panel=list]").querySelectorAll("a")];
   expect(links.map((a) => a.getAttribute("href"))).toEqual(["/bookings/a", "/bookings/b"]);
   await click(q("[data-event='b']"));
   expect(location.pathname).toBe("/bookings/b");
@@ -92,7 +110,7 @@ test("a failed load says so and can try again", async () => {
   expect(q("[role=alert]").textContent).toContain("אין חיבור לשרת. נסו שוב");
   await click(byText(view.container, "נסו שוב"));
   await settle();
-  expect(view.container.textContent).toContain("אירועים החודש");
+  expect(view.container.textContent).toContain("אירועים קרובים");
 });
 
 const deferred = () => { let resolve; let reject; const promise = new Promise((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; };
@@ -112,15 +130,14 @@ test("a late answer for another month never replaces the month the user moved to
   expect(q("h2").textContent).toBe("ינואר 2027");
 });
 
-test("moving to another month selects a day in it, never a day it has no events for", async () => {
+test("moving to another month lets go of the chosen day and shows the upcoming events", async () => {
   const q = await open();
   await click(q("[data-date='2026-12-24'] button"));
   getDashboard.mockResolvedValueOnce({ ...DASHBOARD, month: "2027-01", calendar: [item("c", "2027-01-01", "20:00", "משפחת אבו")] });
   await click(q("button[aria-label='החודש הבא']"));
   await settle();
-  const panel = q("[data-panel=day]");
-  expect(panel.textContent).toContain("01.01.2027");
-  expect(panel.textContent).toContain("משפחת אבו");
+  expect(q("[data-panel=list]").textContent).toContain("אירועים קרובים");
+  expect(q("[aria-selected=true]")).toBeNull();
 });
 
 test("a day outside the month opens its own month", async () => {
@@ -130,7 +147,8 @@ test("a day outside the month opens its own month", async () => {
   await settle();
   expect(getDashboard).toHaveBeenLastCalledWith("2027-01");
   expect(q("h2").textContent).toBe("ינואר 2027");
-  expect(q("[data-panel=day]").textContent).toContain("משפחת אבו");
+  expect(q("[data-panel=list]").textContent).toContain("אירועים ב-02.01.2027");
+  expect(q("[data-panel=list]").textContent).toContain("משפחת אבו");
 });
 
 test("a failed month change says so, offers to retry, and keeps showing the month it has", async () => {
