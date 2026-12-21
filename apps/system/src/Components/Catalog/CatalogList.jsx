@@ -9,6 +9,7 @@ import { formatMoney } from "../../utils/money";
 import EmptyState from "../UI/EmptyState";
 import Icon from "../UI/Icon";
 import styles from "./Catalog.module.css";
+import table from "../UI/DataTable.module.css";
 
 const fold = (text) => String(text).replace(/\s+/g, " ").trim().toLocaleLowerCase("he");
 
@@ -72,21 +73,22 @@ export default function CatalogList({ catalog }) {
           {shown.length === 0
             ? <p className={styles.muted}>{t("catalog.noResults")}</p>
             : (
-              <table className={styles.table}>
-                <thead><tr><th scope="col">{t("catalog.description")}</th><th scope="col" className={styles.priceCol}>{t("catalog.unitPrice")}</th></tr></thead>
+              <div className={table.wrap}><div className={table.scroll}><table className={table.table}>
+                <thead><tr><th scope="col">{t("catalog.description")}</th><th scope="col" className={`${table.num} ${styles.priceCol}`}>{t("catalog.unitPrice")}</th></tr></thead>
                 <tbody>
                   {shown.map((item) => (
-                    <tr key={item.id} className={styles.row} onClick={() => navigate(`${catalog.path}/${item.id}`)}>
+                    <tr key={item.id} className={table.clickable} onClick={() => navigate(`${catalog.path}/${item.id}`)}>
                       <td data-label={t("catalog.description")}>
-                        <button type="button" className={styles.rowLink} onClick={(e) => { e.stopPropagation(); navigate(`${catalog.path}/${item.id}`); }}>
+                        <button type="button" className={`${styles.rowLink} ${table.strong}`} onClick={(e) => { e.stopPropagation(); navigate(`${catalog.path}/${item.id}`); }}>
                           {item.description}
                         </button>
                       </td>
-                      <td data-label={t("catalog.unitPrice")} className={`${styles.priceCol} price`}>{formatMoney(item.unitPrice)}</td>
+                      <td data-label={t("catalog.unitPrice")} className={`${table.num} ${styles.priceCol} price`}>{formatMoney(item.unitPrice)}</td>
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></div>
+              {shown.length !== items.length && <div className={table.footer}><span>{shown.length} / {items.length}</span></div>}</div>
             )}
         </section>
       )}

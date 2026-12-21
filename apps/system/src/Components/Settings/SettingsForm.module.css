@@ -19,31 +19,8 @@
 .panel { margin-top: var(--space-5); padding: var(--space-5); border: 1px solid var(--color-border); border-radius: var(--radius-card); background: var(--color-background); }
 .panel h3 { margin: 0 0 var(--space-4); font-size: var(--fs-h3); }
 .toolbar { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); margin-bottom: var(--space-3); }
-.tableWrap { overflow-x: auto; border: 1px solid var(--color-border); border-radius: var(--radius-card); }
-.table { width: 100%; border-collapse: collapse; font-size: var(--fs-table); background: var(--color-surface); }
-.table th { text-align: start; padding: var(--space-3); background: var(--color-background); color: var(--color-text-secondary); font-weight: 600; border-bottom: 1px solid var(--color-border); white-space: nowrap; }
-.table td { padding: 14px var(--space-3); border-bottom: 1px solid var(--color-border); vertical-align: middle; }
-.table tbody tr:hover { background: var(--color-hover); }
-.table tr:last-child td { border-bottom: 0; }
 .rowActions { display: flex; flex-wrap: wrap; gap: var(--space-1); justify-content: flex-end; }
-/* Phones: each row is a small card, a label beside every value; no sideways scrolling. */
-@media (max-width: 700px) {
-  .tableWrap { border: 0; overflow: visible; }
-  .table, .table tbody, .table tr, .table td { display: block; width: 100%; }
-  .table thead { display: none; }
-  .table tr { margin-bottom: var(--space-3); padding: var(--space-2) var(--space-4); border: 1px solid var(--color-border); border-radius: var(--radius-card); background: var(--color-surface); }
-  .table td { display: flex; justify-content: space-between; align-items: center; gap: var(--space-3); padding: var(--space-2) 0; }
-  .table td[data-label]::before { content: attr(data-label); color: var(--color-text-secondary); font-size: var(--fs-sm); }
-  .table td:empty, .table td:has(> span:empty) { display: none; }
-  .table tr:last-child td { border-bottom: 1px solid var(--color-border); }
-  .table tr td:last-child { border-bottom: 0; }
-  .table tbody tr:hover { background: var(--color-surface); }
-  .rowActions { justify-content: flex-start; }
-}
-.badgeOn, .badgeOff { display: inline-block; padding: 2px 12px; border-radius: var(--radius-full); font-size: var(--fs-sm); font-weight: 600; }
-.badgeOn { background: var(--color-hover); color: var(--color-gold-dark); border: 1px solid var(--color-gold); }
-.badgeOff { background: var(--color-border); color: var(--color-text-secondary); }
-.ltr { direction: ltr; unicode-bidi: isolate; white-space: nowrap; }
+@media (max-width: 700px) { .rowActions { justify-content: flex-start; } }
 .list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--space-2) var(--space-4); }
 .inlineRow { display: flex; align-items: center; gap: var(--space-2); }
 .grow { flex: 1; min-width: 0; }

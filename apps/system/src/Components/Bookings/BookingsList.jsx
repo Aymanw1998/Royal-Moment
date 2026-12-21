@@ -5,13 +5,15 @@ import useLiveRefresh from "../../locks/useLiveRefresh";
 import { formatShortDate } from "../../utils/dates";
 import { formatMoney } from "../../utils/money";
 import { Field, Notice, statuses, paid } from "./BookingParts";
-import table from "../Settings/SettingsForm.module.css";
+import table from "../UI/DataTable.module.css";
 import s from "./Bookings.module.css";
 import { bookingPath } from "../../utils/bookingPath";
 import BookingStatus from "./BookingStatus";
 
 const initial = { tab: "upcoming", q: "", from: "", to: "", status: "", paymentStatus: "", sort: "date", page: 1 };
 const headings = ["הזמנה", "לקוח", "מועד", "אירוע", "אורחים", "סטטוס", "סכום", "שולם", "יתרה", "מצב תשלום"];
+const NUMERIC = new Set([4, 6, 7, 8]);
+const PAID_TONE = { paid: "toneGold", partial: "toneAmber", unpaid: "toneGrey", refund_due: "toneRed" };
 export default function BookingsList() {
   const navigate = useNavigate();
   const [query, set] = useState(initial);
@@ -48,19 +50,36 @@ export default function BookingsList() {
     <Notice error={error} reload={load} />
     {error ? <button className={s.secondary} onClick={load}>ניסיון נוסף</button> : !page ? <p>בטעינה…</p> : !page.total ?
       <p className={s.card}>לא נמצאו הזמנות</p> : <>
-      <div className={table.tableWrap}><table className={table.table}><thead><tr>{headings.map((h) => <th key={h}>{h}</th>)}</tr></thead>
+      <div className={table.wrap}><div className={table.scroll}><table className={`${table.table} ${table.wide}`}>
+        <thead><tr>{headings.map((h, i) => <th key={h} scope="col" className={NUMERIC.has(i) ? table.num : undefined}>{h}</th>)}</tr></thead>
         <tbody>{page.items.map((b) => {
           const link = bookingPath(b);
-          const cells = [<Link to={link}>{b.bookingNumber}</Link>, <span>{b.customer.fullName}<br />{b.customer.phone}</span>,
-            b.event.date ? <span>{formatShortDate(b.event.date)}<br /><bdi>{b.event.startTime}–{b.event.endTime}</bdi></span> : "טרם נקבע",
-            b.event.typeName, b.event.guests, <span><BookingStatus status={b.status}>{statuses[b.status]}</BookingStatus>{b.pastDate && <><br />עבר התאריך</>}</span>,
-            ...["total", "paidNet", "balance"].map((key) => formatMoney(b.summary[key])), paid[b.paymentStatus]];
-          return <tr key={b.id} style={{ cursor: "pointer" }} onClick={(e) => { if (!e.target.closest("a")) navigate(link); }}>
-            {cells.map((cell, i) => <td key={i} data-label={headings[i]}>{cell}</td>)}</tr>;
+          const { balance } = b.summary;
+          const cells = [
+            <Link className={table.idLink} to={link}>{b.bookingNumber}</Link>,
+            <span><span className={table.strong}>{b.customer.fullName}</span><span className={`${table.sub} ${table.ltr}`}>{b.customer.phone}</span></span>,
+            b.event.date
+              ? <span className={table.nowrap}>{formatShortDate(b.event.date)}<span className={table.sub}><bdi>{b.event.startTime}–{b.event.endTime}</bdi></span></span>
+              : <span className={table.muted}>טרם נקבע</span>,
+            b.event.typeName || <span className={table.muted}>—</span>,
+            b.event.guests || <span className={table.muted}>—</span>,
+            <span><BookingStatus status={b.status}>{statuses[b.status]}</BookingStatus>{b.pastDate && <span className={table.sub}>עבר התאריך</span>}</span>,
+            <span className={table.strong}>{formatMoney(b.summary.total)}</span>,
+            formatMoney(b.summary.paidNet),
+            <span className={balance > 0 ? table.due : balance < 0 ? table.credit : table.muted}>{formatMoney(balance)}</span>,
+            <span className={`${table.pill} ${table[PAID_TONE[b.paymentStatus]] || table.toneGrey}`}>{paid[b.paymentStatus]}</span>,
+          ];
+          return <tr key={b.id} className={table.clickable} onClick={(e) => { if (!e.target.closest("a")) navigate(link); }}>
+            {cells.map((cell, i) => <td key={i} data-label={headings[i]} className={NUMERIC.has(i) ? table.num : undefined}>{cell}</td>)}</tr>;
         })}</tbody></table></div>
-      <div className={s.actions}><button className={s.secondary} disabled={page.page <= 1} onClick={() => set({ ...query, page: page.page - 1 })}>הקודם</button>
-        עמוד {page.page} מתוך {Math.ceil(page.total / page.pageSize)}
-        <button className={s.secondary} disabled={page.page * page.pageSize >= page.total} onClick={() => set({ ...query, page: page.page + 1 })}>הבא</button></div>
+      <div className={table.footer}>
+        <span>{page.total === 1 ? "הזמנה אחת" : page.total + " הזמנות"}</span>
+        <span className={table.pager}>
+          <button className={table.pageButton} disabled={page.page <= 1} onClick={() => set({ ...query, page: page.page - 1 })}>הקודם</button>
+          עמוד {page.page} מתוך {Math.ceil(page.total / page.pageSize)}
+          <button className={table.pageButton} disabled={page.page * page.pageSize >= page.total} onClick={() => set({ ...query, page: page.page + 1 })}>הבא</button>
+        </span>
+      </div></div>
     </>}
   </div>;
 }

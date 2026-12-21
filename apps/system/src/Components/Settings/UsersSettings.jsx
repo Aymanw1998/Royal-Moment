@@ -7,6 +7,7 @@ import { listUsers, createUser, updateUser, setUserPassword } from "../../WebSer
 import { ask } from "../Provides/confirmBus";
 import { getStoredUserId } from "../../utils/session";
 import styles from "./SettingsForm.module.css";
+import table from "../UI/DataTable.module.css";
 
 const EMPTY = { birth_date: "", gender: "", city: "", street: "", firstName: "", lastName: "", phone: "", tz: "", email: "", password: "" };
 const FIELDS = [
@@ -181,32 +182,32 @@ export default function UsersSettings({ onDirty = () => {} }) {
       </div>
       {rowError && <p role="alert" className={styles.alert}>{rowError}</p>}
       {notice && <p className={styles.notice} role="status">{notice}</p>}
-      <div className={styles.tableWrap}>
-        <table className={styles.table}>
+      <div className={table.wrap}><div className={table.scroll}>
+        <table className={table.table}>
           <thead>
             <tr>
-              <th>{t("settings.users.columns.name")}</th>
-              <th>{t("settings.users.fields.phone")}</th>
-              <th>{t("settings.users.fields.tz")}</th>
-              <th>{t("settings.users.fields.email")}</th>
-              <th>{t("settings.users.columns.status")}</th>
-              <th><span className="sr-only">{t("settings.users.columns.actions")}</span></th>
+              <th scope="col">{t("settings.users.columns.name")}</th>
+              <th scope="col">{t("settings.users.fields.phone")}</th>
+              <th scope="col">{t("settings.users.fields.tz")}</th>
+              <th scope="col">{t("settings.users.fields.email")}</th>
+              <th scope="col">{t("settings.users.columns.status")}</th>
+              <th scope="col"><span className="sr-only">{t("settings.users.columns.actions")}</span></th>
             </tr>
           </thead>
           <tbody>
             {users.map((user) => (
               <tr key={user.id}>
-                <td data-label={t("settings.users.columns.name")}>{user.firstName} {user.lastName}{user.id === me ? ` (${t("settings.users.you")})` : ""}</td>
-                <td data-label={t("settings.users.fields.phone")}><span className={styles.ltr}>{showPhone(user.phone)}</span></td>
-                <td data-label={t("settings.users.fields.tz")}>{user.tz ? <span className={styles.ltr}>{user.tz}</span> : <span className={styles.fieldError}>{t("settings.users.missingId")}</span>}</td>
-                <td data-label={t("settings.users.fields.email")}><span className={styles.ltr}>{user.email}</span></td>
+                <td data-label={t("settings.users.columns.name")}><span className={table.strong}>{user.firstName} {user.lastName}</span>{user.id === me && <span className={table.sub}>{t("settings.users.you")}</span>}</td>
+                <td data-label={t("settings.users.fields.phone")}><span className={table.ltr}>{showPhone(user.phone) || "—"}</span></td>
+                <td data-label={t("settings.users.fields.tz")}>{user.tz ? <span className={table.ltr}>{user.tz}</span> : <span className={styles.fieldError}>{t("settings.users.missingId")}</span>}</td>
+                <td data-label={t("settings.users.fields.email")}>{user.email ? <span className={table.ltr}>{user.email}</span> : <span className={table.muted}>—</span>}</td>
                 <td data-label={t("settings.users.columns.status")}>
-                  <span className={user.active ? styles.badgeOn : styles.badgeOff}>
+                  <span className={`${table.pill} ${user.active ? table.toneGold : table.toneGrey}`}>
                     {t(user.active ? "settings.users.active" : "settings.users.inactive")}
                   </span>
                 </td>
-                <td>
-                  <div className={styles.rowActions}>
+                <td className={table.actionsCell}>
+                  <div className={table.actions}>
                     <button type="button" className={styles.small} onClick={() => setOpen({ kind: "edit", user })}>{t("settings.users.edit")}</button>
                     <button type="button" className={styles.small} onClick={() => setOpen({ kind: "password", user })}>{t("settings.users.password")}</button>
                     {user.id !== me && (user.active
@@ -218,7 +219,7 @@ export default function UsersSettings({ onDirty = () => {} }) {
             ))}
           </tbody>
         </table>
-      </div>
+      </div></div>
       {open?.kind === "new" && <UserForm key="new" onSaved={saved} onCancel={() => setOpen(null)} onDirty={onDirty} />}
       {open?.kind === "edit" && <UserForm key={open.user.id} user={open.user} onSaved={saved} onCancel={() => setOpen(null)} onDirty={onDirty} />}
       {open?.kind === "password" && (
