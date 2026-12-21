@@ -1,0 +1,115 @@
+import { I18nProvider } from "../../i18n/I18nContext";
+import { render, click, typeInto, settle, byText } from "../../testing/render";
+import { listUsers, createUser, updateUser, setUserPassword } from "../../WebServer/services/users";
+import { ask } from "../Provides/confirmBus";
+import UsersSettings from "./UsersSettings";
+
+jest.mock("../../WebServer/services/users", () => ({ listUsers: jest.fn(), createUser: jest.fn(), updateUser: jest.fn(), setUserPassword: jest.fn() }));
+jest.mock("../Provides/confirmBus", () => ({ ask: jest.fn() }));
+
+const ME = { id: "me", firstName: "דנה", lastName: "כהן", phone: "0501234567", tz: "", email: "", active: true };
+const OTHER = { id: "u2", firstName: "יוסי", lastName: "לוי", phone: "0527654321", tz: "123456782", email: "y@example.com", active: true };
+const fieldError = (field, message, code = "INVALID") => Object.assign(new Error(message), { field, code });
+
+let view;
+const open = async () => {
+  view = await render(<I18nProvider><UsersSettings /></I18nProvider>);
+  await settle();
+  return (sel) => view.container.querySelector(sel);
+};
+const rowOf = (name) => [...view.container.querySelectorAll("tbody tr")].find((tr) => tr.textContent.includes(name));
+const buttonIn = (el, text) => [...el.querySelectorAll("button")].find((b) => b.textContent.trim() === text);
+
+beforeEach(() => {
+  jest.resetAllMocks();
+  window.localStorage.clear();
+  window.localStorage.setItem("user_id", "me");
+  listUsers.mockResolvedValue([ME, OTHER]);
+});
+afterEach(async () => { await view.unmount(); });
+
+test("the list: name, phone, ID number, email and status", async () => {
+  await open();
+  const row = rowOf("יוסי לוי");
+  expect(row.textContent).toContain("052-7654321");
+  expect(row.textContent).toContain("123456782");
+  expect(row.textContent).toContain("y@example.com");
+  expect(row.textContent).toContain("פעיל");
+});
+
+test("no deactivate button on one's own row", async () => {
+  await open();
+  expect(buttonIn(rowOf("דנה כהן"), "השבתה")).toBeUndefined();
+  expect(buttonIn(rowOf("יוסי לוי"), "השבתה")).toBeDefined();
+});
+
+test("a new user: the server's refusal is shown next to its field; then it is created", async () => {
+  const q = await open();
+  await click(byText(view.container, "משתמש חדש"));
+  await typeInto(q("input[name=firstName]"), "רונית");
+  await typeInto(q("input[name=lastName]"), "שמש");
+  await typeInto(q("input[name=phone]"), "052-765-4321");
+  await typeInto(q("input[name=password]"), "Strong-Pass-1");
+  createUser.mockRejectedValueOnce(fieldError("phone", "מספר הטלפון כבר רשום אצל משתמש אחר", "PHONE_TAKEN"));
+  await click(byText(view.container, "שמירה"));
+  await settle();
+  expect(q("input[name=phone]").getAttribute("aria-invalid")).toBe("true");
+  expect(q("#user-phone-error").textContent).toBe("מספר הטלפון כבר רשום אצל משתמש אחר");
+
+  createUser.mockResolvedValueOnce({ ...OTHER, id: "u3", firstName: "רונית", lastName: "שמש", phone: "0541112222" });
+  listUsers.mockResolvedValue([ME, OTHER, { ...OTHER, id: "u3", firstName: "רונית", lastName: "שמש", phone: "0541112222" }]);
+  await typeInto(q("input[name=phone]"), "054-111-2222");
+  await click(byText(view.container, "שמירה"));
+  await settle();
+  expect(createUser).toHaveBeenLastCalledWith({ firstName: "רונית", lastName: "שמש", phone: "054-111-2222", tz: "", email: "", password: "Strong-Pass-1" });
+  expect(rowOf("רונית שמש")).toBeDefined();
+  expect(q("input[name=firstName]")).toBeNull();
+});
+
+test("edit: the phone can change; no password field in the edit form", async () => {
+  const q = await open();
+  await click(buttonIn(rowOf("יוסי לוי"), "עריכה"));
+  expect(q("input[name=firstName]").value).toBe("יוסי");
+  expect(q("input[name=password]")).toBeNull();
+  updateUser.mockResolvedValue({ ...OTHER, phone: "0509998888" });
+  await typeInto(q("input[name=phone]"), "0509998888");
+  await click(byText(view.container, "שמירה"));
+  await settle();
+  expect(updateUser).toHaveBeenCalledWith("u2", { firstName: "יוסי", lastName: "לוי", phone: "0509998888", tz: "123456782", email: "y@example.com" });
+});
+
+test("deactivate asks first; a refusal from the server is shown", async () => {
+  await open();
+  ask.mockResolvedValueOnce(false);
+  await click(buttonIn(rowOf("יוסי לוי"), "השבתה"));
+  await settle();
+  expect(updateUser).not.toHaveBeenCalled();
+
+  ask.mockResolvedValueOnce(true);
+  updateUser.mockRejectedValueOnce(fieldError("", "חייב להישאר לפחות משתמש פעיל אחד", "LAST_ACTIVE"));
+  await click(buttonIn(rowOf("יוסי לוי"), "השבתה"));
+  await settle();
+  expect(updateUser).toHaveBeenCalledWith("u2", { active: false });
+  expect(view.container.querySelector("[role=alert]").textContent).toBe("חייב להישאר לפחות משתמש פעיל אחד");
+});
+
+test("an inactive user can be activated again", async () => {
+  listUsers.mockResolvedValue([ME, { ...OTHER, active: false }]);
+  await open();
+  expect(rowOf("יוסי לוי").textContent).toContain("מושבת");
+  updateUser.mockResolvedValue({ ...OTHER, active: true });
+  await click(buttonIn(rowOf("יוסי לוי"), "הפעלה"));
+  await settle();
+  expect(updateUser).toHaveBeenCalledWith("u2", { active: true });
+});
+
+test("set a new password for a user", async () => {
+  const q = await open();
+  await click(buttonIn(rowOf("יוסי לוי"), "סיסמה חדשה"));
+  await typeInto(q("input[name=newPassword]"), "Brand-New-Pass-2");
+  setUserPassword.mockResolvedValue({ ok: true });
+  await click(byText(view.container, "שמירת הסיסמה"));
+  await settle();
+  expect(setUserPassword).toHaveBeenCalledWith("u2", "Brand-New-Pass-2");
+  expect(view.container.textContent).toContain("הסיסמה עודכנה. ההתחברויות של המשתמש הסתיימו");
+});

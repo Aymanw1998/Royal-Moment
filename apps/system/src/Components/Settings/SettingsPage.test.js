@@ -1,29 +1,72 @@
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { I18nProvider } from "../../i18n/I18nContext";
-import { render } from "../../testing/render";
+import { render, click, settle } from "../../testing/render";
 
 jest.mock("react-router-dom", () => jest.requireActual("react-router"));
 jest.mock("../Profile/ChangeOwnPassword", () => () => <form data-testid="change-password" />);
 jest.mock("../Profile/PhoneNotifications", () => () => <div data-testid="phone-notifications" />);
+jest.mock("./NotifyChoices", () => () => <div data-testid="notify-choices" />);
 jest.mock("./AppearanceSettings", () => () => <div data-testid="appearance" />);
+jest.mock("./UsersSettings", () => () => <div data-testid="users" />);
+jest.mock("./BusinessSettings", () => ({ section, onDirty }) => (
+  <div data-testid={`business-${section}`}><button type="button" onClick={() => onDirty(true)}>edit</button></div>
+));
+jest.mock("../Provides/confirmBus", () => ({ ask: jest.fn() }));
+const { ask } = require("../Provides/confirmBus");
 const SettingsPage = require("./SettingsPage").default;
 
 let view;
-const open = async () => {
-  view = await render(<I18nProvider><MemoryRouter><SettingsPage /></MemoryRouter></I18nProvider>);
+let location;
+function Where() { location = useLocation(); return null; }
+const open = async (path = "/settings") => {
+  view = await render(
+    <I18nProvider>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes><Route path="/settings" element={<><SettingsPage /><Where /></>} /></Routes>
+      </MemoryRouter>
+    </I18nProvider>
+  );
   return (sel) => view.container.querySelector(sel);
 };
-beforeEach(() => {
-  window.localStorage.clear();
-  document.documentElement.style.removeProperty("font-size");
-});
+const tab = (name) => [...view.container.querySelectorAll("[role=tab]")].find((b) => b.textContent === name);
+beforeEach(() => jest.resetAllMocks());
 afterEach(async () => { await view.unmount(); });
 
-test("settings shows password, appearance and notifications sections", async () => {
+test("the tabs, appearance first", async () => {
   const q = await open();
-  const headings = [...view.container.querySelectorAll("h2")].map((h) => h.textContent);
-  expect(headings).toEqual(["שינוי סיסמה", "מראה", "התראות לטלפון"]);
+  expect([...view.container.querySelectorAll("[role=tab]")].map((b) => b.textContent))
+    .toEqual(["עיצוב", "החשבון שלי", "משתמשים", "פרטי העסק", "כספים ותשלומים", "סוגי אירועים", "טקסטים למסמך", "תזכורות"]);
+  expect(tab("עיצוב").getAttribute("aria-selected")).toBe("true");
+  expect(q("[role=tabpanel] [data-testid=appearance]")).not.toBeNull();
+});
+
+test("a tab opens its part, and the address keeps it", async () => {
+  const q = await open();
+  await click(tab("משתמשים"));
+  expect(q("[data-testid=users]")).not.toBeNull();
+  expect(location.search).toBe("?tab=users");
+  await click(tab("החשבון שלי"));
   expect(q("[data-testid=change-password]")).not.toBeNull();
+  expect(q("[data-testid=notify-choices]")).not.toBeNull();
   expect(q("[data-testid=phone-notifications]")).not.toBeNull();
-  expect(q("[data-testid=appearance]")).not.toBeNull();
+});
+
+test("opening the page on a tab's address", async () => {
+  const q = await open("/settings?tab=money");
+  expect(q("[data-testid=business-money]")).not.toBeNull();
+  expect(tab("כספים ותשלומים").getAttribute("aria-selected")).toBe("true");
+});
+
+test("leaving a tab with unsaved edits asks first", async () => {
+  const q = await open("/settings?tab=business");
+  await click(q("[data-testid=business-business] button"));
+  ask.mockResolvedValueOnce(false);
+  await click(tab("תזכורות"));
+  await settle();
+  expect(ask).toHaveBeenCalledWith("navigate");
+  expect(q("[data-testid=business-business]")).not.toBeNull();
+  ask.mockResolvedValueOnce(true);
+  await click(tab("תזכורות"));
+  await settle();
+  expect(q("[data-testid=business-reminders]")).not.toBeNull();
 });
