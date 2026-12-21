@@ -1,7 +1,7 @@
 // The system's users: the list, a new user, editing (the phone included),
 // deactivating (asks first; never one's own user) and a new password.
 // Every check is the server's; its refusal is shown next to the field it names.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useI18n } from "../../i18n/I18nContext";
 import { listUsers, createUser, updateUser, setUserPassword } from "../../WebServer/services/users";
 import { ask } from "../Provides/confirmBus";
@@ -17,12 +17,22 @@ const FIELDS = [
   { name: "email", type: "email", ltr: true, optional: true, autoComplete: "email" },
   { name: "password", type: "password", ltr: true, newOnly: true, autoComplete: "new-password" },
 ];
+// Tells the page whether a form holds unsaved edits; false again when it closes.
+function useReportDirty(dirty, onDirty) {
+  const report = useRef(onDirty);
+  report.current = onDirty;
+  useEffect(() => { report.current(dirty); }, [dirty]);
+  useEffect(() => () => report.current(false), []);
+}
+
 export const showPhone = (phone) => (phone && phone.length === 10 ? `${phone.slice(0, 3)}-${phone.slice(3)}` : phone || "");
 
-function UserForm({ user, onSaved, onCancel }) {
+function UserForm({ user, onSaved, onCancel, onDirty }) {
   const { t } = useI18n();
   const isNew = !user;
-  const [values, setValues] = useState(isNew ? EMPTY : { ...EMPTY, ...user });
+  const [initial] = useState(() => (isNew ? EMPTY : { ...EMPTY, ...user }));
+  const [values, setValues] = useState(initial);
+  useReportDirty(JSON.stringify(values) !== JSON.stringify(initial), onDirty);
   const [error, setError] = useState(null);
   const [saving, setSaving] = useState(false);
 
@@ -71,9 +81,10 @@ function UserForm({ user, onSaved, onCancel }) {
   );
 }
 
-function PasswordForm({ user, onDone }) {
+function PasswordForm({ user, onDone, onDirty }) {
   const { t } = useI18n();
   const [password, setPassword] = useState("");
+  useReportDirty(password !== "", onDirty);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const submit = async (event) => {
@@ -106,7 +117,7 @@ function PasswordForm({ user, onDone }) {
   );
 }
 
-export default function UsersSettings() {
+export default function UsersSettings({ onDirty = () => {} }) {
   const { t } = useI18n();
   const me = getStoredUserId();
   const [users, setUsers] = useState(null);
@@ -203,10 +214,10 @@ export default function UsersSettings() {
           </tbody>
         </table>
       </div>
-      {open?.kind === "new" && <UserForm key="new" onSaved={saved} onCancel={() => setOpen(null)} />}
-      {open?.kind === "edit" && <UserForm key={open.user.id} user={open.user} onSaved={saved} onCancel={() => setOpen(null)} />}
+      {open?.kind === "new" && <UserForm key="new" onSaved={saved} onCancel={() => setOpen(null)} onDirty={onDirty} />}
+      {open?.kind === "edit" && <UserForm key={open.user.id} user={open.user} onSaved={saved} onCancel={() => setOpen(null)} onDirty={onDirty} />}
       {open?.kind === "password" && (
-        <PasswordForm key={`p-${open.user.id}`} user={open.user} onDone={(message) => { setOpen(null); setNotice(message); }} />
+        <PasswordForm key={`p-${open.user.id}`} user={open.user} onDone={(message) => { setOpen(null); setNotice(message); }} onDirty={onDirty} />
       )}
     </div>
   );

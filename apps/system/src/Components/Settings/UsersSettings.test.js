@@ -113,3 +113,15 @@ test("set a new password for a user", async () => {
   expect(setUserPassword).toHaveBeenCalledWith("u2", "Brand-New-Pass-2");
   expect(view.container.textContent).toContain("הסיסמה עודכנה. ההתחברויות של המשתמש הסתיימו");
 });
+
+test("an open form with typing reports unsaved edits; closing it clears them", async () => {
+  const onDirty = jest.fn();
+  view = await render(<I18nProvider><UsersSettings onDirty={onDirty} /></I18nProvider>);
+  await settle();
+  await click(byText(view.container, "משתמש חדש"));
+  expect(onDirty).not.toHaveBeenLastCalledWith(true);
+  await typeInto(view.container.querySelector("input[name=firstName]"), "רון");
+  expect(onDirty).toHaveBeenLastCalledWith(true);
+  await click(byText(view.container, "ביטול"));
+  expect(onDirty).toHaveBeenLastCalledWith(false);
+});

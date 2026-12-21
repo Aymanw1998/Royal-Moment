@@ -2,11 +2,12 @@
 // and sign-out at the end. On narrow screens it opens over the page.
 // Pages are added here as each stage builds them (no links to empty pages).
 import { useEffect, useRef, useState } from 'react';
-import { NavLink } from 'react-router-dom';
+import { NavLink, useNavigate } from 'react-router-dom';
 import { useI18n } from '../../i18n/I18nContext';
 import { logout } from '../../WebServer/services/auth/fuctionsAuth';
 import logo from '../../images/logo.png';
 import Icon from '../UI/Icon';
+import { confirmLeave, needsLeaveConfirm } from '../../utils/unsavedChanges';
 import styles from './NavigationMenu.module.css';
 
 const LINKS = [
@@ -17,12 +18,20 @@ const LINKS = [
 export default function NavigationMenu({ open = false, onClose = () => {}, pathname = '' }) {
   const { t } = useI18n();
   const [leaving, setLeaving] = useState(false);
+  const navigate = useNavigate();
   // A page change closes the menu on a phone (the latest onClose, not a new effect per render).
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   useEffect(() => { closeRef.current(); }, [pathname]);
 
+  // A page with unsaved edits asks before the menu takes the user away.
+  const guard = (to) => (event) => {
+    if (!needsLeaveConfirm(pathname)) return;
+    event.preventDefault();
+    confirmLeave(pathname).then((ok) => ok && navigate(to));
+  };
   const signOut = async () => {
+    if (!(await confirmLeave(pathname))) return;
     setLeaving(true);
     try { await logout(); } finally { setLeaving(false); }
   };
@@ -39,7 +48,7 @@ export default function NavigationMenu({ open = false, onClose = () => {}, pathn
         <ul className={styles.links}>
           {LINKS.map((link) => (
             <li key={link.to}>
-              <NavLink to={link.to} end={link.end} className={({ isActive }) => `${styles.link} ${isActive ? styles.active : ''}`}>
+              <NavLink to={link.to} end={link.end} onClick={guard(link.to)} className={({ isActive }) => `${styles.link} ${isActive ? styles.active : ''}`}>
                 <Icon name={link.icon} size={22} className={styles.icon} />
                 <span>{t(link.key)}</span>
               </NavLink>

@@ -12,8 +12,19 @@ async function ensureIndexes(collection, indexes) {
       await collection.createIndex(key, options);
     } catch (err) {
       if (!OPTIONS_CHANGED.has(err?.code)) throw err;
-      await collection.dropIndex(indexName(key, options));
-      await collection.createIndex(key, options);
+      const name = indexName(key, options);
+      const old = (await collection.indexes()).find((index) => index.name === name);
+      await collection.dropIndex(name);
+      try {
+        await collection.createIndex(key, options);
+      } catch (createErr) {
+        // Never leave the collection without the index: put the old one back.
+        if (old) {
+          const { v, key: oldKey, ns, ...oldOptions } = old; // eslint-disable-line no-unused-vars
+          await collection.createIndex(oldKey, oldOptions);
+        }
+        throw createErr;
+      }
     }
   }
 }

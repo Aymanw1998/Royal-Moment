@@ -1,7 +1,7 @@
 // Settings, in tabs: appearance, my account (password and notifications),
 // users, and the business settings. The open tab is kept in the address
 // (?tab=…); leaving a tab with unsaved edits asks first.
-import { useRef } from 'react';
+import { useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useI18n } from '../../i18n/I18nContext';
 import ChangeOwnPassword from '../Profile/ChangeOwnPassword';
@@ -11,6 +11,7 @@ import UsersSettings from './UsersSettings';
 import BusinessSettings from './BusinessSettings';
 import NotifyChoices from './NotifyChoices';
 import { ask } from '../Provides/confirmBus';
+import { getUnsavedChanges, setUnsavedChanges } from '../../utils/unsavedChanges';
 import styles from './SettingsPage.module.css';
 
 const TABS = ['appearance', 'account', 'users', 'business', 'money', 'eventTypes', 'documentTexts', 'reminders'];
@@ -21,12 +22,14 @@ export default function SettingsPage() {
   const [params, setParams] = useSearchParams();
   const requested = params.get('tab');
   const current = TABS.includes(requested) ? requested : 'appearance';
-  const dirty = useRef(false);
+  // Unsaved edits are reported where the menu sees them too (utils/unsavedChanges).
+  const onDirty = (value) => setUnsavedChanges(value);
+  useEffect(() => () => setUnsavedChanges(null), []);
 
   const choose = async (tab) => {
     if (tab === current) return;
-    if (dirty.current && !(await ask('navigate'))) return;
-    dirty.current = false;
+    if (getUnsavedChanges() === true && !(await ask('navigate'))) return;
+    setUnsavedChanges(null);
     setParams({ tab }, { replace: true });
   };
   const onKey = (event) => {
@@ -60,9 +63,9 @@ export default function SettingsPage() {
             <PhoneNotifications />
           </>
         )}
-        {current === 'users' && <UsersSettings />}
+        {current === 'users' && <UsersSettings onDirty={onDirty} />}
         {BUSINESS_TABS.has(current) && (
-          <BusinessSettings key={current} section={current} onDirty={(value) => { dirty.current = value; }} />
+          <BusinessSettings key={current} section={current} onDirty={onDirty} />
         )}
       </section>
     </div>

@@ -7,13 +7,16 @@ jest.mock("../Profile/ChangeOwnPassword", () => () => <form data-testid="change-
 jest.mock("../Profile/PhoneNotifications", () => () => <div data-testid="phone-notifications" />);
 jest.mock("./NotifyChoices", () => () => <div data-testid="notify-choices" />);
 jest.mock("./AppearanceSettings", () => () => <div data-testid="appearance" />);
-jest.mock("./UsersSettings", () => () => <div data-testid="users" />);
+jest.mock("./UsersSettings", () => ({ onDirty }) => (
+  <div data-testid="users"><button type="button" onClick={() => onDirty(true)}>edit</button></div>
+));
 jest.mock("./BusinessSettings", () => ({ section, onDirty }) => (
   <div data-testid={`business-${section}`}><button type="button" onClick={() => onDirty(true)}>edit</button></div>
 ));
 jest.mock("../Provides/confirmBus", () => ({ ask: jest.fn() }));
 const { ask } = require("../Provides/confirmBus");
 const SettingsPage = require("./SettingsPage").default;
+const { getUnsavedChanges } = require("../../utils/unsavedChanges");
 
 let view;
 let location;
@@ -69,4 +72,14 @@ test("leaving a tab with unsaved edits asks first", async () => {
   await click(tab("תזכורות"));
   await settle();
   expect(q("[data-testid=business-reminders]")).not.toBeNull();
+});
+
+test("unsaved edits are reported to the menu, and cleared when leaving the tab", async () => {
+  const q = await open("/settings?tab=users");
+  await click(q("[data-testid=users] button"));
+  expect(getUnsavedChanges()).toBe(true);
+  ask.mockResolvedValueOnce(true);
+  await click(tab("עיצוב"));
+  await settle();
+  expect(getUnsavedChanges()).not.toBe(true);
 });

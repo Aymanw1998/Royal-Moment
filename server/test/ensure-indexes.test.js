@@ -17,6 +17,7 @@ function fakeCollection(existing = {}) {
       existing[name] = options;
       return name;
     },
+    async indexes() { return []; },
     async dropIndex(name) { calls.push(["drop", name]); delete existing[name]; },
   };
 }
@@ -37,4 +38,20 @@ test("an index whose options changed is dropped and created again", async () => 
 test("other errors are not swallowed", async () => {
   const c = { async createIndex() { throw Object.assign(new Error("E11000 duplicate key"), { code: 11000 }); }, async dropIndex() {} };
   await assert.rejects(ensureIndexes(c, [{ key: { phone: 1 }, options: { unique: true } }]), /E11000/);
+});
+
+test("if the new index cannot be created, the old one is put back", async () => {
+  const existing = { tz_1: { unique: true } };
+  const c = fakeCollection(existing);
+  c.indexes = async () => [{ v: 2, key: { tz: 1 }, name: "tz_1", unique: true }];
+  const create = c.createIndex;
+  let attempt = 0;
+  c.createIndex = async (key, options) => {
+    attempt += 1;
+    if (attempt === 2) throw Object.assign(new Error("E11000 duplicate key"), { code: 11000 });
+    return create(key, options);
+  };
+  const partial = { unique: true, partialFilterExpression: { tz: { $type: "string", $gt: "" } } };
+  await assert.rejects(ensureIndexes(c, [{ key: { tz: 1 }, options: partial }]), /E11000/);
+  assert.deepEqual(existing.tz_1, { name: "tz_1", unique: true });
 });

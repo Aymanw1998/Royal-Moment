@@ -188,3 +188,30 @@ test("set password: a new bcrypt hash, sessions end, the lock is cleared", async
     assert.equal((await call("PUT", `/${ID(9)}/password`, { body: { password: "Brand-New-Pass-2" } })).status, 404);
   } finally { server.close(); }
 });
+
+test("two managers deactivating each other at once: one stays active", async () => {
+  const { server, users, call } = await startApp([row(1), row(2)]);
+  // Both requests read the count before either one writes.
+  const count = users.countActive;
+  let waiting = [];
+  users.countActive = async () => {
+    const n = await count();
+    if (waiting) {
+      await new Promise((resolve) => { waiting.push(resolve); if (waiting.length === 2) { waiting.forEach((r) => r()); waiting = null; } });
+    }
+    return n;
+  };
+  try {
+    const [a, b] = await Promise.all([
+      call("PUT", `/${ID(2)}`, { as: 1, body: { active: false } }),
+      call("PUT", `/${ID(1)}`, { as: 2, body: { active: false } }),
+    ]);
+    // Whatever the order, nobody is left without an active user, and a refusal says why.
+    assert.ok(users.docs.filter((d) => d.active === true).length >= 1);
+    for (const res of [a, b]) {
+      if (res.status !== 200) assert.deepEqual([res.status, res.body.code], [409, "LAST_ACTIVE"]);
+    }
+    // A refused deactivation changes nothing: the user keeps their sessions.
+    for (const doc of users.docs.filter((d) => d.active === true)) assert.deepEqual([doc.credentialVersion, doc.refreshHashes], [0, ["h"]]);
+  } finally { server.close(); }
+});

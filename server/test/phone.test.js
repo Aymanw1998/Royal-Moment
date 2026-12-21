@@ -22,3 +22,12 @@ test("classifyIdentifier: a mobile number is a phone, a valid ID number is an ID
   assert.equal(classifyIdentifier(""), null);
   assert.equal(classifyIdentifier({ $ne: "" }), null);
 });
+
+test("pasted numbers: direction marks, a kept 0 after 972, a 00 prefix", () => {
+  assert.equal(normalizePhone("+972 050-123-4567"), "0501234567");
+  assert.equal(normalizePhone("00972501234567"), "0501234567");
+  assert.equal(normalizePhone("\u200e050-123-4567\u200f"), "0501234567");
+  assert.equal(normalizePhone("\u202a+972 50 123 4567\u202c"), "0501234567");
+  assert.equal(normalizePhone("\u2066050.123.4567\u2069"), "0501234567");
+  assert.equal(normalizePhone("050-123-456a"), "");
+});

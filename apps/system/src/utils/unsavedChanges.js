@@ -9,16 +9,26 @@ export const setUnsavedChanges = (value) => {
   state = value;
 };
 
+// Closing or reloading the tab with unsaved edits: the browser asks too.
+if (typeof window !== "undefined") {
+  window.addEventListener("beforeunload", (event) => {
+    if (state !== true) return;
+    event.preventDefault();
+    event.returnValue = "";
+  });
+}
+
 export const getUnsavedChanges = () => state;
 
 // Pages whose edits a navigation away could lose. Every record opens on a
 // read-only page (/x/:id); its form is /x/new or /x/:id/edit.
 export const EDIT_PATTERNS = [/^\/[^/]+\/(new|(?!new\/)[^/]+\/edit)$/];
 
-// Leaving `pathname` needs a confirmation: an edit page that has unsaved edits or
-// does not report (null). Only a page that says "nothing to lose" (false) is let go.
+// Leaving `pathname` needs a confirmation: any page that reports unsaved edits
+// (true), or an edit page that does not report (null). A page that says
+// "nothing to lose" (false) is let go.
 export const needsLeaveConfirm = (pathname, unsaved = state) =>
-  EDIT_PATTERNS.some((pattern) => pattern.test(String(pathname || ""))) && unsaved !== false;
+  unsaved === true || (EDIT_PATTERNS.some((pattern) => pattern.test(String(pathname || ""))) && unsaved !== false);
 
 // Asks before leaving an edit page; resolves true when it is fine to navigate.
 // Used by the menu and by the product tour before they move to another page.

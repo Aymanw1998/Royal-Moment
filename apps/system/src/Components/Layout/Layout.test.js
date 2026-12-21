@@ -5,7 +5,10 @@ import { render, click, byText } from "../../testing/render";
 jest.mock("react-router-dom", () => jest.requireActual("react-router"));
 jest.mock("../../locks/LiveEventsProvider", () => ({ children }) => children);
 jest.mock("../../WebServer/services/auth/fuctionsAuth", () => ({ logout: jest.fn(() => Promise.resolve()) }));
+jest.mock("../Provides/confirmBus", () => ({ ask: jest.fn() }));
 const { logout } = require("../../WebServer/services/auth/fuctionsAuth");
+const { ask } = require("../Provides/confirmBus");
+const { setUnsavedChanges } = require("../../utils/unsavedChanges");
 const Layout = require("./Layout").default;
 const { formatToday } = require("../Header/Header");
 
@@ -62,4 +65,27 @@ test("on a phone the menu button opens and closes the menu", async () => {
   expect(button.getAttribute("aria-expanded")).toBe("true");
   await click(q("[data-testid=menu-backdrop]"));
   expect(button.getAttribute("aria-expanded")).toBe("false");
+});
+
+test("leaving a page with unsaved edits through the menu asks first", async () => {
+  const q = await open("/settings");
+  setUnsavedChanges(true);
+  const home = [...q("nav").querySelectorAll("a")].find((a) => a.textContent === "דף הבית");
+  ask.mockResolvedValueOnce(false);
+  await click(home);
+  expect(ask).toHaveBeenCalledWith("navigate");
+  expect(view.container.textContent).toContain("settings page");
+  ask.mockResolvedValueOnce(true);
+  await click(home);
+  expect(view.container.textContent).toContain("home page");
+  setUnsavedChanges(null);
+});
+
+test("signing out with unsaved edits asks first", async () => {
+  const q = await open("/settings");
+  setUnsavedChanges(true);
+  ask.mockResolvedValueOnce(false);
+  await click(byText(q("nav"), "התנתקות"));
+  expect(logout).not.toHaveBeenCalled();
+  setUnsavedChanges(null);
 });

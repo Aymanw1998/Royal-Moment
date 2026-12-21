@@ -9,9 +9,11 @@ describe("needsLeaveConfirm", () => {
       expect(needsLeaveConfirm(path, null)).toBe(true);
       expect(needsLeaveConfirm(path, false)).toBe(false);
     }
-    // The read-only record pages hold no edits: leaving them never asks.
+    // Other pages ask only when they report unsaved edits (settings does).
     for (const path of ["/", "/events", "/settings", "/login", "/events/a/b", "/events/abc", "/clients/1", "/events/new/edit", ""]) {
-      expect(needsLeaveConfirm(path, true)).toBe(false);
+      expect(needsLeaveConfirm(path, null)).toBe(false);
+      expect(needsLeaveConfirm(path, false)).toBe(false);
+      expect(needsLeaveConfirm(path, true)).toBe(true);
     }
   });
 

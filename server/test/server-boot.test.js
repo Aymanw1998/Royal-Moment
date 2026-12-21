@@ -63,12 +63,14 @@ test("security headers are set and the server does not name itself", async () =>
 test("request bodies to /api/auth are not rewritten by the HTML cleaner (a password with < stays as typed)", () => {
   const { cleanBody } = require("../server");
   const run = (path) => {
-    const req = { path, originalUrl: path, url: path, body: { password: "Ab<cd>ef&1" }, query: {}, params: {} };
+    const req = { path, originalUrl: path, url: path, body: { password: "Ab<cd>ef&1", note: "<b>x</b>" }, query: {}, params: {} };
     cleanBody(req, {}, () => {});
-    return req.body.password;
+    return req.body;
   };
-  assert.equal(run("/api/auth/login"), "Ab<cd>ef&1");
-  assert.notEqual(run("/api/push/settings"), "Ab<cd>ef&1", "other routes are still cleaned");
+  assert.deepEqual(run("/api/auth/login"), { password: "Ab<cd>ef&1", note: "<b>x</b>" });
+  const other = run("/api/push/settings");
+  assert.equal(other.password, "Ab<cd>ef&1", "passwords are never rewritten");
+  assert.notEqual(other.note, "<b>x</b>", "other text on other routes is still cleaned");
 });
 
 test("bad JSON gets the API's Hebrew error shape", async () => {

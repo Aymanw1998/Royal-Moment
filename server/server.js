@@ -50,13 +50,19 @@ const isSameOrigin = (req, origin) => {
   }
 };
 
-// HTML-escapes text in request bodies, except under /api/auth: passwords must
-// reach bcrypt as typed (admin:create hashes the raw password), and nothing
-// the auth routes receive is stored as text.
+// HTML-escapes text in request bodies, except under /api/auth (nothing the
+// auth routes receive is stored as text) and except passwords anywhere: they
+// must reach bcrypt as typed, also when a manager sets a user's password.
 const cleanText = xss();
+const PASSWORD_KEYS = ["password", "newPassword", "currentPassword"];
 function cleanBody(req, res, next) {
   if (/^\/api\/auth(\/|$)/i.test(req.path || "")) return next();
-  return cleanText(req, res, next);
+  const body = req.body && typeof req.body === "object" ? req.body : null;
+  const kept = body ? PASSWORD_KEYS.filter((k) => typeof body[k] === "string").map((k) => [k, body[k]]) : [];
+  return cleanText(req, res, (err) => {
+    for (const [k, v] of kept) req.body[k] = v;
+    next(err);
+  });
 }
 
 function createApp() {
