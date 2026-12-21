@@ -31,7 +31,7 @@ export default function MyDetails() {
         {FIELDS.map((name) => (
           <div key={name} className={styles.row}>
             <dt>{t(`settings.details.${name}`)}</dt>
-            <dd dir={LTR.has(name) && me[name] ? 'ltr' : undefined}>{shown(name)}</dd>
+            <dd>{LTR.has(name) && me[name] ? <bdi dir="ltr">{shown(name)}</bdi> : shown(name)}</dd>
           </div>
         ))}
       </dl>
