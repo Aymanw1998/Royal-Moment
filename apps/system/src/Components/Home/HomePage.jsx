@@ -7,12 +7,14 @@ import { getDashboard } from "../../WebServer/services/dashboard";
 import useLiveRefresh from "../../locks/useLiveRefresh";
 import { formatShortDate, todayIL } from "../../utils/dates";
 import MonthCalendar from "./MonthCalendar";
+import BookingStatus from "../Bookings/BookingStatus";
+import { bookingPath } from "../../utils/bookingPath";
 import styles from "./HomePage.module.css";
 
 function EventRow({ event, showDate = false }) {
   const { t } = useI18n();
   return (
-    <Link to={`/bookings/${event.id}`} className={styles.eventRow}>
+    <Link to={bookingPath(event)} className={styles.eventRow}>
       <span className={styles.when}>
         {showDate && <span className={styles.date}>{formatShortDate(event.date)}</span>}
         <span className={styles.time}>{event.startTime}–{event.endTime}</span>
@@ -23,7 +25,7 @@ function EventRow({ event, showDate = false }) {
           {[event.eventType, event.guests ? t("home.day.guests", { count: event.guests }) : ""].filter(Boolean).join(" · ")}
         </span>
       </span>
-      <span className={`${styles.status} ${styles[event.status] || ""}`}>{t(`home.status.${event.status}`)}</span>
+      <BookingStatus status={event.status}>{t(`home.status.${event.status}`)}</BookingStatus>
     </Link>
   );
 }
@@ -97,7 +99,7 @@ export default function HomePage() {
               loading={loading}
               onSelect={choose}
               onMonthChange={(next) => { setMonth(next); load(next); }}
-              onOpen={(event) => navigate(`/bookings/${event.id}`)}
+              onOpen={(event) => navigate(bookingPath(event))}
             />
 
             <aside className={styles.side}>

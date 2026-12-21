@@ -80,8 +80,10 @@ function createBookingsRouter(deps) {
   }
 
   router.get("/", route(async (req, res) => res.json(pageOf(await model.list(), req.query, now(), view))));
+  // The screens address a booking by its number; everything else by its id.
   router.get("/:id", route(async (req, res) => {
-    const doc = await load(req.params.id);
+    const byNumber = /^\d{1,9}$/.test(req.params.id) && await model.findByNumber(req.params.id);
+    const doc = byNumber || await load(req.params.id);
     res.json({ ok: true, booking: view(doc), payments: paymentList(await payments.listFor(doc._id)) });
   }));
 

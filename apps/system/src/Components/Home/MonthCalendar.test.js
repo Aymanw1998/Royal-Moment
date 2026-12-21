@@ -16,7 +16,7 @@ afterEach(async () => { await view.unmount(); });
 
 test("the month, Sunday first (the right-hand column in RTL), today and the selected day marked", async () => {
   await open({ selected: "2026-12-24" });
-  expect(view.container.querySelector("h2").textContent).toBe("דצמבר 2026");
+  expect(view.container.querySelector("h2").textContent).toBe("12/2026");
   expect([...view.container.querySelectorAll("[role=columnheader]")].map((h) => h.textContent)).toEqual(["א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳", "ש׳"]);
   expect(view.container.querySelectorAll("[role=gridcell]")).toHaveLength(35);
   expect(cell("2026-12-21").getAttribute("aria-current")).toBe("date");
@@ -43,6 +43,20 @@ test("clicking an event opens it; clicking a day selects it", async () => {
   expect(h.onSelect).toHaveBeenCalledWith("2026-12-15");
   await click(byText(cell("2026-12-24"), "+1"));
   expect(h.onSelect).toHaveBeenLastCalledWith("2026-12-24");
+});
+
+test("a month picker (01–12) and a year picker from this year to 20 years ahead", async () => {
+  const h = await open({ month: "2027-03" });
+  const { act } = require("react");
+  const month = view.container.querySelector("select[aria-label='חודש']");
+  expect([...month.options].map((o) => o.textContent)).toEqual(["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "12"]);
+  expect(month.value).toBe("03");
+  await act(async () => { month.value = "11"; month.dispatchEvent(new Event("change", { bubbles: true })); });
+  expect(h.onMonthChange).toHaveBeenLastCalledWith("2027-11");
+  const years = [...view.container.querySelector("select[aria-label='שנה']").options].map((o) => Number(o.value));
+  expect(years[0]).toBe(2026);
+  expect(years.at(-1)).toBe(2046);
+  expect(years).toHaveLength(21);
 });
 
 test("next, previous, a year and today", async () => {

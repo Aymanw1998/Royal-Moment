@@ -16,6 +16,7 @@ const home = {
     prev: "החודש הקודם",
     next: "החודש הבא",
     today: "היום",
+    month: "חודש",
     year: "שנה",
     more: "+{count}",
     moreLabel: "עוד {count} אירועים",

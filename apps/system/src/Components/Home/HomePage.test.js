@@ -9,7 +9,8 @@ const { getDashboard } = require("../../WebServer/services/dashboard");
 const useLiveRefresh = require("../../locks/useLiveRefresh");
 const HomePage = require("./HomePage").default;
 
-const item = (id, date, startTime, name, status = "approved") => ({ id, bookingNumber: 482913, customerName: name, eventType: "חתונה", date, startTime, endTime: "23:00", status, guests: 250 });
+const NUMBERS = { a: 482913, b: 482914, c: 482915 };
+const item = (id, date, startTime, name, status = "approved") => ({ id, bookingNumber: NUMBERS[id], customerName: name, eventType: "חתונה", date, startTime, endTime: "23:00", status, guests: 250 });
 const DASHBOARD = {
   month: "2026-12",
   today: "2026-12-21",
@@ -90,9 +91,9 @@ test("an empty day offers a booking on it", async () => {
 test("an event opens its booking; upcoming events link to theirs", async () => {
   const q = await open();
   const links = [...q("[data-panel=list]").querySelectorAll("a")];
-  expect(links.map((a) => a.getAttribute("href"))).toEqual(["/bookings/a", "/bookings/b"]);
+  expect(links.map((a) => a.getAttribute("href"))).toEqual(["/bookings/482913", "/bookings/482914"]);
   await click(q("[data-event='b']"));
-  expect(location.pathname).toBe("/bookings/b");
+  expect(location.pathname).toBe("/bookings/482914");
 });
 
 test("changing the month reads that month", async () => {
@@ -101,7 +102,7 @@ test("changing the month reads that month", async () => {
   await click(q("button[aria-label='החודש הבא']"));
   await settle();
   expect(getDashboard).toHaveBeenLastCalledWith("2027-01");
-  expect(q("h2").textContent).toBe("ינואר 2027");
+  expect(q("h2").textContent).toBe("01/2027");
 });
 
 test("a failed load says so and can try again", async () => {
@@ -127,7 +128,7 @@ test("a late answer for another month never replaces the month the user moved to
   await settle();
   await act(async () => { late.resolve(JSON.parse(JSON.stringify(DASHBOARD))); });
   await settle();
-  expect(q("h2").textContent).toBe("ינואר 2027");
+  expect(q("h2").textContent).toBe("01/2027");
 });
 
 test("moving to another month lets go of the chosen day and shows the upcoming events", async () => {
@@ -146,7 +147,7 @@ test("a day outside the month opens its own month", async () => {
   await click(q("[data-date='2027-01-02'] button"));
   await settle();
   expect(getDashboard).toHaveBeenLastCalledWith("2027-01");
-  expect(q("h2").textContent).toBe("ינואר 2027");
+  expect(q("h2").textContent).toBe("01/2027");
   expect(q("[data-panel=list]").textContent).toContain("אירועים ב-02.01.2027");
   expect(q("[data-panel=list]").textContent).toContain("משפחת אבו");
 });
@@ -157,7 +158,7 @@ test("a failed month change says so, offers to retry, and keeps showing the mont
   await click(q("button[aria-label='החודש הבא']"));
   await settle();
   expect(q("[role=alert]").textContent).toContain("אין חיבור לשרת");
-  expect(q("h2").textContent).toBe("דצמבר 2026");
+  expect(q("h2").textContent).toBe("12/2026");
   getDashboard.mockResolvedValueOnce({ ...DASHBOARD, month: "2027-01", calendar: [] });
   await click(byText(view.container, "נסו שוב"));
   await settle();

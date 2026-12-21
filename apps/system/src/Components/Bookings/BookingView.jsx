@@ -6,6 +6,8 @@ import { formatMoney, moneyInput, parseMoney } from "../../utils/money";
 import useLiveRefresh from "../../locks/useLiveRefresh";
 import { ask } from "../Provides/confirmBus";
 import { Field, Notice, Summary, methods, types, paid, sections, statuses, terms } from "./BookingParts";
+import { bookingPath, isBookingId } from "../../utils/bookingPath";
+import BookingStatus from "./BookingStatus";
 import s from "./Bookings.module.css";
 
 function ActionForm({ booking, action, close, run, error, busy, reload }) {
@@ -49,7 +51,7 @@ function ActionForm({ booking, action, close, run, error, busy, reload }) {
 }
 
 export default function BookingView() {
-  const { id } = useParams();
+  const { id: ref } = useParams(); // the booking number (or, in old links, its id)
   const navigate = useNavigate();
   const [data, show] = useState(null);
   const [action, open] = useState(null);
@@ -59,15 +61,23 @@ export default function BookingView() {
   const load = useCallback(async () => {
     const n = ++seq.current;
     try {
-      const answer = await getBooking(id);
+      const answer = await getBooking(ref);
       if (n === seq.current) { show(answer); fail(null); }
     } catch (err) { if (n === seq.current) fail(err); }
-  }, [id]);
+  }, [ref]);
   useEffect(() => { load(); return () => { seq.current++; }; }, [load]);
+  const shown = data?.booking;
+  const matches = shown && [shown.id, String(shown.bookingNumber)].includes(ref);
+  // An old address with the id moves to the booking number.
+  useEffect(() => {
+    if (matches && isBookingId(ref) && shown.bookingNumber) navigate(bookingPath(shown), { replace: true });
+  }, [matches, ref, shown, navigate]);
   useLiveRefresh(["booking", "payment"], () => { if (!action && !busy) load(); });
-  if (!data || data.booking.id !== id) return error ? <Notice error={error} reload={load} /> : <p>בטעינה…</p>;
+  if (!matches) return error ? <Notice error={error} reload={load} /> : <p>בטעינה…</p>;
   const { booking: b, payments } = data;
-  const { event, customer } = b;
+  const id = b.id;
+  const { event = {}, customer = {} } = b;
+  const pricing = b.pricing || {};
   const cancelled = b.status === "cancelled";
   const run = async (method, path, body = {}) => {
     if (busy) return;
@@ -75,7 +85,7 @@ export default function BookingView() {
     setBusy(true);
     try {
       const answer = await bookingAction(id, method, path, { ...body, baseVersion: b.updatedAt });
-      if (path === "/duplicate") navigate("/bookings/" + answer.booking.id + "/edit");
+      if (path === "/duplicate") navigate(bookingPath(answer.booking, "/edit"));
       else if (!path) navigate("/bookings");
       else { open(null); await load(); }
     } catch (err) { fail(err); }
@@ -90,11 +100,11 @@ export default function BookingView() {
     <div className={s.head}><h1>הזמנה {b.bookingNumber} · {customer.fullName}</h1><Link to="/bookings">כל ההזמנות</Link></div>
     <div className={s.card}>
       <div className={s.head}><h2>{event.typeName || "אירוע"} · {event.date ? formatShortDate(event.date) : "טרם נקבע תאריך"} <bdi>{event.startTime}–{event.endTime}</bdi></h2>
-        <strong>{statuses[b.status]} {b.pastDate && "· עבר התאריך"} · {paid[b.paymentStatus]}</strong></div>
+        <strong><BookingStatus status={b.status}>{statuses[b.status]}</BookingStatus> {b.pastDate && "· עבר התאריך"} · {paid[b.paymentStatus]}</strong></div>
       <Summary summary={b.summary} compact />
       {cancelled && <p>סכום שנשאר לעסק {formatMoney(b.cancellation?.retainedAmount)} · {b.cancelReason}</p>}
       {!action && <div className={s.actions}>
-        <Link className={s.primary} to={"/bookings/" + id + "/edit"}>עריכה</Link>
+        <Link className={s.primary} to={bookingPath(b, "/edit")}>עריכה</Link>
         <button className={s.secondary} disabled={busy} onClick={() => start({})}>{cancelled ? "רישום החזר" : "רישום תשלום"}</button>
         {b.status !== "completed" && <select aria-label="שינוי סטטוס" disabled={busy} value="" onChange={(e) => { if (e.target.value) run("put", "/status", { status: e.target.value }); }}>
           <option value="">{cancelled ? "שחזור ביטול" : "שינוי סטטוס"}</option>
@@ -124,7 +134,7 @@ export default function BookingView() {
     <div className={s.grid}>
       <section className={s.card}><h2>לקוח ואירוע</h2><p>{[customer.fullName, customer.phone, customer.phone2, customer.email, customer.address].filter(Boolean).join(" · ")}</p>
         <p>{event.guests && event.guests + " אורחים"}</p><p className={s.details}>{customer.notes}</p><p className={s.details}>{event.specialNotes}</p></section>
-      <section className={s.card}><h2>פירוט המחיר</h2><p>מע״מ {b.pricing.vatRate}% · {b.pricing.vatIncluded ? "כלול במחיר" : "נוסף למחיר"}</p><Summary summary={b.summary} /></section>
+      <section className={s.card}><h2>פירוט המחיר</h2>{pricing.vatRate !== undefined && <p>מע״מ {pricing.vatRate}% · {pricing.vatIncluded ? "כלול במחיר" : "נוסף למחיר"}</p>}<Summary summary={b.summary} /></section>
     </div>
     {Object.entries(sections).map(([k, title]) => b[k]?.length ? <section key={k} className={s.card}><h2>{title}</h2>
       {b[k].map((l, i) => <div key={i} className={s.head}><span>{l.description}</span><bdi>{l.quantity} × {formatMoney(l.unitPrice)} = {formatMoney(l.lineTotal)}</bdi></div>)}</section> : null)}

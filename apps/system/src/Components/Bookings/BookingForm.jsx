@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { getBooking, saveBooking } from "../../WebServer/services/bookings";
 import { catalogApi } from "../../WebServer/services/catalog";
 import { getSettings } from "../../WebServer/services/settings";
@@ -12,6 +12,7 @@ import LockLostBanner from "../../locks/LockLostBanner";
 import useReloadOnUnblock from "../../locks/useReloadOnUnblock";
 import ReadOnlyArea from "../../locks/ReadOnlyArea";
 import { Field, Notice, Summary, sections, terms } from "./BookingParts";
+import { bookingPath } from "../../utils/bookingPath";
 import s from "./Bookings.module.css";
 
 const kinds = Object.keys(sections);
@@ -20,9 +21,11 @@ const newRequest = () => window.crypto?.randomUUID?.() || Date.now() + "-" + Mat
 
 function startForm(booking, config, date) {
   const { fixedNotes, ...defaults } = config.documentTexts;
-  const data = booking || { customer: {}, event: { date }, terms: { ...defaults, customerNotes: fixedNotes },
-    pricing: { vatRate: config.vat.rate, vatIncluded: config.vat.included, discountType: "none", discountValue: 0 } };
-  const { customer, event, terms, pricing } = data;
+  const fresh = { vatRate: config.vat.rate, vatIncluded: config.vat.included, discountType: "none", discountValue: 0 };
+  const data = booking || { customer: {}, event: { date }, terms: { ...defaults, customerNotes: fixedNotes }, pricing: fresh };
+  // A booking stored without some parts (older records) opens with empty ones.
+  const { customer = {}, event = {}, terms = {} } = data;
+  const pricing = data.pricing || fresh;
   const value = { customer, event, terms, pricing: { ...pricing,
     discountValue: pricing.discountType === "percent" ? pricing.discountValue : moneyInput(pricing.discountValue) } };
   for (const k of kinds) value[k] = (data[k] || []).map((l) => ({ ...l, unitPrice: moneyInput(l.unitPrice) }));
@@ -58,8 +61,8 @@ function Lines({ title, lines, catalog, change, locked }) {
   </fieldset>;
 }
 
-export default function BookingForm() {
-  const { id } = useParams();
+// id: the booking being edited (BookingEditRoute turns the address into it); none for a new one.
+export default function BookingForm({ id = null }) {
   const { search, pathname } = useLocation();
   const navigate = useNavigate();
   const lock = useItemLock(id ? "booking:" + id : null);
@@ -107,10 +110,10 @@ export default function BookingForm() {
       const status = locked ? booking.status : draft ? "draft" : booking?.status === "approved" ? "approved" : "pending";
       const result = await saveBooking(id, { ...input, ...(id ? { status, baseVersion: booking.updatedAt } : { draft, requestId }) });
       setUnsavedChanges(false);
-      navigate("/bookings/" + result.booking.id, { replace: true });
+      navigate(bookingPath(result.booking), { replace: true });
     } catch (err) { fail(err); setBusy(false); }
   };
-  const exit = async () => { if (await confirmLeave(pathname)) navigate(id ? "/bookings/" + id : "/bookings"); };
+  const exit = async () => { if (await confirmLeave(pathname)) navigate(id ? bookingPath(context.booking || { id }) : "/bookings"); };
   const types = Object.fromEntries(config.eventTypes.map((t) => [t.id, t.name]));
   if (booking?.event.typeId) types[booking.event.typeId] = booking.event.typeName;
   return <form className={s.page} noValidate onSubmit={(e) => { e.preventDefault(); submit(false); }}>

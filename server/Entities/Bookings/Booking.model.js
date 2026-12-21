@@ -9,6 +9,7 @@ const list = () => read({});
 const BookingModelDef = {
   ...store, list, listActive: list,
   async findById(id) { return /^[a-f0-9]{24}$/i.test(id) ? (await read({ _id: id }))[0] || null : null; },
+  async findByNumber(number) { return (await read({ bookingNumber: Number(number) }))[0] || null; },
   async findByRequestId(requestId) { return (await read({ requestId }))[0] || null; },
   async takingTime(dates, exceptId) {
     return read({ "event.date": { $in: dates }, status: { $in: TAKES_TIME }, ...(exceptId && { _id: { $ne: exceptId } }) });

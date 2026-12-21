@@ -311,6 +311,20 @@ test("get: the booking with its payments; unknown → 404", async () => {
   } finally { server.close(); }
 });
 
+test("get: a booking can also be read by its booking number (the screens' address)", async () => {
+  const { server, call } = await startApp();
+  try {
+    const b = (await create(call, full())).body.booking;
+    const res = await call("GET", "/" + b.bookingNumber);
+    assert.equal(res.status, 200);
+    assert.equal(res.body.booking.id, b.id);
+    const other = b.bookingNumber === 999999 ? 100000 : b.bookingNumber + 1;
+    assert.equal((await call("GET", "/" + other)).status, 404);
+    // Writes still need the booking's id.
+    assert.equal((await call("PUT", "/" + b.bookingNumber + "/status", { status: "approved", baseVersion: b.updatedAt })).status, 404);
+  } finally { server.close(); }
+});
+
 test("the completion job: approved bookings whose end passed become completed; nothing else changes", async () => {
   const { completeFinished } = require("../services/bookings");
   const bookings = memoryBookings([

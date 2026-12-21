@@ -1,4 +1,4 @@
-import { MemoryRouter, Routes, Route } from "react-router-dom";
+import { MemoryRouter, Routes, Route, useLocation } from "react-router-dom";
 import { render, typeInto, byText, click, settle } from "../../testing/render";
 import { formatMoney } from "../../utils/money";
 import { getUnsavedChanges } from "../../utils/unsavedChanges";
@@ -14,14 +14,19 @@ jest.mock("../../WebServer/services/bookings", () => ({ saveBooking: jest.fn(), 
 const { saveBooking, getBooking, bookingAction } = require("../../WebServer/services/bookings");
 const BookingForm = require("./BookingForm").default;
 const BookingView = require("./BookingView").default;
+const BookingEditRoute = require("./BookingEditRoute").default;
+const BookingStatus = require("./BookingStatus").default;
 let view;
+let location;
+function Where() { location = useLocation(); return null; }
 const q = (sel) => view.container.querySelector(sel);
 const press = async (text) => { await click(byText(view.container, text)); await settle(); };
 const open = async (path) => {
   view = await render(<MemoryRouter initialEntries={[path]}><Routes>
     <Route path="/bookings/new" element={<BookingForm />} />
     <Route path="/bookings/:id" element={<BookingView />} />
-  </Routes></MemoryRouter>);
+    <Route path="/bookings/:id/edit" element={<BookingEditRoute />} />
+  </Routes><Where /></MemoryRouter>);
   await settle();
 };
 afterEach(async () => { await view.unmount(); jest.clearAllMocks(); });
@@ -36,7 +41,7 @@ test("prefills a calendar date, updates totals in agorot, links to a conflict an
   expect(getUnsavedChanges()).toBe(true);
   saveBooking.mockRejectedValue({ code: "OVERLAP", message: "חופף", conflict: { id: "abc", bookingNumber: 111111 } });
   await press("שמירת טיוטה");
-  expect(q('[role="alert"] a').getAttribute("href")).toBe("/bookings/abc");
+  expect(q('[role="alert"] a').getAttribute("href")).toBe("/bookings/111111");
   await press("שמירת הזמנה");
   const [draft, full] = saveBooking.mock.calls.map((args) => args[1]);
   expect(draft.draft).toBe(true);
@@ -55,4 +60,56 @@ test("a cancelled booking allows a refund and submits it against the displayed v
   await typeInto(q('[name="amount"]'), "1");
   await press("שמירת תשלום");
   expect(bookingAction).toHaveBeenCalledWith("b", "post", "/payments", expect.objectContaining({ type: "refund", amount: 100, baseVersion: "v1" }));
+});
+
+const stored = (extra = {}) => ({ booking: { id: "a".repeat(24), bookingNumber: 346880, status: "approved", summary: { total: 0, paidNet: 0, balance: 0 },
+  updatedAt: "v1", customer: { fullName: "משפחת קודקס" }, event: { date: "2027-01-14", startTime: "19:00", endTime: "01:00" },
+  pricing: { vatRate: 18, vatIncluded: true, discountType: "none", discountValue: 0 }, ...extra }, payments: [] });
+
+test("a booking's address is its number: the view reads it by number and acts on its id", async () => {
+  getBooking.mockResolvedValue(stored());
+  bookingAction.mockResolvedValue({ ok: true });
+  await open("/bookings/346880");
+  expect(getBooking).toHaveBeenCalledWith("346880");
+  expect(view.container.textContent).toContain("הזמנה 346880");
+  expect(byText(view.container, "עריכה").getAttribute("href")).toBe("/bookings/346880/edit");
+  const select = q('select[aria-label="שינוי סטטוס"]');
+  const { act } = require("react");
+  await act(async () => { select.value = "pending"; select.dispatchEvent(new Event("change", { bubbles: true })); });
+  await settle();
+  expect(bookingAction).toHaveBeenCalledWith("a".repeat(24), "put", "/status", expect.objectContaining({ status: "pending" }));
+});
+
+test("an old address with the booking's id moves to its number", async () => {
+  getBooking.mockResolvedValue(stored());
+  await open("/bookings/" + "a".repeat(24));
+  expect(location.pathname).toBe("/bookings/346880");
+});
+
+test("a booking stored without a price breakdown still opens", async () => {
+  getBooking.mockResolvedValue(stored({ pricing: undefined }));
+  await open("/bookings/346880");
+  expect(view.container.textContent).toContain("משפחת קודקס");
+  expect(q('[role="alert"]')).toBeNull();
+});
+
+test("editing by number opens the form for that booking and locks it by its id", async () => {
+  getBooking.mockResolvedValue(stored({ pricing: undefined }));
+  await open("/bookings/346880/edit");
+  expect(getBooking.mock.calls.map((c) => c[0])).toEqual(["346880", "a".repeat(24)]);
+  expect(view.container.textContent).toContain("עריכת הזמנה 346880");
+  expect(q('[name="customer.fullName"]').value).toBe("משפחת קודקס");
+});
+
+test("each status has its own colour mark", async () => {
+  const marks = {};
+  for (const status of ["draft", "pending", "approved", "completed", "cancelled"]) {
+    view = await render(<BookingStatus status={status}>x</BookingStatus>);
+    const el = q("[data-status]");
+    expect(el.getAttribute("data-status")).toBe(status);
+    marks[status] = el.className;
+    await view.unmount();
+  }
+  expect(new Set(Object.values(marks)).size).toBe(5);
+  view = await render(<span />);
 });

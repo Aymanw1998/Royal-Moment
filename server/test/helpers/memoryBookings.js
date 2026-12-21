@@ -13,6 +13,7 @@ function memoryBookings(rows = []) {
     docs,
     async list() { return clone(docs); },
     async findById(id) { return clone(find(id)) || null; },
+    async findByNumber(number) { return clone(docs.find((d) => d.bookingNumber === Number(number))) || null; },
     async findByRequestId(requestId) { return clone(docs.find((d) => d.requestId === requestId)) || null; },
     async create(data) {
       if (docs.some((d) => d.bookingNumber === data.bookingNumber)) throw dup("bookingNumber");

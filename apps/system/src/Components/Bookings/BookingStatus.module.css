@@ -1,0 +1,12 @@
+/* One colour per booking status (no green): draft grey, pending amber, approved gold, completed slate, cancelled red. */
+.status {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 2px 10px; border-radius: var(--radius-full); border: 1px solid transparent;
+  font-size: 0.8125rem; font-weight: 600; white-space: nowrap;
+}
+.dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex: none; }
+.draft { background: var(--color-background); color: var(--color-text-secondary); border: 1px dashed var(--color-border); }
+.pending { background: var(--color-warning-100); color: var(--color-warning-700); }
+.approved { background: var(--color-hover); color: var(--color-gold-dark); border-color: var(--color-gold); }
+.completed { background: var(--color-info-100); color: var(--color-info-700); }
+.cancelled { background: var(--color-danger-100); color: var(--color-danger-700); text-decoration: line-through; text-decoration-thickness: 1px; }

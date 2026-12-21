@@ -1,5 +1,7 @@
 import { Link } from "react-router-dom";
 import { formatMoney } from "../../utils/money";
+import { formatShortDate } from "../../utils/dates";
+import { bookingPath } from "../../utils/bookingPath";
 import s from "./Bookings.module.css";
 
 export const statuses = { draft: "טיוטה", pending: "ממתינה", approved: "מאושרת", completed: "הושלמה", cancelled: "בוטלה" };
@@ -19,7 +21,7 @@ export function Notice({ error, reload }) {
   if (!error) return null;
   const c = error.conflict;
   return <div className={s.error} role="alert">{error.message}
-    {c && <Link target="_blank" to={"/bookings/" + c.id}>הזמנה {c.bookingNumber} · {c.customerName} · {c.date} <bdi>{c.startTime}–{c.endTime}</bdi></Link>}
+    {c && <Link target="_blank" to={bookingPath(c)}>הזמנה {c.bookingNumber} · {c.customerName} · {c.date ? formatShortDate(c.date) : ""} <bdi>{c.startTime}–{c.endTime}</bdi></Link>}
     {error.code === "STALE" && <button type="button" className={s.secondary} onClick={reload}>טעינה מחדש</button>}
   </div>;
 }
