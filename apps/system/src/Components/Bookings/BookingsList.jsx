@@ -67,7 +67,9 @@ export default function BookingsList() {
             <span className={table.strong}>{formatMoney(b.summary.total)}</span>,
             formatMoney(b.summary.paidNet),
             <span className={balance > 0 ? table.due : balance < 0 ? table.credit : table.muted}>{formatMoney(balance)}</span>,
-            <span className={`${table.pill} ${table[PAID_TONE[b.paymentStatus]] || table.toneGrey}`}>{paid[b.paymentStatus]}</span>,
+            paid[b.paymentStatus]
+              ? <span className={`${table.pill} ${table[PAID_TONE[b.paymentStatus]]}`}>{paid[b.paymentStatus]}</span>
+              : <span className={table.muted}>—</span>,
           ];
           return <tr key={b.id} className={table.clickable} onClick={(e) => { if (!e.target.closest("a")) navigate(link); }}>
             {cells.map((cell, i) => <td key={i} data-label={headings[i]} className={NUMERIC.has(i) ? table.num : undefined}>{cell}</td>)}</tr>;
