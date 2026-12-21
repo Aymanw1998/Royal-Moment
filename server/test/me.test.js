@@ -69,3 +69,25 @@ test("signed out → 401", async () => {
     assert.equal((await call("PUT", "/notify", {}, { token: "" })).status, 401);
   } finally { server.close(); }
 });
+
+test("profile: the user edits their own details; the ID is never changed; bad or taken values are refused", async () => {
+  const { server, users, call } = await startApp({ tz: "123456782" });
+  users.docs.push({ _id: "b".repeat(24), phone: "0529999999", tz: "000000018", firstName: "אחר", email: "other@example.com", active: true });
+  try {
+    const res = await call("PUT", "/profile", { tz: "000000026", firstName: " דנה  ", lastName: "לוי", phone: "050-765-4321", email: "Dana@Example.com",
+      birth_date: "1990-05-01", gender: "נקבה", city: "חיפה", street: "הרצל 1", active: false });
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.body.user, { tz: "123456782", firstName: "דנה", lastName: "לוי", phone: "0507654321", email: "dana@example.com",
+      birth_date: "1990-05-01", gender: "נקבה", city: "חיפה", street: "הרצל 1" });
+    const stored = users.docs[0];
+    assert.equal(stored.tz, "123456782", "the ID stays");
+    assert.equal(stored.active, true, "only the listed details change");
+    for (const [body, field] of [[{ firstName: "" }, "firstName"], [{ phone: "123" }, "phone"], [{ email: "x" }, "email"],
+      [{ birth_date: "2999-01-01" }, "birth_date"], [{ phone: "0529999999" }, "phone"], [{ email: "other@example.com" }, "email"]]) {
+      const bad = await call("PUT", "/profile", body);
+      assert.ok([400, 409].includes(bad.status), JSON.stringify(body));
+      assert.equal(bad.body.field, field, JSON.stringify(body));
+      assert.match(bad.body.message, /[א-ת]/);
+    }
+  } finally { server.close(); }
+});

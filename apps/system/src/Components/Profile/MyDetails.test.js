@@ -1,32 +1,57 @@
 import { I18nProvider } from "../../i18n/I18nContext";
-import { render, settle } from "../../testing/render";
+import { render, settle, typeInto, click, byText } from "../../testing/render";
 
 jest.mock("../../WebServer/services/auth/fuctionsAuth", () => ({ getMe: jest.fn() }));
+jest.mock("../../WebServer/services/me", () => ({ saveProfile: jest.fn() }));
 const { getMe } = require("../../WebServer/services/auth/fuctionsAuth");
+const { saveProfile } = require("../../WebServer/services/me");
 const MyDetails = require("./MyDetails").default;
 
+const ME = { firstName: "דנה", lastName: "כהן", tz: "123456782", phone: "0501234567", email: "dana@example.com",
+  birth_date: "1990-05-01", gender: "נקבה", city: "חיפה", street: "" };
 let view;
+const q = (sel) => view.container.querySelector(sel);
 const open = async () => {
   view = await render(<I18nProvider><MyDetails /></I18nProvider>);
   await settle();
 };
-afterEach(async () => { await view.unmount(); });
+beforeEach(() => { getMe.mockResolvedValue({ ...ME }); });
+afterEach(async () => { await view.unmount(); jest.clearAllMocks(); });
 
-test("all of the signed-in user's details, the ID included, to read only", async () => {
-  getMe.mockResolvedValue({ firstName: "דנה", lastName: "כהן", tz: "123456782", phone: "0501234567", email: "dana@example.com",
-    birth_date: "1990-05-01", gender: "נקבה", city: "חיפה", street: "" });
+test("one field under the other: the ID first and locked, the rest to edit", async () => {
   await open();
-  const rows = [...view.container.querySelectorAll("dl > div")].map((d) => [d.querySelector("dt").textContent, d.querySelector("dd").textContent]);
-  expect(rows).toEqual([
-    ["שם פרטי", "דנה"], ["שם משפחה", "כהן"], ["תעודת זהות", "123456782"], ["טלפון", "0501234567"], ["אימייל", "dana@example.com"],
-    ["תאריך לידה", "01.05.1990"], ["מגדר", "נקבה"], ["עיר", "חיפה"], ["רחוב", "—"],
-  ]);
-  expect(view.container.querySelector("input, textarea, select, button")).toBeNull();
-  expect(view.container.textContent).toContain("אי אפשר לשנות");
+  const labels = [...view.container.querySelectorAll("label")].map((l) => l.childNodes[0].textContent);
+  expect(labels).toEqual(["תעודת זהות", "שם פרטי", "שם משפחה", "טלפון", "אימייל", "תאריך לידה", "מגדר", "עיר", "רחוב"]);
+  const tz = q("input[name=tz]");
+  expect(tz.value).toBe("123456782");
+  expect(tz.readOnly).toBe(true);
+  expect(tz.closest("label").textContent).toContain("לא ניתן לשנות");
+  expect(q("input[name=firstName]").value).toBe("דנה");
+  expect(q("input[name=birth_date]").value).toBe("1990-05-01");
+  expect(q("input[name=firstName]").readOnly).toBe(false);
+});
+
+test("edit and save: only the details are sent, never the ID; a refusal shows next to its field", async () => {
+  await open();
+  await typeInto(q("input[name=city]"), "תל אביב");
+  saveProfile.mockResolvedValueOnce({ ...ME, city: "תל אביב" });
+  await click(byText(view.container, "שמירה"));
+  await settle();
+  const sent = saveProfile.mock.calls[0][0];
+  expect(sent.city).toBe("תל אביב");
+  expect("tz" in sent).toBe(false);
+  expect(view.container.textContent).toContain("נשמר");
+
+  await typeInto(q("input[name=phone]"), "123");
+  saveProfile.mockRejectedValueOnce(Object.assign(new Error("מספר טלפון לא תקין"), { field: "phone" }));
+  await click(byText(view.container, "שמירה"));
+  await settle();
+  expect(q("input[name=phone]").getAttribute("aria-invalid")).toBe("true");
+  expect(q("input[name=phone]").closest("label").textContent).toContain("מספר טלפון לא תקין");
 });
 
 test("a failed load says so", async () => {
   getMe.mockResolvedValue(null);
   await open();
-  expect(view.container.querySelector("[role=alert]").textContent).toBe("לא הצלחנו לטעון את הפרטים. נסו לרענן את הדף");
+  expect(q("[role=alert]").textContent).toBe("לא הצלחנו לטעון את הפרטים. נסו לרענן את הדף");
 });

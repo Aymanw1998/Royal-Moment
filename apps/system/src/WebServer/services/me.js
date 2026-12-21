@@ -1,5 +1,6 @@
 // The signed-in user's own choices (server: /api/me).
 import api from "./api";
+import { call } from "./serviceError";
 
 const failure = (err, fallback) => new Error(err?.response?.data?.message || fallback);
 
@@ -18,3 +19,7 @@ export async function saveNotify(notify) {
     throw failure(err, "לא הצלחנו לשמור. נסו שוב");
   }
 }
+
+// The user's own details (not the ID) -> the details as saved. Rejects with the
+// server's Hebrew message and the field it names.
+export const saveProfile = (profile) => call(() => api.put("/me/profile", profile)).then((data) => data.user);

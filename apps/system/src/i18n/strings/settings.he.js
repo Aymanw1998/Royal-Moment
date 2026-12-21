@@ -6,7 +6,7 @@ const settings = {
   details: {
     firstName: "שם פרטי", lastName: "שם משפחה", tz: "תעודת זהות", phone: "טלפון", email: "אימייל",
     birth_date: "תאריך לידה", gender: "מגדר", city: "עיר", street: "רחוב",
-    readOnly: "אי אפשר לשנות את הפרטים כאן. לשינוי פונים למי שמנהל את המשתמשים",
+    tzLocked: "לא ניתן לשנות",
     failed: "לא הצלחנו לטעון את הפרטים. נסו לרענן את הדף",
   },
   appearance: "מראה",
