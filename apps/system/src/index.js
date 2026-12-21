@@ -1,5 +1,6 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
+import "./fonts";
 import "./generated/tokens.css";
 import "./index.css";
 import App from "./App";
