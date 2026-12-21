@@ -72,8 +72,8 @@ export default function ChangeOwnPassword() {
       <small>{t("auth.change.tooShort")}</small>
       {error && <p role="alert" className={styles.error}>{error}</p>}
       <div className={styles.actions}>
-        <button type="submit" disabled={saving}>{saving ? t("auth.change.submitting") : t("auth.change.submit")}</button>
-        <button type="button" data-action="cancel" onClick={cancel} disabled={saving || !filled}>{t("common.cancel")}</button>
+        <button type="submit" className={styles.primary} disabled={saving}>{saving ? t("auth.change.submitting") : t("auth.change.submit")}</button>
+        <button type="button" className={styles.secondary} data-action="cancel" onClick={cancel} disabled={saving || !filled}>{t("common.cancel")}</button>
       </div>
     </form>
   );

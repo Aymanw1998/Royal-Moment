@@ -71,3 +71,45 @@ test("nobody signed in here before: no connection still means the sign-in page",
   const text = await open();
   expect(text()).toBe("sign in");
 });
+
+test("nobody signed in on this device: the sign-in page, without asking the server", async () => {
+  const text = await open();
+  expect(text()).toBe("sign in");
+  expect(refreshSession).not.toHaveBeenCalled();
+});
+
+test("signed in here before, token gone: the cookie session is tried", async () => {
+  window.localStorage.setItem("user_id", "u1");
+  refreshSession.mockResolvedValue({ accessToken: validToken(), accessExpMs: Date.now() + 3600e3 });
+  getMeChecked.mockResolvedValue({ me: ME, connectionFailed: false });
+  const text = await open();
+  expect(refreshSession).toHaveBeenCalledTimes(1);
+  expect(text()).toBe("settings");
+});
+
+describe("PublicOnly", () => {
+  const PublicOnly = require("./PublicOnly").default;
+  const openLogin = async () => {
+    view = await render(
+      <MemoryRouter initialEntries={["/login"]}>
+        <Routes>
+          <Route path="/" element={<p>home</p>} />
+          <Route element={<PublicOnly />}><Route path="/login" element={<p>sign in</p>} /></Route>
+        </Routes>
+      </MemoryRouter>
+    );
+    await settle(5);
+    return view.container.textContent;
+  };
+
+  test("nobody signed in on this device: the page shows without asking the server", async () => {
+    expect(await openLogin()).toBe("sign in");
+    expect(refreshSession).not.toHaveBeenCalled();
+  });
+
+  test("a session the cookie brings back goes to the app", async () => {
+    window.localStorage.setItem("user_id", "u1");
+    refreshSession.mockResolvedValue({ accessToken: validToken(), accessExpMs: Date.now() + 3600e3 });
+    expect(await openLogin()).toBe("home");
+  });
+});

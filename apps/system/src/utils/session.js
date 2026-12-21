@@ -20,6 +20,11 @@ export function rememberSessionUser(user) {
   } catch { /* blocked storage */ }
 }
 
+// Someone signed in on this device (an access token or a remembered user):
+// only then is the refresh cookie worth trying. Signing out clears both.
+export const signedInHereBefore = () =>
+  Boolean(read("accessToken") || Object.values(KEYS).some((key) => read(key)));
+
 export function forgetSessionUser() {
   try { Object.values(KEYS).forEach((key) => window.localStorage.removeItem(key)); } catch { /* blocked storage */ }
 }

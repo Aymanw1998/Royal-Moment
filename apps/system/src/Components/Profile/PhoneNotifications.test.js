@@ -34,6 +34,7 @@ test("system off: the system switch shows, the device toggle does not", async ()
   expect(q("push-system").checked).toBe(false);
   expect(q("push-mine")).toBeNull();
   expect(view.container.textContent).toContain("ההתראות לטלפון כבויות במערכת");
+  expect(q("push-system").closest("label").textContent).toBe("שליחת התראות לטלפון מהמערכת (לכל המשתמשים)");
 });
 
 test("turning the system switch on sends a boolean and then offers the device toggle", async () => {

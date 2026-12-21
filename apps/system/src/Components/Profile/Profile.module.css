@@ -6,7 +6,7 @@
   max-width: 420px;
 }
 .form label { font-weight: 600; font-size: var(--fs-sm, 14px); }
-.form input {
+.form input:not([type="checkbox"]) {
   width: 100%;
   padding: 8px 10px;
   border: 1px solid var(--color-border, #cfd4da);
@@ -15,9 +15,12 @@
   background: var(--color-surface, #fff);
   color: inherit;
 }
+.form .check { display: flex; align-items: center; gap: 8px; font-weight: 400; cursor: pointer; }
+.form .check input { width: 18px; height: 18px; margin: 0; }
 .form small { color: var(--color-text-muted, #5b6575); }
 .actions { display: flex; gap: var(--space-2, 8px); margin-top: var(--space-2, 8px); }
-.actions button {
+/* Classed, so the global hover of class-less buttons does not apply. */
+.primary, .secondary {
   padding: 8px 14px;
   border-radius: var(--radius-md, 8px);
   border: 1px solid var(--color-border, #cfd4da);
@@ -26,12 +29,14 @@
   font: inherit;
   cursor: pointer;
 }
-.actions button[type="submit"], .primary {
+.primary {
   background: var(--color-primary, #1d2433);
   color: var(--color-on-primary, #fff);
   border-color: transparent;
 }
-.actions button:disabled { opacity: 0.55; cursor: default; }
+.primary:hover:not(:disabled) { filter: brightness(1.15); }
+.secondary:hover:not(:disabled) { background: var(--color-primary-50, #eaf5f9); }
+.primary:disabled, .secondary:disabled { opacity: 0.55; cursor: default; }
 .error { margin: 0; color: var(--color-danger, #b42318); }
 .status { margin: 0; color: var(--color-text-muted, #5b6575); }
 .passwordWrapper { position: relative; }

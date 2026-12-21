@@ -60,3 +60,9 @@ test("an ID number that already exists is refused", async () => {
   assert.match(result.message, /כבר קיים/);
   assert.equal(users.docs.length, 1);
 });
+
+test("the CLI connects through config/db, like the server (DNS_SERVERS, DB_NAME)", () => {
+  const source = require("fs").readFileSync(require("path").join(__dirname, "..", "scripts", "createAdminUser.js"), "utf8");
+  assert.match(source, /require\("\.\.\/config\/db"\)/);
+  assert.doesNotMatch(source, /mongoose\.connect\(/);
+});

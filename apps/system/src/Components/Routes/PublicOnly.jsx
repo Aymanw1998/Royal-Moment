@@ -5,6 +5,7 @@ import { Navigate, Outlet } from 'react-router-dom';
 import { refreshSession, setAuthTokens } from '../../WebServer/services/api';
 import { scheduleAccessRefresh } from '../../WebServer/utils/accessScheduler';
 import { isTokenValid } from '../../WebServer/utils/authTiming';
+import { signedInHereBefore } from '../../utils/session';
 
 export default function PublicOnly() {
   const [state, setState] = useState('checking'); // checking | in | out
@@ -16,6 +17,10 @@ export default function PublicOnly() {
       if (isTokenValid(token)) {
         scheduleAccessRefresh(token);
         if (alive) setState('in');
+        return;
+      }
+      if (!signedInHereBefore()) {
+        if (alive) setState('out');
         return;
       }
       try {

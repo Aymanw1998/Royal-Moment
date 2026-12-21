@@ -9,7 +9,7 @@ import { scheduleAccessRefresh } from '../../WebServer/utils/accessScheduler';
 import { getAccessExpiryMs } from '../../WebServer/utils/authTiming';
 import { getMeChecked } from '../../WebServer/services/auth/fuctionsAuth';
 import { isConnectionFailure, mayStayOffline } from '../../WebServer/utils/authNetwork';
-import { rememberSessionUser } from '../../utils/session';
+import { rememberSessionUser, signedInHereBefore } from '../../utils/session';
 
 const SKEW_MS = 60_000;
 
@@ -27,6 +27,11 @@ export default function RequireAuth() {
   useEffect(() => {
     let alive = true;
     (async () => {
+      // Nobody signed in on this device: no session to bring back.
+      if (!signedInHereBefore()) {
+        if (alive) setState('out');
+        return;
+      }
       let token = localStorage.getItem('accessToken');
       const expMs = getAccessExpiryMs(token);
       if (!(token && expMs && Date.now() + SKEW_MS < expMs)) {

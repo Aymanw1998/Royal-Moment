@@ -48,17 +48,17 @@ export default function PhoneNotifications() {
   const supported = pushSupported();
   return (
     <div className={styles.form} data-testid="phone-notifications">
-      <label>
+      <label className={styles.check}>
         <input type="checkbox" checked={enabled} disabled={systemBusy} onChange={toggleSystem} data-testid="push-system" />
-        {" "}{t("settings.notifications")}
+        {t("settings.push.system")}
       </label>
       {!enabled && <p className={styles.status}>{t("settings.push.unavailable")}</p>}
       {enabled && supported && (
         <>
           <p className={styles.status}>{t("settings.push.intro")}</p>
-          <label>
+          <label className={styles.check}>
             <input type="checkbox" checked={mine} disabled={mineBusy} onChange={toggleMine} data-testid="push-mine" />
-            {" "}{t("settings.push.on")}
+            {t("settings.push.on")}
           </label>
         </>
       )}

@@ -67,7 +67,7 @@ async function main() {
       password: await askHidden(rl, "סיסמה: "),
       confirm: await askHidden(rl, "סיסמה שוב: "),
     };
-    await mongoose.connect(process.env.MONGO_URI);
+    await require("../config/db")(); // DNS_SERVERS and DB_NAME, as the server uses them
     await ensureUserIndexes();
     const result = await createAdminUser({ users: UserModelDef, input });
     if (result.ok) {
