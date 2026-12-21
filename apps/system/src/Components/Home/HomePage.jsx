@@ -46,19 +46,38 @@ export default function HomePage() {
   const [error, setError] = useState("");
   const [month, setMonth] = useState(null);
   const [selected, setSelected] = useState(null);
+  const [loading, setLoading] = useState(false);
   const monthRef = useRef(null);
   monthRef.current = month;
+  // Only the latest request may change the page: a slower, older answer
+  // (a live refresh, a quick second click) is dropped.
+  const requestRef = useRef(0);
+  const shownRef = useRef(null);
   const name = getStoredUserName();
 
-  const load = useCallback(async (wanted = monthRef.current) => {
+  const load = useCallback(async (wanted = monthRef.current, day = null) => {
+    const request = ++requestRef.current;
+    setLoading(true);
     try {
       const next = await getDashboard(wanted || undefined);
+      if (request !== requestRef.current) return;
+      const changedMonth = shownRef.current !== next.month;
+      shownRef.current = next.month;
       setData(next);
       setError("");
       setMonth(next.month);
-      setSelected((current) => current || next.today);
+      // A new month selects a day in it: the one asked for, today, or the 1st.
+      setSelected((current) => {
+        if (day) return day;
+        if (current && !changedMonth) return current;
+        return next.today.startsWith(next.month) ? next.today : `${next.month}-01`;
+      });
     } catch (err) {
+      if (request !== requestRef.current) return;
       setError(err.message || t("home.error"));
+      setMonth(shownRef.current); // keep showing the month whose events are on screen
+    } finally {
+      if (request === requestRef.current) setLoading(false);
     }
   }, [t]);
 
@@ -81,10 +100,10 @@ export default function HomePage() {
         </button>
       </section>
 
-      {error && !data && (
+      {error && (
         <div role="alert" className={styles.error}>
           <span>{error}</span>
-          <button type="button" className={styles.retry} onClick={() => load()}>{t("home.retry")}</button>
+          <button type="button" className={styles.retry} onClick={() => { setError(""); load(); }}>{t("home.retry")}</button>
         </div>
       )}
 
@@ -110,7 +129,8 @@ export default function HomePage() {
               events={data.calendar}
               today={today}
               selected={selected}
-              onSelect={setSelected}
+              loading={loading}
+              onSelect={(day) => (day.slice(0, 7) === month ? setSelected(day) : load(day.slice(0, 7), day))}
               onMonthChange={(next) => { setMonth(next); load(next); }}
               onOpen={(event) => navigate(`/bookings/${event.id}`)}
             />

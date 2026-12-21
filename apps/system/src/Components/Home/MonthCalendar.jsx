@@ -9,7 +9,7 @@ import styles from "./MonthCalendar.module.css";
 
 const SHOWN_PER_DAY = 2;
 
-export default function MonthCalendar({ month, events = [], today, selected, onSelect, onMonthChange, onOpen }) {
+export default function MonthCalendar({ month, events = [], today, selected, onSelect, onMonthChange, onOpen, loading = false }) {
   const { t } = useI18n();
   const byDay = new Map();
   for (const event of events) {
@@ -44,7 +44,7 @@ export default function MonthCalendar({ month, events = [], today, selected, onS
         </div>
       </header>
 
-      <div role="grid" className={styles.grid} aria-label={monthTitle(month)}>
+      <div role="grid" className={`${styles.grid} ${loading ? styles.loading : ""}`} aria-label={monthTitle(month)} aria-busy={loading || undefined}>
         <div role="row" className={styles.row}>
           {home.calendar.weekdays.map((d) => <div key={d} role="columnheader" className={styles.head}>{d}</div>)}
         </div>

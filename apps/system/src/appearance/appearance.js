@@ -52,6 +52,7 @@ const STATUS = {
 const FONT_TOKENS = {
   "--fs-xs": 12, "--fs-sm": 14, "--fs-base": 16, "--fs-lg": 18, "--fs-xl": 20, "--fs-2xl": 24, "--fs-3xl": 32,
   "--fs-h1": 28, "--fs-h2": 22, "--fs-h3": 18, "--fs-table": 15, "--fs-button": 15, "--fs-price": 18,
+  "--fs-nav": 16, "--fs-input": 16,
 };
 // Text on a coloured background: white, or the dark warm text (never pure black).
 const textOn = (color) => (readableOn(color) === "#ffffff" ? "#ffffff" : DARK_TEXT);
