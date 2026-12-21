@@ -1,0 +1,13 @@
+// Bookings (spec §7 stage 4). Stage 2 only reads them for the home page;
+// stage 4 adds creating, editing and the rest.
+const api = require("../api");
+
+const BookingModelDef = { dbName: process.env.DB_NAME || "royal_moment", collection: "bookings" };
+
+// Every booking not in the recycle bin.
+BookingModelDef.listActive = async function () {
+  const res = await api.read({ dbName: this.dbName, collection: this.collection, filter: { deletedAt: { $exists: false } } });
+  return res?.result || [];
+};
+
+module.exports = { BookingModelDef };
