@@ -108,6 +108,8 @@ function createApp() {
   app.use('/api/trash', require('./Entities/Trash/Trash.route'));
   app.use('/api/push', require('./Entities/Push/Push.route'));
   app.use('/api/users', require('./Entities/Users/Users.route'));
+  app.use('/api/settings', require('./Entities/Settings/Settings.route'));
+  app.use('/api/me', require('./Entities/Me/Me.route'));
   app.use('/api', (req, res) => res.status(404).json({ ok: false, code: 'NOT_FOUND', message: 'הכתובת לא נמצאה' }));
 
   // errorPublisher (logs server errors) runs before errorHandler, which sends

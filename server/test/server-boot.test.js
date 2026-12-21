@@ -32,7 +32,7 @@ test("only the routes built so far are mounted", () => {
   const mounted = createApp()._router.stack
     .filter((layer) => layer.name === "router")
     .map((layer) => layer.regexp.source.replace(/\\\//g, "/").replace(/^\^/, "").replace(/\/\?\(\?=\/\|\$\)$/, ""));
-  assert.deepEqual(mounted.sort(), ["/api/auth", "/api/live", "/api/locks", "/api/push", "/api/trash", "/api/users"]);
+  assert.deepEqual(mounted.sort(), ["/api/auth", "/api/live", "/api/locks", "/api/me", "/api/push", "/api/settings", "/api/trash", "/api/users"]);
 });
 
 test("removed routes are gone", async () => {
@@ -42,7 +42,7 @@ test("removed routes are gone", async () => {
 });
 
 test("protected route without token → 401 NO_TOKEN", async () => {
-  for (const [method, p] of [["POST", "/api/auth/me"], ["GET", "/api/trash"], ["POST", "/api/live/ticket"], ["POST", "/api/push/subscribe"], ["GET", "/api/users"], ["POST", "/api/users"]]) {
+  for (const [method, p] of [["POST", "/api/auth/me"], ["GET", "/api/trash"], ["POST", "/api/live/ticket"], ["POST", "/api/push/subscribe"], ["GET", "/api/users"], ["POST", "/api/users"], ["GET", "/api/settings"], ["PUT", "/api/me/preferences"]]) {
     const res = await fetch(base + p, { method });
     assert.equal(res.status, 401, `${method} ${p}`);
     assert.equal((await res.json()).code, "NO_TOKEN", `${method} ${p}`);
