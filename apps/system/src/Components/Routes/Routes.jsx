@@ -8,6 +8,7 @@ import LoginPage from '../Auth/LoginPage/LoginPage';
 import ForgotPassword from '../Auth/ForgotPassword/ForgotPassword';
 import HomePage from '../Home/HomePage';
 import SettingsPage from '../Settings/SettingsPage';
+import CatalogRoutes from '../Catalog/CatalogRoutes';
 
 export default function AppRoutes() {
   return (
@@ -19,6 +20,8 @@ export default function AppRoutes() {
       <Route element={<RequireAuth />}>
         <Route element={<Layout />}>
           <Route path="/" element={<HomePage />} />
+          <Route path="/food-items/*" element={<CatalogRoutes kind="food-items" />} />
+          <Route path="/tables/*" element={<CatalogRoutes kind="tables" />} />
           <Route path="/settings" element={<SettingsPage />} />
         </Route>
       </Route>

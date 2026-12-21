@@ -36,7 +36,7 @@ test("the menu: the logo, the pages with the current one marked, the user and si
   const nav = q("nav[aria-label='תפריט ראשי']");
   expect(nav.querySelector("img[alt='ROYAL MOMENT']")).not.toBeNull();
   const links = [...nav.querySelectorAll("a")];
-  expect(links.map((a) => a.textContent)).toEqual(["דף הבית", "הגדרות"]);
+  expect(links.map((a) => a.textContent)).toEqual(["דף הבית", "תפריט אוכל", "סוגי שולחנות", "הגדרות"]);
   expect(links[1].getAttribute("aria-current")).toBe("page");
   expect(links[0].getAttribute("aria-current")).toBeNull();
   await click(byText(nav, "התנתקות"));

@@ -1,0 +1,79 @@
+/* The catalogs: white cards, a gold primary action, a cream table header; rows become cards on phones. */
+.page { display: flex; flex-direction: column; gap: var(--space-4); max-width: 960px; }
+.head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.title { margin: 0; font-size: var(--fs-h1); overflow-wrap: anywhere; }
+.sub, .muted, .hint { margin: 2px 0 0; color: var(--color-text-secondary); font-size: var(--fs-small); }
+.card {
+  padding: var(--padding-card);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-sm);
+  min-width: 0;
+}
+.primary { composes: btn btn-primary from global; }
+.secondary { composes: btn btn-secondary from global; }
+.danger { composes: btn btn-danger from global; }
+.error {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3);
+  padding: var(--space-3) var(--space-4); border-radius: var(--radius-button);
+  background: var(--color-danger-100); color: var(--color-danger-700);
+}
+
+.search {
+  display: flex; align-items: center; gap: var(--space-2);
+  max-width: 360px; margin-bottom: var(--space-4);
+  padding-inline: var(--space-3);
+  border: 1px solid var(--color-border); border-radius: var(--radius-button);
+  color: var(--color-text-secondary);
+}
+.search:focus-within { border-color: var(--color-gold); box-shadow: 0 0 0 3px var(--color-hover); }
+.search input { flex: 1; min-width: 0; border: 0 !important; box-shadow: none !important; padding-inline: 0; background: transparent; }
+
+.table { width: 100%; border-collapse: collapse; }
+.priceCol { text-align: end; white-space: nowrap; width: 1%; }
+.row { cursor: pointer; }
+.rowLink {
+  padding: 0; border: 0; background: none; color: inherit;
+  font: inherit; font-weight: 500; text-align: start; cursor: pointer; overflow-wrap: anywhere;
+}
+.rowLink:hover { color: var(--color-gold-dark); text-decoration: underline; }
+
+.backLink {
+  align-self: flex-start; padding: 4px 0; border: 0; background: none;
+  color: var(--color-gold-dark); font: inherit; font-weight: 600; cursor: pointer;
+}
+.backLink:hover { text-decoration: underline; }
+.record { display: grid; grid-template-columns: auto 1fr auto; gap: var(--space-4); align-items: start; }
+.recordIcon {
+  display: inline-grid; place-items: center; width: 52px; height: 52px; border-radius: 50%;
+  background: var(--color-hover); color: var(--color-gold-dark); border: 1px solid var(--color-gold);
+}
+.recordBody { min-width: 0; }
+.facts { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-6); margin: var(--space-3) 0 0; }
+.facts dt { font-size: var(--fs-small); color: var(--color-text-secondary); }
+.facts dd { margin: 0; font-weight: 600; }
+.actions { display: flex; flex-direction: column; gap: var(--space-2); }
+
+.form { display: flex; flex-direction: column; gap: var(--space-4); max-width: 640px; }
+.field { display: flex; flex-direction: column; gap: 6px; }
+.field label { font-weight: 600; }
+.money { display: flex; align-items: center; gap: var(--space-2); max-width: 240px; }
+.money span { color: var(--color-text-secondary); font-weight: 600; }
+.money input { flex: 1; min-width: 0; }
+.fieldError { margin: 0; color: var(--color-danger-700); font-size: var(--fs-small); }
+.formActions { display: flex; flex-wrap: wrap; gap: var(--space-3); padding-top: var(--space-2); }
+
+@media (max-width: 700px) {
+  .card { padding: var(--space-4); }
+  .search { max-width: none; }
+  .table thead { display: none; }
+  .table, .table tbody, .table tr, .table td { display: block; width: 100%; }
+  .table tr { padding: var(--space-3) 0; border-bottom: 1px solid var(--color-border); }
+  .table tr:last-child { border-bottom: 0; }
+  .table td { padding: 2px 0; border: 0; text-align: start; }
+  .priceCol { width: auto; }
+  .record { grid-template-columns: auto 1fr; }
+  .actions { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; }
+  .formActions > * { flex: 1; }
+}

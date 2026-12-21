@@ -11,8 +11,9 @@ import settings from "./strings/settings.he";
 import locks from "./strings/locks.he";
 import app from "./strings/app.he";
 import home from "./strings/home.he";
+import catalog from "./strings/catalog.he";
 
-const dictionary = { common, auth, settings, locks, app, home };
+const dictionary = { common, auth, settings, locks, app, home, catalog };
 
 const readPath = (key) => String(key).split(".").reduce(
   (value, part) => (value && Object.prototype.hasOwnProperty.call(value, part) ? value[part] : undefined),

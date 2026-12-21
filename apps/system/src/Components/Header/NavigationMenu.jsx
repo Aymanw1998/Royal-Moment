@@ -12,6 +12,8 @@ import styles from './NavigationMenu.module.css';
 
 const LINKS = [
   { to: '/', key: 'app.nav.home', icon: 'home', end: true },
+  { to: '/food-items', key: 'app.nav.foodItems', icon: 'folder' },
+  { to: '/tables', key: 'app.nav.tables', icon: 'menu' },
   { to: '/settings', key: 'app.nav.settings', icon: 'settings' },
 ];
 

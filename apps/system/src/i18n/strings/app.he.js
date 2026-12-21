@@ -3,6 +3,8 @@ const app = {
   nav: {
     label: "תפריט ראשי",
     home: "דף הבית",
+    foodItems: "תפריט אוכל",
+    tables: "סוגי שולחנות",
     settings: "הגדרות",
     open: "פתיחת התפריט",
     close: "סגירת התפריט",
