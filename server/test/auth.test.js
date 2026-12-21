@@ -157,7 +157,42 @@ test("logout: ends this device's session; its refresh cookie no longer works", a
     assert.match(out.setCookie, /refresh=;/);
     assert.equal((await call("/refresh", { cookie: phone.cookie })).status, 401);
     assert.equal((await call("/refresh", { cookie: laptop.cookie })).status, 200, "the other device stays signed in");
-    assert.equal((await call("/logout", {})).status, 401, "signing out needs a token");
+    const nothing = await call("/logout", {});
+    assert.equal(nothing.status, 200, "signing out with nothing to end still succeeds");
+    assert.match(nothing.setCookie, /refresh=;/);
+  } finally { server.close(); }
+});
+
+test("logout by the refresh cookie alone (an access token that expired offline) ends the session", async () => {
+  const { server, login, call, users } = await startApp();
+  try {
+    const phone = await login();
+    const out = await call("/logout", { cookie: phone.cookie });
+    assert.equal(out.status, 200);
+    assert.match(out.setCookie, /refresh=;/);
+    assert.equal((await users.findById("u1")).refreshHashes.length, 0);
+    assert.equal((await call("/refresh", { cookie: phone.cookie })).status, 401);
+  } finally { server.close(); }
+});
+
+test("logout of a user deactivated meanwhile still drops the session", async () => {
+  const { server, login, call, users } = await startApp();
+  try {
+    const phone = await login();
+    await users.update("u1", { active: false });
+    const out = await call("/logout", { token: phone.body.accessToken, cookie: phone.cookie });
+    assert.equal(out.status, 200);
+    assert.equal((await users.findById("u1")).refreshHashes.length, 0);
+  } finally { server.close(); }
+});
+
+test("a forged refresh cookie signs nothing out", async () => {
+  const { server, login, call, users } = await startApp();
+  try {
+    await login();
+    const out = await call("/logout", { cookie: "refresh=not-a-jwt" });
+    assert.equal(out.status, 200);
+    assert.equal((await users.findById("u1")).refreshHashes.length, 1);
   } finally { server.close(); }
 });
 

@@ -50,6 +50,15 @@ const isSameOrigin = (req, origin) => {
   }
 };
 
+// HTML-escapes text in request bodies, except under /api/auth: passwords must
+// reach bcrypt as typed (admin:create hashes the raw password), and nothing
+// the auth routes receive is stored as text.
+const cleanText = xss();
+function cleanBody(req, res, next) {
+  if (/^\/api\/auth(\/|$)/i.test(req.path || "")) return next();
+  return cleanText(req, res, next);
+}
+
 function createApp() {
   const app = express();
   const origins = allowedOrigins();
@@ -87,7 +96,7 @@ function createApp() {
   app.use(cookieParser());
   app.use(helmet({ frameguard: false, crossOriginResourcePolicy: false }));
   app.use(mongoSanitize()); // no $-operators from request bodies or queries
-  app.use(xss());
+  app.use(cleanBody);
   // Names each request and keeps its error for two minutes.
   app.use('/api', recentErrors.middleware);
   if (process.env.NODE_ENV === 'development') app.use(morgan('dev'));
@@ -158,4 +167,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { createApp, start, cacheHeaders };
+module.exports = { createApp, start, cacheHeaders, cleanBody };

@@ -8,6 +8,7 @@ import { dropDevicePush } from '../../pwa/pushOptIn';
 import { getClientId } from '../../locks/clientId';
 import { clearTraffic, wrapTraffic } from './traffic';
 import { clearSignOutPending, finishPendingSignOut } from '../../utils/pendingSignOut';
+import { forgetSessionUser } from '../../utils/session';
 
 export const API_BASE_URL = '/api';
 // The server's answers that the session is over: sign in again.
@@ -74,6 +75,7 @@ function hardResetToLogin() {
     localStorage.setItem('LOGOUT_BROADCAST', String(Date.now()));
     localStorage.removeItem('accessToken');
     localStorage.removeItem('accessTokenExp');
+    forgetSessionUser();
     sessionStorage.clear();
   } catch (_) {}
   window.location.assign('/login');

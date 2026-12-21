@@ -1,48 +1,28 @@
-// const ErrorResponse = require('../utils/errorResponse');
+// The last error handler: every error leaves in the API's shape
+// { ok: false, code, message }, in Hebrew, with the right status. The error's
+// own text (often English, sometimes naming paths) is logged, never sent.
+const { logWithSource } = require('./logger');
 
-//for validation errore includes mongodn error ,400-500 errors
-// instad of using joi-lib 
-const errorHandler = (err, req, res, next) => {
-    let error = { ...err };
-    error.message = err.message;
+const BAD_REQUEST = 'הבקשה אינה תקינה';
 
-    // Log to console for dev
-    if (process.env.NODE_ENV !== 'production') {
-        console.log('name:::', err.name);
-        console.log(err);
-    }
-
-    // Mongoose bad ObjectId
-    if (err.name === 'CastError') {
-        const message = `Resource not found by id of : ${err.value}`;
-        error = new Error(message, 404);
-    }
-
-    // Mongoose duplicate key
-    let message;
-    if (err.code === 11000) {
-        if (err.keyPattern.email)
-            message = `Duplicate field value entered of email`;
-        else if (err.keyPattern.tz)
-            message = `Duplicate field value entered of usename`;
-        else
-            message = `Duplicate field value`;
-        error = new Error(message, 400);
-    }
-
-    // Mongoose validation error
-    if (err.name === 'ValidationError') {
-        const message = Object.values(err.errors).map(val => val.message);
-        error = new Error(message, 400);
-    }
-
-    // A file system error names paths on the server: never to the visitor.
-    if (err.syscall) error = { statusCode: 500, message: 'Server Error' };
-
-    res.status(error.statusCode || 500).json({
-        success: false,
-        error: error.message || 'Server Error'
-    });
+function describe(err) {
+  if (err?.name === 'CastError') return [404, 'NOT_FOUND', 'הפריט לא נמצא'];
+  if (err?.code === 11000) return [409, 'DUPLICATE', 'כבר קיים פריט עם הערך הזה'];
+  if (err?.name === 'ValidationError') return [400, 'INVALID', BAD_REQUEST];
+  const status = Number(err?.status || err?.statusCode);
+  if (status >= 400 && status < 500) {
+    const code = err?.type === 'entity.parse.failed' ? 'BAD_JSON' : status === 404 ? 'NOT_FOUND' : 'BAD_REQUEST';
+    return [status, code, BAD_REQUEST];
+  }
+  return [500, 'SERVER_ERROR', 'אירעה שגיאה בשרת. נסו שוב'];
 }
+
+const errorHandler = (err, req, res, next) => {
+  const [status, code, message] = describe(err);
+  if (status >= 500) logWithSource('errorHandler', err);
+  else if (process.env.NODE_ENV !== 'production') console.log('errorHandler:', code, err?.message);
+  if (res.headersSent) return next(err);
+  return res.status(status).json({ ok: false, code, message });
+};
 
 module.exports = errorHandler;

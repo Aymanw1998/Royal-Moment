@@ -59,3 +59,20 @@ test("security headers are set and the server does not name itself", async () =>
   assert.equal(res.headers.get("x-powered-by"), null);
   assert.equal(res.headers.get("x-content-type-options"), "nosniff");
 });
+
+test("request bodies to /api/auth are not rewritten by the HTML cleaner (a password with < stays as typed)", () => {
+  const { cleanBody } = require("../server");
+  const run = (path) => {
+    const req = { path, originalUrl: path, url: path, body: { password: "Ab<cd>ef&1" }, query: {}, params: {} };
+    cleanBody(req, {}, () => {});
+    return req.body.password;
+  };
+  assert.equal(run("/api/auth/login"), "Ab<cd>ef&1");
+  assert.notEqual(run("/api/push/settings"), "Ab<cd>ef&1", "other routes are still cleaned");
+});
+
+test("bad JSON gets the API's Hebrew error shape", async () => {
+  const res = await fetch(base + "/api/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: "{bad" });
+  assert.equal(res.status, 400);
+  assert.deepEqual(await res.json(), { ok: false, code: "BAD_JSON", message: "הבקשה אינה תקינה" });
+});

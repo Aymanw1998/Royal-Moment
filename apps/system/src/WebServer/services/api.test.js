@@ -47,12 +47,17 @@ test('a forbidden operation rejects the request without logging the user out', a
 
 test.each(['NO_TOKEN', 'TOKEN_INVALID', 'USER_NOT_FOUND', 'SESSION_ENDED'])('a 401 %s ends the session and opens the sign-in page', async (code) => {
   sessionStorage.setItem('draft', 'x');
+  localStorage.setItem('user_id', 'u1');
+  localStorage.setItem('user_tz', '123456782');
+  localStorage.setItem('user_name', 'דנה כהן');
   api.defaults.adapter = (config) => rejectRequest(config, 401, code);
 
   await expect(api.get('/profile')).rejects.toMatchObject({ response: { status: 401 } });
 
   expect(localStorage.getItem('accessToken')).toBeNull();
   expect(sessionStorage.getItem('draft')).toBeNull();
+  // Who was signed in does not stay on a shared device either.
+  ['user_id', 'user_tz', 'user_name'].forEach((key) => expect(localStorage.getItem(key)).toBeNull());
   expect(window.location.assign).toHaveBeenCalledWith('/login');
 });
 

@@ -114,9 +114,18 @@ function createAuthController({ users = UserModelDef, mailer = require("../../ut
     return res.status(200).json({ ok: true, accessToken: signAccessToken({ id, cv }), accessExpMs: computeAccessExpMsFromNow(), user: publicUser(user) });
   });
 
+  // Public: a device whose access token expired (offline, or a user deactivated
+  // meanwhile) can still end its session. The refresh cookie names the session;
+  // a cookie that does not verify ends nothing. The cookie is always cleared.
   const logout = guard("logout", async (req, res) => {
     const token = text(req.cookies?.refresh);
-    if (token) await endSession(users, req.actor.id, sha256(token));
+    let payload = null;
+    try {
+      payload = token ? jwt.verify(token, process.env.JWT_REFRESH_SECRET, { algorithms: ["HS256"] }) : null;
+    } catch {
+      payload = null;
+    }
+    if (payload?.id) await endSession(users, String(payload.id), sha256(token));
     clearRefreshCookie(res);
     return res.status(200).json({ ok: true });
   });
