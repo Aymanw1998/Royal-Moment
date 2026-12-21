@@ -2,7 +2,9 @@ const express = require("express");
 const { randomInt } = require("node:crypto");
 const { editorStamp, holderOf } = require("../../middleware/lockGuard");
 const { normalizeBooking, canTransition, lockedView, daysOf, neighbourDays, overlaps, hasEnded,
-  completeFinished, withTotals, withPayments, TAKES_TIME, isDate } = require("../../services/bookings");
+  completeFinished, withTotals, withPayments, TAKES_TIME, isDate, signedView } = require("../../services/bookings");
+const { documentHtml, logoDataUrl } = require("../../services/bookingDocument");
+const { renderReportPdf } = require("../../services/renderReportPdf");
 const { bookingWrites, route, invalid, refuse, Refusal } = require("./bookingWrites");
 const { mountPayments, paymentList } = require("../Payments/Payments.route");
 const { BookingModelDef } = require("./Booking.model");
@@ -55,7 +57,8 @@ function alertsOf(rows, all, now) {
 }
 
 function createBookingsRouter(deps) {
-  const { model, settings, payments, protect, bin, random = () => randomInt(100000, 1000000) } = deps;
+  const { model, settings, payments, protect, bin, random = () => randomInt(100000, 1000000),
+    renderPdf = renderReportPdf, logo = logoDataUrl } = deps;
   const router = express.Router();
   router.use(...protect);
   const operations = bookingWrites(deps);
@@ -157,6 +160,7 @@ function createBookingsRouter(deps) {
       refuse(409, "LOCKED_FIELDS", "לא ניתן לשנות מחירים, פריטים או מועד באירוע שהושלם או בוטל");
     }
     if (changing && current.status === "cancelled") Object.assign(patch, { cancellation: null, cancelReason: null, cancelledAt: null });
+    if (current.signature && signedView(current) !== signedView({ ...current, ...patch })) patch.signature = null;
     await reserve({ ...patch, _id: current._id }, async () => {
       res.json({ ok: true, booking: await save(req, current, patch, rows) });
     });
@@ -171,6 +175,29 @@ function createBookingsRouter(deps) {
     if (!Number.isSafeInteger(retainedAmount) || retainedAmount < 0) invalid("retainedAmount", "הסכום שנשאר לעסק אינו תקין");
     const patch = { status: "cancelled", cancelReason: reason, cancelledAt: now(), cancellation: { retainedAmount } };
     res.json({ ok: true, booking: await save(req, current, patch, rows) });
+  }));
+
+  // The document for the customer to sign, as a PDF.
+  router.get("/:id/document", route(async (req, res) => {
+    const booking = await load(req.params.id);
+    const html = documentHtml(booking, await payments.listFor(String(booking._id)), { logo: await logo(), now: now() });
+    let pdf;
+    try { pdf = await renderPdf({ html }); } catch (err) {
+      if (err.code === "PDF_UNAVAILABLE") refuse(503, "PDF_UNAVAILABLE", "לא ניתן להפיק PDF בשרת כרגע. פנו למי שמתחזק את המערכת");
+      refuse(500, "PDF_FAILED", "הפקת המסמך נכשלה, נסו שוב");
+    }
+    res.set({ "Content-Type": "application/pdf", "Content-Disposition": `inline; filename="event-${booking.bookingNumber}.pdf"`, "Cache-Control": "no-store" });
+    res.send(pdf);
+  }));
+
+  // The customer's signature, drawn on screen: a PNG, kept with the event.
+  router.post("/:id/signature", write(async (req, res, current, rows) => {
+    const { image } = req.body || {};
+    if (typeof image !== "string" || !/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(image) || image.length > 90000) {
+      invalid("image", "יש לחתום במסגרת לפני האישור");
+    }
+    const signature = { image, signedAt: now().toISOString(), signedBy: req.actor.id };
+    res.json({ ok: true, booking: await save(req, current, { signature }, rows) });
   }));
 
   router.post("/:id/duplicate", route(async (req, res) => {

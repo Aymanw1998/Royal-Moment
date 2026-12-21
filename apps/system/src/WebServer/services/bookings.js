@@ -1,5 +1,5 @@
 import api from "./api";
-import { call } from "./serviceError";
+import { call, serviceError } from "./serviceError";
 
 const base = "/bookings";
 export const listBookings = (params) => call(() => api.get(base, { params }));
@@ -9,3 +9,16 @@ export const bookingAction = (id, method, suffix, body) => call(() =>
   api.request({ method, url: base + "/" + id + suffix, data: body }));
 // The bell: { upcoming: the next 3 events, unpaid: past events with a balance left }.
 export const getAlerts = () => call(() => api.get(base + "/alerts"));
+// The event's document for the customer to sign, as a PDF Blob. A refusal
+// comes back as JSON inside a Blob: read it for the Hebrew message.
+export async function getBookingDocument(id) {
+  try {
+    return (await api.get(base + "/" + id + "/document", { responseType: "blob" })).data;
+  } catch (err) {
+    const data = err?.response?.data;
+    if (data && typeof data.text === "function") {
+      try { err.response.data = JSON.parse(await data.text()); } catch { err.response.data = {}; }
+    }
+    throw serviceError(err);
+  }
+}

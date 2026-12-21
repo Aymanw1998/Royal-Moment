@@ -26,3 +26,4 @@
 @media (max-width: 1050px) { .editor { grid-template-columns: minmax(0,1fr); } .editor aside { position: static; } }
 @media (max-width: 700px) { .line { grid-template-columns: 1fr 1fr; } .line > :first-child { grid-column: 1 / -1; } }
 @media print { .page :is(button,a,select), .page .actions, :global(#main-menu) { display: none; } .card { break-inside: avoid; box-shadow: none; } }
+.signPad { display: block; width: 100%; max-width: 600px; aspect-ratio: 3 / 1; background: #fff; border: 1px dashed var(--color-primary, #D5B36D); border-radius: var(--radius-button, 8px); touch-action: none; cursor: crosshair; }

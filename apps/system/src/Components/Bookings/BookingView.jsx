@@ -8,6 +8,7 @@ import { ask } from "../Provides/confirmBus";
 import { Field, Notice, Summary, methods, oldMethods, types, paid, sections, statuses, terms } from "./BookingParts";
 import { bookingPath, isBookingId } from "../../utils/bookingPath";
 import BookingStatus from "./BookingStatus";
+import BookingDocument from "./BookingDocument";
 import s from "./Bookings.module.css";
 
 function ActionForm({ booking, action, close, run, error, busy, reload }) {
@@ -115,13 +116,14 @@ export default function BookingView() {
           {["draft","pending","approved"].filter((status) => status !== b.status).map((status) => <option key={status} value={status}>{statuses[status]}</option>)}
         </select>}
         <button className={s.secondary} disabled={busy} onClick={() => run("post", "/duplicate")}>שכפול</button>
-        <button className={s.secondary} onClick={() => window.print()}>הדפסה</button>
+        <button className={s.secondary} onClick={() => start({ document: true })}>מסמך (לחתימת לקוח)</button>
         {!cancelled && b.status !== "completed" && <button className={s.secondary} onClick={() => start({ cancel: true })}>ביטול אירוע</button>}
         <button className={s.danger} disabled={busy} onClick={remove}>מחיקה</button>
       </div>}
       {!action && <Notice error={error} reload={load} />}
     </div>
-    {action && <ActionForm action={action} booking={b} run={run} busy={busy} close={close} error={error} reload={close} />}
+    {action?.document && <BookingDocument booking={b} run={run} busy={busy} close={close} error={error} reload={close} />}
+    {action && !action.document && <ActionForm action={action} booking={b} run={run} busy={busy} close={close} error={error} reload={close} />}
     <section className={s.card}><h2>תשלומים</h2>
       {!payments.length && <p className={s.muted}>טרם נרשמו תשלומים</p>}
       {payments.map((p) => <div key={p.id} className={s.head}>

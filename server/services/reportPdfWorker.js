@@ -1,6 +1,6 @@
 // Runs in a dedicated process; no database, credentials, URLs or mail access.
 // Gets { html } (a whole document) and answers with the PDF, A4. Scripts are
-// off and every request but an inline PNG is refused.
+// off and every request but an inline PNG or font is refused.
 const fs = require("node:fs");
 let browser, stopping = false;
 async function stop() { stopping = true; try { await browser?.close(); } finally { process.exit(0); } }
@@ -16,7 +16,7 @@ process.on("message", async (message) => {
     const page = await browser.newPage();
     await page.setJavaScriptEnabled(false);
     await page.setRequestInterception(true);
-    page.on("request", (request) => request.url().startsWith("data:image/png;base64,") ? request.continue() : request.abort());
+    page.on("request", (request) => /^data:(image\/png|font\/woff2);base64,/.test(request.url()) ? request.continue() : request.abort());
     if (typeof message.html !== "string" || !message.html) throw new Error("no html");
     await page.setContent(message.html, { waitUntil: "load", timeout: 20000 });
     const pdf = await page.pdf({ format: "A4", printBackground: true, preferCSSPageSize: true, timeout: 60000,

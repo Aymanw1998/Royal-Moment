@@ -160,6 +160,14 @@ function canTransition(from, to) {
 }
 
 // Changing these is refused once a booking is completed or cancelled.
+// What the customer signs: when it changes, an on-screen signature no longer stands.
+const signedView = (b) => JSON.stringify([
+  [b.customer?.fullName, b.customer?.phone, b.customer?.phone2 || ""],
+  [b.event?.typeName, b.event?.date, b.event?.startTime, b.event?.endTime, b.event?.guests ?? null],
+  LINE_KINDS.map((k) => (b[k] || []).map((l) => [l.description, l.quantity, l.unitPrice])),
+  [b.pricing?.hallPrice || 0, b.pricing?.discountType, b.pricing?.discountValue || 0, b.pricing?.vatIncluded, b.pricing?.vatRate],
+  b.terms?.customerNotes || "",
+]);
 const lockedView = (b) => JSON.stringify({
   lines: LINE_KINDS.map((k) => (b[k] || []).map((l) => [l.description, l.quantity, l.unitPrice])),
   pricing: [b.pricing?.discountType, b.pricing?.discountValue, b.pricing?.vatIncluded, b.pricing?.vatRate],
@@ -191,6 +199,9 @@ function toClient(doc, now = new Date()) {
   if (!doc) return null;
   const { _id, requestId, ...rest } = doc; // eslint-disable-line no-unused-vars
   if (!rest.cancellation) { delete rest.cancellation; delete rest.cancelReason; delete rest.cancelledAt; }
+  // The signature image stays on the server (it goes into the document only).
+  if (rest.signature?.signedAt) rest.signature = { signedAt: rest.signature.signedAt, signedBy: rest.signature.signedBy || "" };
+  else delete rest.signature;
   return { id: String(_id), ...rest, pastDate: ["draft", "pending"].includes(doc.status) && hasEnded(doc.event, now) };
 }
 
@@ -208,6 +219,6 @@ async function completeFinished({ model, now = () => new Date(), holderOf = asyn
 
 module.exports = {
   withPayments,
-  normalizeBooking, overlaps, daysOf, neighbourDays, canTransition, lockedView, hasEnded, withTotals, toClient, completeFinished,
+  normalizeBooking, overlaps, daysOf, neighbourDays, canTransition, lockedView, signedView, hasEnded, withTotals, toClient, completeFinished,
   TAKES_TIME, STATUSES, LINE_KINDS, isDate,
 };

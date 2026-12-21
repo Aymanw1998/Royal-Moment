@@ -10,8 +10,8 @@ jest.mock("../../WebServer/services/settings", () => ({ getSettings: async () =>
   vat: { rate: 18, included: true }, hallPrice: 500000, eventTypes: [{ id: "brit", name: "ברית" }],
 }) }));
 jest.mock("../../WebServer/services/catalog", () => ({ catalogApi: () => ({ list: async () => [] }) }));
-jest.mock("../../WebServer/services/bookings", () => ({ saveBooking: jest.fn(), getBooking: jest.fn(), bookingAction: jest.fn() }));
-const { saveBooking, getBooking, bookingAction } = require("../../WebServer/services/bookings");
+jest.mock("../../WebServer/services/bookings", () => ({ saveBooking: jest.fn(), getBooking: jest.fn(), bookingAction: jest.fn(), getBookingDocument: jest.fn() }));
+const { saveBooking, getBooking, bookingAction, getBookingDocument } = require("../../WebServer/services/bookings");
 const BookingForm = require("./BookingForm").default;
 const BookingView = require("./BookingView").default;
 const BookingEditRoute = require("./BookingEditRoute").default;
@@ -165,4 +165,46 @@ test("record a payment: type, method, amount, date, then the optional reference 
   await typeInto(q('[name="amount"]'), "50");
   await press("שמירת תשלום");
   expect(bookingAction).toHaveBeenCalledWith("a".repeat(24), "post", "/payments", expect.objectContaining({ type: "deposit", method: "credit", amount: 5000 }));
+});
+
+test("the document for the customer to sign: no print button; open the PDF, or sign on screen and save", async () => {
+  getBooking.mockResolvedValue(stored());
+  bookingAction.mockResolvedValue({ ok: true });
+  await open("/bookings/346880");
+  expect(view.container.textContent).not.toContain("הדפסה");
+  await press("מסמך (לחתימת לקוח)");
+  expect(view.container.textContent).toContain("טרם נחתם");
+
+  const tab = { location: null, close: jest.fn() };
+  const opened = jest.spyOn(window, "open").mockReturnValue(tab);
+  global.URL.createObjectURL = jest.fn(() => "blob:doc");
+  getBookingDocument.mockResolvedValue(new Blob(["%PDF"], { type: "application/pdf" }));
+  await press("פתיחת PDF");
+  expect(getBookingDocument).toHaveBeenCalledWith("a".repeat(24));
+  expect(tab.location).toBe("blob:doc");
+  opened.mockRestore();
+
+  const ctx = { beginPath: jest.fn(), moveTo: jest.fn(), lineTo: jest.fn(), stroke: jest.fn(), clearRect: jest.fn(), lineWidth: 0, lineCap: "", strokeStyle: "" };
+  jest.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx);
+  jest.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue("data:image/png;base64,AAAA");
+  await press("חתימה במסך");
+  await press("אישור חתימה");
+  expect(q('[role="alert"]').textContent).toBe("יש לחתום במסגרת לפני האישור");
+  expect(bookingAction).not.toHaveBeenCalled();
+  const pad = q("canvas");
+  pad.getBoundingClientRect = () => ({ left: 0, top: 0, width: 600, height: 200 });
+  const { act } = require("react");
+  for (const [type, x, y] of [["pointerdown", 10, 10], ["pointermove", 60, 40], ["pointerup", 60, 40]]) {
+    await act(async () => { pad.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: x, clientY: y })); });
+  }
+  await press("אישור חתימה");
+  expect(bookingAction).toHaveBeenCalledWith("a".repeat(24), "post", "/signature", expect.objectContaining({ image: "data:image/png;base64,AAAA", baseVersion: "v1" }));
+  jest.restoreAllMocks();
+});
+
+test("a signed event says when it was signed", async () => {
+  getBooking.mockResolvedValue(stored({ signature: { signedAt: "2026-12-21T16:42:00Z" } }));
+  await open("/bookings/346880");
+  await press("מסמך (לחתימת לקוח)");
+  expect(view.container.textContent).toContain("נחתם במסך ב-21.12.2026 18:42");
 });
