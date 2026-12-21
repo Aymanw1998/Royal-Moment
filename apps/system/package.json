@@ -1,5 +1,5 @@
 {
-  "name": "tamheed-system",
+  "name": "royal-moment-system",
   "version": "0.1.0",
   "private": true,
   "dependencies": {
@@ -48,7 +48,7 @@
       "node_modules/(?!(@dicebear)/)"
     ]
   },
-  "proxy": "http://localhost:5000",
+  "proxy": "http://localhost:5001",
   "browserslist": {
     "production": [
       ">0.2%",
