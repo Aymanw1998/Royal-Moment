@@ -116,6 +116,10 @@ function createApp() {
   app.use('/api/users', require('./Entities/Users/Users.route'));
   app.use('/api/settings', require('./Entities/Settings/Settings.route'));
   app.use('/api/dashboard', require('./Entities/Dashboard/Dashboard.route'));
+  const { mountCatalog } = require('./Entities/Catalog/Catalog.route');
+  const { FoodItemModel, TableModel } = require('./Entities/Catalog/Catalog.model');
+  app.use('/api/food-items', mountCatalog('food-item', FoodItemModel));
+  app.use('/api/tables', mountCatalog('table', TableModel));
   app.use('/api/me', require('./Entities/Me/Me.route'));
   app.use('/api', (req, res) => res.status(404).json({ ok: false, code: 'NOT_FOUND', message: 'הכתובת לא נמצאה' }));
 
@@ -134,6 +138,8 @@ const INDEXES = [
   ['LiveTicket', () => require('./Entities/Live/LiveTicket.model').ensureLiveTicketIndexes()],
   ['LiveEvent', () => require('./Entities/Live/LiveEvent.model').ensureLiveEventIndexes()],
   ['PushSubscriptions', () => require('./Entities/Push/PushSubscription.model').ensurePushSubscriptionIndexes()],
+  ['FoodItems', () => require('./Entities/Catalog/Catalog.model').FoodItemModel.ensureIndexes()],
+  ['Tables', () => require('./Entities/Catalog/Catalog.model').TableModel.ensureIndexes()],
   ['ErrorLog', () => require('./utils/errorLog').ensureErrorLogIndexes()],
 ];
 
