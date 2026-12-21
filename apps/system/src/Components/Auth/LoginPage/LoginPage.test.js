@@ -76,3 +76,8 @@ test("forgot password link goes to /forgot-password", async () => {
   await click(q("a[href='/forgot-password']"));
   expect(text()).toBe("forgot");
 });
+
+test("the sign-in page shows the logo", async () => {
+  const { q } = await open();
+  expect(q("img[alt='ROYAL MOMENT']")).not.toBeNull();
+});

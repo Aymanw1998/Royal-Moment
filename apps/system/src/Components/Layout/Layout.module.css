@@ -1,19 +1,13 @@
 .shell {
   display: flex;
   min-height: 100vh;
-  background: var(--color-bg, #f6f7f9);
-  color: var(--color-text, #1d2433);
+  background:
+    radial-gradient(ellipse at top left, var(--color-accent-50), transparent 55%),
+    var(--color-background);
+  color: var(--color-text-primary);
 }
-.main {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-.page {
-  flex: 1;
-  padding: var(--space-6, 24px);
-}
-@media (max-width: 768px) {
-  .page { padding: var(--space-4, 16px); }
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.page { flex: 1; padding: var(--space-5) var(--space-6) var(--space-6); }
+@media (max-width: 900px) {
+  .page { padding: var(--space-4) var(--space-3); }
 }

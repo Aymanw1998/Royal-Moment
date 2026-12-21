@@ -1,10 +1,11 @@
-// Sign-in with ID number and password. The server's message is shown as it
+// Sign-in with the phone or the ID number, and the password. The server's message is shown as it
 // comes (Hebrew); no connection gets a message of its own.
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useI18n } from '../../../i18n/I18nContext';
 import { login } from '../../../WebServer/services/auth/fuctionsAuth';
 import EyeIcon from '../../UI/EyeIcon';
+import logo from '../../../images/logo.png';
 import styles from './LoginPage.module.css';
 
 export function errorMessage(err, t) {
@@ -46,6 +47,7 @@ export default function LoginPage() {
   return (
     <div className={styles.page}>
       <form className={styles.card} onSubmit={submit} noValidate>
+        <img src={logo} alt={t('common.appName')} className={styles.logo} />
         <h1 className={styles.title}>{t('auth.login.title')}</h1>
 
         <label htmlFor="login-identifier" className={styles.label}>{t('auth.login.identifier')}</label>

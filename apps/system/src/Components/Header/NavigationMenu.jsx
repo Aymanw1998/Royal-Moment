@@ -1,10 +1,11 @@
-// The menu on the right: the pages, and at the bottom who is signed in and
-// the sign-out button. On narrow screens it opens over the page.
+// The menu on the right: the logo, the pages (the current one in a gold pill)
+// and sign-out at the end. On narrow screens it opens over the page.
+// Pages are added here as each stage builds them (no links to empty pages).
 import { useEffect, useRef, useState } from 'react';
 import { NavLink } from 'react-router-dom';
 import { useI18n } from '../../i18n/I18nContext';
-import { getStoredUserName } from '../../utils/session';
 import { logout } from '../../WebServer/services/auth/fuctionsAuth';
+import logo from '../../images/logo.png';
 import Icon from '../UI/Icon';
 import styles from './NavigationMenu.module.css';
 
@@ -15,13 +16,7 @@ const LINKS = [
 
 export default function NavigationMenu({ open = false, onClose = () => {}, pathname = '' }) {
   const { t } = useI18n();
-  const [name, setName] = useState(getStoredUserName);
   const [leaving, setLeaving] = useState(false);
-  useEffect(() => {
-    const update = () => setName(getStoredUserName());
-    window.addEventListener('session-user', update);
-    return () => window.removeEventListener('session-user', update);
-  }, []);
   // A page change closes the menu on a phone (the latest onClose, not a new effect per render).
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -34,25 +29,29 @@ export default function NavigationMenu({ open = false, onClose = () => {}, pathn
 
   return (
     <>
-      {open && <div className={styles.backdrop} onClick={onClose} aria-hidden="true" />}
-      <nav className={`${styles.menu} ${open ? styles.open : ''}`} aria-label={t('app.nav.label')}>
-        <div className={styles.brand}>{t('common.appName')}</div>
+      {open && <div className={styles.backdrop} onClick={onClose} aria-hidden="true" data-testid="menu-backdrop" />}
+      <nav id="main-menu" className={`${styles.menu} ${open ? styles.open : ''}`} aria-label={t('app.nav.label')}>
+        <div className={styles.brand}>
+          <img src={logo} alt={t('common.appName')} className={styles.logo} />
+          <span className={styles.tagline}>{t('app.nav.tagline')}</span>
+          <span className={styles.ornament} aria-hidden="true" />
+        </div>
         <ul className={styles.links}>
           {LINKS.map((link) => (
             <li key={link.to}>
               <NavLink to={link.to} end={link.end} className={({ isActive }) => `${styles.link} ${isActive ? styles.active : ''}`}>
-                <Icon name={link.icon} size={18} />
+                <Icon name={link.icon} size={22} className={styles.icon} />
                 <span>{t(link.key)}</span>
               </NavLink>
             </li>
           ))}
+          <li>
+            <button type="button" className={styles.link} onClick={signOut} disabled={leaving}>
+              <Icon name="logout" size={22} className={styles.icon} />
+              <span>{t('auth.logout')}</span>
+            </button>
+          </li>
         </ul>
-        <div className={styles.footer}>
-          {name && <div className={styles.user}>{name}</div>}
-          <button type="button" className={styles.logout} onClick={signOut} disabled={leaving}>
-            {t('auth.logout')}
-          </button>
-        </div>
       </nav>
     </>
   );

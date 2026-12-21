@@ -1,72 +1,74 @@
+/* The sign-in and password-reset pages: a cream page and a card with a gold edge. */
 .page {
   min-height: 100vh;
   display: grid;
   place-items: center;
-  padding: var(--space-4, 16px);
-  background: var(--color-bg, #f6f7f9);
+  padding: var(--space-4);
+  background:
+    radial-gradient(ellipse at top, var(--color-accent-100), transparent 60%),
+    var(--color-background);
 }
 .card {
-  width: min(380px, 100%);
+  width: min(400px, 100%);
   display: flex;
   flex-direction: column;
-  gap: var(--space-2, 8px);
-  padding: var(--space-6, 24px);
-  background: var(--color-surface, #fff);
-  border: 1px solid var(--color-border, #e3e6ea);
-  border-radius: var(--radius-lg, 12px);
+  gap: var(--space-2);
+  padding: var(--space-6) var(--space-6) var(--space-5);
+  background: var(--color-surface);
+  border: 1px solid var(--color-accent-300);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-lg);
 }
+.logo { display: block; width: 200px; height: auto; margin: 0 auto var(--space-2); }
 .title {
-  margin: 0 0 var(--space-3, 12px);
-  font-size: var(--fs-xl, 20px);
+  margin: 0 0 var(--space-3);
+  font-size: var(--fs-xl);
   text-align: center;
+  color: var(--color-text-primary);
 }
-.label { font-weight: 600; font-size: var(--fs-sm, 14px); }
+.label { font-weight: 600; font-size: var(--fs-sm); color: var(--color-text-secondary); }
 .input {
   width: 100%;
+  min-height: 44px;
   padding: 10px 12px;
-  border: 1px solid var(--color-border, #cfd4da);
-  border-radius: var(--radius-md, 8px);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
   font: inherit;
-  background: var(--color-surface, #fff);
-  color: inherit;
+  background: var(--color-surface-raised);
+  color: var(--color-text-primary);
 }
+.input:focus { border-color: var(--color-accent-500); box-shadow: 0 0 0 3px var(--color-accent-100); }
 .passwordRow { position: relative; }
-.passwordRow .input { padding-inline-end: 40px; }
+.passwordRow .input { padding-inline-end: 44px; }
 .eye {
   position: absolute;
   inset-block: 0;
   inset-inline-end: 4px;
   border: 0;
   background: none;
-  color: inherit;
+  color: var(--color-text-secondary);
   cursor: pointer;
   padding: 0 8px;
 }
-.error {
-  margin: 0;
-  color: var(--color-danger, #b42318);
-  font-size: var(--fs-sm, 14px);
-}
-.success {
-  margin: 0;
-  color: var(--color-success, #027a48);
-  font-size: var(--fs-sm, 14px);
-}
+.error { margin: 0; color: var(--color-danger-700); font-size: var(--fs-sm); }
+.success { margin: 0; color: var(--color-success-700); font-size: var(--fs-sm); }
 .submit {
-  margin-top: var(--space-2, 8px);
+  margin-top: var(--space-3);
+  min-height: 46px;
   padding: 10px;
   border: 0;
-  border-radius: var(--radius-md, 8px);
-  background: var(--color-primary, #1d2433);
-  color: var(--color-on-primary, #fff);
+  border-radius: var(--radius-full);
+  background: var(--color-primary-500);
+  color: var(--color-text-on-primary);
   font: inherit;
-  font-weight: 600;
+  font-size: var(--fs-base);
+  font-weight: 700;
   cursor: pointer;
+  box-shadow: var(--shadow-md);
+  transition: filter var(--dur-fast) ease, transform var(--dur-fast) ease;
 }
+.submit:hover:not(:disabled) { filter: brightness(1.1); }
+.submit:active:not(:disabled) { transform: scale(0.98); }
 .submit:disabled { opacity: 0.6; cursor: default; }
-.link {
-  text-align: center;
-  color: inherit;
-  font-size: var(--fs-sm, 14px);
-}
-.intro { margin: 0 0 var(--space-2, 8px); color: var(--color-text-muted, #5b6575); }
+.link { margin-top: var(--space-2); text-align: center; color: var(--color-link); font-size: var(--fs-sm); }
+.intro { margin: 0 0 var(--space-2); color: var(--color-text-secondary); }

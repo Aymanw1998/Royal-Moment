@@ -1,7 +1,7 @@
 // Sign-in, sign-out and the password.
 const auth = {
   login: {
-    title: "כניסה ל-ROYAL MOMENT",
+    title: "כניסה למערכת",
     identifier: "טלפון או ת.ז",
     password: "סיסמה",
     submit: "כניסה",

@@ -1,0 +1,65 @@
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { I18nProvider } from "../../i18n/I18nContext";
+import { render, click, byText } from "../../testing/render";
+
+jest.mock("react-router-dom", () => jest.requireActual("react-router"));
+jest.mock("../../locks/LiveEventsProvider", () => ({ children }) => children);
+jest.mock("../../WebServer/services/auth/fuctionsAuth", () => ({ logout: jest.fn(() => Promise.resolve()) }));
+const { logout } = require("../../WebServer/services/auth/fuctionsAuth");
+const Layout = require("./Layout").default;
+const { formatToday } = require("../Header/Header");
+
+let view;
+const open = async (path = "/settings") => {
+  view = await render(
+    <I18nProvider>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route element={<Layout />}>
+            <Route path="/" element={<p>home page</p>} />
+            <Route path="/settings" element={<p>settings page</p>} />
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    </I18nProvider>
+  );
+  return (sel) => view.container.querySelector(sel);
+};
+beforeEach(() => { window.localStorage.clear(); window.localStorage.setItem("user_name", "דנה כהן"); jest.clearAllMocks(); });
+afterEach(async () => { await view.unmount(); });
+
+test("the menu: the logo, the pages with the current one marked, the user and sign-out", async () => {
+  const q = await open("/settings");
+  const nav = q("nav[aria-label='תפריט ראשי']");
+  expect(nav.querySelector("img[alt='ROYAL MOMENT']")).not.toBeNull();
+  const links = [...nav.querySelectorAll("a")];
+  expect(links.map((a) => a.textContent)).toEqual(["דף הבית", "הגדרות"]);
+  expect(links[1].getAttribute("aria-current")).toBe("page");
+  expect(links[0].getAttribute("aria-current")).toBeNull();
+  await click(byText(nav, "התנתקות"));
+  expect(logout).toHaveBeenCalled();
+  expect(view.container.textContent).toContain("settings page");
+});
+
+test("the top bar greets the user and shows today's date", async () => {
+  const q = await open("/");
+  const bar = q("header");
+  expect(bar.textContent).toContain("שלום, דנה כהן");
+  expect(bar.textContent).toContain(formatToday(new Date()));
+});
+
+test("formatToday: the Hebrew weekday, day, month name and year (as in the design)", () => {
+  expect(formatToday(new Date(2026, 11, 21, 12))).toBe("שני, 21 בדצמבר 2026");
+  expect(formatToday(new Date(2026, 11, 26, 12))).toBe("שבת, 26 בדצמבר 2026");
+  expect(formatToday(new Date(2027, 0, 3, 12))).toBe("ראשון, 3 בינואר 2027");
+});
+
+test("on a phone the menu button opens and closes the menu", async () => {
+  const q = await open("/");
+  const button = q("button[aria-label='פתיחת התפריט']");
+  expect(button.getAttribute("aria-expanded")).toBe("false");
+  await click(button);
+  expect(button.getAttribute("aria-expanded")).toBe("true");
+  await click(q("[data-testid=menu-backdrop]"));
+  expect(button.getAttribute("aria-expanded")).toBe("false");
+});
