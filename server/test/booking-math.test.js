@@ -94,3 +94,13 @@ test("the screens use the very same file", () => {
   const client = fs.readFileSync(path.join(__dirname, "../../apps/system/src/shared/bookingMath.js"), "utf8");
   assert.equal(client.replace(/^\/\/ GENERATED.*\r?\n/, ""), server, "run: node tools/sync-shared.js");
 });
+
+test("the hall's base price is part of the deal: before the discount and the VAT", () => {
+  const hall = { ...base, foodItems: [line(1, 100000)], tables: [], pricing: { ...base.pricing, hallPrice: 500000, discountType: "percent", discountValue: 10 } };
+  const r = computeBooking(hall);
+  assert.equal(r.summary.hallTotal, 500000);
+  assert.equal(r.summary.subtotal, 600000);
+  assert.equal(r.summary.discount, 60000);
+  assert.equal(r.summary.total, 540000);
+  assert.equal(computeBooking({ ...base, pricing: { ...base.pricing } }).summary.hallTotal, 0);
+});

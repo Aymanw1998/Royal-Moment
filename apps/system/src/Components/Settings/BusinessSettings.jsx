@@ -6,10 +6,11 @@ import { useEffect, useRef, useState } from "react";
 import { useI18n } from "../../i18n/I18nContext";
 import { getSettings, saveSettings } from "../../WebServer/services/settings";
 import styles from "./SettingsForm.module.css";
+import { moneyInput, parseMoney } from "../../utils/money";
 
 const KEYS = {
   business: ["business"],
-  money: ["vat", "paymentMethods"],
+  money: ["vat", "hallPrice", "paymentMethods"],
   eventTypes: ["eventTypes"],
   documentTexts: ["documentTexts"],
   reminders: ["reminders"],
@@ -17,7 +18,7 @@ const KEYS = {
 // The fields each tab shows its own errors for; any other refusal is shown above the button.
 const INLINE = {
   business: ["business"],
-  money: ["vat.rate", "paymentMethods"],
+  money: ["vat.rate", "hallPrice", "paymentMethods"],
   eventTypes: ["eventTypes"],
   documentTexts: ["documentTexts"],
   reminders: ["reminders.daysBefore"],
@@ -31,12 +32,15 @@ const TEXTS = ["dealTerms", "paymentTerms", "cancellationTerms", "fixedNotes"];
 const fieldId = (field) => `settings-${field.replace(/\./g, "-")}`;
 const pickKeys = (settings, keys) => Object.fromEntries(keys.map((k) => [k, settings[k]]));
 
-// What a tab sends: its draft, with the VAT rate as a number.
+// What a tab sends: its draft, with the VAT rate as a number and the hall's
+// price in agorot (shown in shekels).
 function toPatch(section, draft) {
   if (section !== "money") return draft;
   const rate = String(draft.vat.rate).trim();
-  return { ...draft, vat: { ...draft.vat, rate: rate === "" ? null : Number(rate) } };
+  const hall = parseMoney(draft.hallPrice);
+  return { ...draft, vat: { ...draft.vat, rate: rate === "" ? null : Number(rate) }, hallPrice: hall === null ? draft.hallPrice : hall };
 }
+const shownMoney = (part) => ({ ...part, hallPrice: moneyInput(part.hallPrice ?? 0) });
 
 export default function BusinessSettings({ section, onDirty = () => {} }) {
   const { t } = useI18n();
@@ -56,7 +60,8 @@ export default function BusinessSettings({ section, onDirty = () => {} }) {
     getSettings()
       .then((settings) => {
         if (!alive) return;
-        const part = pickKeys(settings, KEYS[section]);
+        const picked = pickKeys(settings, KEYS[section]);
+        const part = section === "money" ? shownMoney(picked) : picked;
         setDraft(part);
         setBaseline(JSON.stringify(part));
       })
@@ -81,11 +86,15 @@ export default function BusinessSettings({ section, onDirty = () => {} }) {
 
   const submit = async (event) => {
     event.preventDefault();
+    if (section === "money" && parseMoney(draft.hallPrice) === null) {
+      setError({ field: "hallPrice", message: t("settings.business.money.hallPriceInvalid") });
+      return;
+    }
     setStatus("saving");
     setError(null);
     try {
       const saved = pickKeys(await saveSettings(toPatch(section, draft)), keys);
-      const shown = section === "money" ? { ...saved, vat: { ...saved.vat } } : saved;
+      const shown = section === "money" ? shownMoney({ ...saved, vat: { ...saved.vat } }) : saved;
       setDraft(shown);
       setBaseline(JSON.stringify(shown));
       setStatus("saved");
@@ -121,6 +130,13 @@ export default function BusinessSettings({ section, onDirty = () => {} }) {
             <input {...inputProps("vat.rate")} name="rate" type="number" min="0" max="100" step="0.01" dir="ltr"
               value={draft.vat.rate} onChange={(e) => update({ vat: { ...draft.vat, rate: e.target.value } })} />
             {fieldError("vat.rate")}
+          </div>
+          <div className={styles.field}>
+            <label htmlFor={fieldId("hallPrice")}>{t("settings.business.money.hallPrice")}</label>
+            <input {...inputProps("hallPrice")} name="hallPrice" inputMode="decimal" dir="ltr"
+              value={draft.hallPrice} onChange={(e) => update({ hallPrice: e.target.value })} />
+            <span className={styles.hint}>{t("settings.business.money.hallPriceHint")}</span>
+            {fieldError("hallPrice")}
           </div>
           <div className={styles.field}>
             <span className={styles.hint}>{t("settings.business.money.defaultPrices")}</span>

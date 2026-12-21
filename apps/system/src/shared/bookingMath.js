@@ -68,7 +68,8 @@ function computeBooking(input) {
   var foodTotal = sum(food, lineSum);
   var tablesTotal = sum(tables, lineSum);
   var extrasTotal = sum(extras, lineSum);
-  var subtotal = foodTotal + tablesTotal + extrasTotal;
+  var hallTotal = Math.max(0, Math.round(Number(pricing.hallPrice) || 0)); // the hall's base price
+  var subtotal = hallTotal + foodTotal + tablesTotal + extrasTotal;
   var discount = discountOf(subtotal, pricing);
   var afterDiscount = subtotal - discount;
   var rate = Number(pricing.vatRate) || 0;
@@ -96,7 +97,7 @@ function computeBooking(input) {
   return {
     lines: { foodItems: food, tables: tables, extras: extras },
     summary: {
-      foodTotal: foodTotal, tablesTotal: tablesTotal, extrasTotal: extrasTotal, subtotal: subtotal,
+      hallTotal: hallTotal, foodTotal: foodTotal, tablesTotal: tablesTotal, extrasTotal: extrasTotal, subtotal: subtotal,
       discount: discount, afterDiscount: afterDiscount, beforeVat: beforeVat, vat: vat, total: total,
       deposits: deposits, otherPayments: otherPayments, refunds: refunds, paidNet: paidNet, balance: balance,
     },

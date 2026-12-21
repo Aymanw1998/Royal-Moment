@@ -29,6 +29,7 @@ async function startApp(store = memorySettings(), { signedIn = true } = {}) {
 
 test("defaults: VAT 18% included, the eight event types, reminders 7 and 1 days before", () => {
   assert.deepEqual(DEFAULT_SETTINGS.vat, { rate: 18, included: true });
+  assert.equal(DEFAULT_SETTINGS.hallPrice, 0);
   assert.deepEqual(DEFAULT_SETTINGS.eventTypes.map((t) => t.name), ["חתונה", "אירוסין", "חינה", "יום הולדת", "ברית", "אירוע משפחתי", "אירוע עסקי", "אחר"]);
   assert.deepEqual(DEFAULT_SETTINGS.reminders, { daysBefore: [7, 1] });
   assert.deepEqual(DEFAULT_SETTINGS.paymentMethods, ["cash", "credit", "transfer", "check"]);
@@ -66,7 +67,7 @@ test("bad values → 400 with the field and a Hebrew message, nothing saved", as
   try {
     const cases = [
       [{ vat: { rate: 120 } }, "vat.rate"], [{ vat: { rate: "x" } }, "vat.rate"], [{ vat: { included: "yes" } }, "vat.included"],
-      [{ paymentMethods: [] }, "paymentMethods"], [{ paymentMethods: ["cash", "bitcoin"] }, "paymentMethods"],
+      [{ paymentMethods: [] }, "paymentMethods"], [{ hallPrice: -1 }, "hallPrice"], [{ hallPrice: 10.5 }, "hallPrice"], [{ hallPrice: "x" }, "hallPrice"], [{ paymentMethods: ["cash", "bitcoin"] }, "paymentMethods"],
       [{ eventTypes: [{ name: "חתונה" }, { name: " חתונה " }] }, "eventTypes"], [{ eventTypes: [{ name: "" }] }, "eventTypes"], [{ eventTypes: [] }, "eventTypes"],
       [{ reminders: { daysBefore: [1, 7, 7, 0] } }, "reminders.daysBefore"], [{ reminders: { daysBefore: [61] } }, "reminders.daysBefore"],
       [{ business: { email: "not-mail" } }, "business.email"], [{ business: { name: "א".repeat(201) } }, "business.name"],
@@ -102,4 +103,14 @@ test("unknown keys are ignored; a stored document missing new keys gets their de
   assert.equal(value.business.name, "ישן");
   assert.equal("hacker" in value, false);
   assert.deepEqual(value.reminders, { daysBefore: [7, 1] });
+});
+
+test("the hall's base price is kept in agorot", async () => {
+  const { server, call } = await startApp();
+  try {
+    const res = await call("PUT", { hallPrice: 1500000 });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.settings.hallPrice, 1500000);
+    assert.equal((await call("GET")).body.settings.hallPrice, 1500000);
+  } finally { server.close(); }
 });

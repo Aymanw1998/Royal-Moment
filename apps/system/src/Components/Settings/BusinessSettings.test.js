@@ -8,6 +8,7 @@ jest.mock("../../WebServer/services/settings", () => ({ getSettings: jest.fn(), 
 const SETTINGS = {
   business: { name: "אולם רויאל", address: "", phone: "", email: "", taxId: "" },
   vat: { rate: 18, included: true },
+  hallPrice: 1500000,
   paymentMethods: ["cash", "credit", "transfer", "check"],
   eventTypes: [{ id: "wedding", name: "חתונה" }, { id: "other", name: "אחר" }],
   documentTexts: { dealTerms: "", paymentTerms: "", cancellationTerms: "", fixedNotes: "" },
@@ -56,7 +57,19 @@ test("money: VAT and payment methods; a refused rate is shown next to it", async
   await click(q("input[name=pay-cash]"));
   await click(q("input[name=pay-other]"));
   await save();
-  expect(saveSettings).toHaveBeenLastCalledWith({ vat: { rate: 17, included: true }, paymentMethods: ["credit", "transfer", "check", "other"] });
+  expect(saveSettings).toHaveBeenLastCalledWith({ vat: { rate: 17, included: true }, hallPrice: 1500000, paymentMethods: ["credit", "transfer", "check", "other"] });
+});
+
+test("money: the hall's base price, typed in shekels and saved in agorot", async () => {
+  const q = await open("money");
+  expect(q("input[name=hallPrice]").value).toBe("15000");
+  await typeInto(q("input[name=hallPrice]"), "12,500.50");
+  saveSettings.mockResolvedValueOnce({ ...SETTINGS, hallPrice: 1250050 });
+  await save();
+  expect(saveSettings).toHaveBeenLastCalledWith(expect.objectContaining({ hallPrice: 1250050 }));
+  await typeInto(q("input[name=hallPrice]"), "abc");
+  await save();
+  expect(q("input[name=hallPrice]").getAttribute("aria-invalid")).toBe("true");
 });
 
 test("event types: rename, add and remove; existing ids are kept", async () => {

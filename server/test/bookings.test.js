@@ -96,7 +96,7 @@ test("create: number, type name, settings snapshot, computed summary; text store
     assert.equal(b.bookingNumber, 482913);
     assert.equal(b.status, "pending");
     assert.equal(b.event.typeName, "חתונה");
-    assert.deepEqual(b.pricing, { discountType: "none", discountValue: 0, vatIncluded: true, vatRate: 18 });
+    assert.deepEqual(b.pricing, { hallPrice: 0, discountType: "none", discountValue: 0, vatIncluded: true, vatRate: 18 });
     assert.equal(b.terms.dealTerms, "תנאי עסקה");
     assert.equal(b.terms.customerNotes, "הערה קבועה");
     assert.equal(b.summary.total, 250 * 12000 + 25 * 15000);
@@ -331,6 +331,21 @@ test("paid and balance always come from the recorded payments, even when a store
     }
     assert.equal((await call("GET", "?tab=upcoming&paymentStatus=partial")).body.total, 1);
   } finally { server.close(); }
+});
+
+test("a new booking takes the hall's base price from the settings unless the form sends one", async () => {
+  SETTINGS.hallPrice = 1000000;
+  const { server, call } = await startApp({ numbers: [333333, 444444] });
+  try {
+    const plain = full({ root: { foodItems: [], tables: [] } });
+    const a = (await create(call, plain)).body.booking;
+    assert.equal(a.pricing.hallPrice, 1000000);
+    assert.equal(a.summary.hallTotal, 1000000);
+    assert.equal(a.summary.total, 1000000);
+    const b = (await create(call, { ...plain, event: { ...plain.event, date: "2026-12-28" }, pricing: { ...plain.pricing, hallPrice: 250000 } })).body.booking;
+    assert.equal(b.summary.total, 250000);
+    assert.equal((await create(call, { ...plain, event: { ...plain.event, date: "2026-12-29" }, pricing: { ...plain.pricing, hallPrice: -5 } })).status, 400);
+  } finally { delete SETTINGS.hallPrice; server.close(); }
 });
 
 test("get: a booking can also be read by its booking number (the screens' address)", async () => {

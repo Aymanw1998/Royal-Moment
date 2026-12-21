@@ -69,7 +69,10 @@ function pricingOf(input, settings) {
   const vatIncluded = typeof p.vatIncluded === "boolean" ? p.vatIncluded : settings.vat?.included !== false;
   const vatRate = p.vatRate === undefined || p.vatRate === null || p.vatRate === "" ? Number(settings.vat?.rate ?? 18) : Number(p.vatRate);
   if (!Number.isFinite(vatRate) || vatRate < 0 || vatRate > 100) throw new Invalid("pricing.vatRate", "שיעור המע״מ צריך להיות בין 0 ל-100");
-  return { discountType, discountValue, vatIncluded, vatRate };
+  // The hall's base price: as sent, else the settings' price for a new booking.
+  const hallPrice = p.hallPrice === undefined || p.hallPrice === null || p.hallPrice === "" ? Number(settings.hallPrice) || 0 : p.hallPrice;
+  if (!intIn(hallPrice, 0, MAX_PRICE)) throw new Invalid("pricing.hallPrice", "מחיר האולם לא תקין");
+  return { hallPrice, discountType, discountValue, vatIncluded, vatRate };
 }
 
 // The booking a form sends, checked. draft: only name, phone, date and times

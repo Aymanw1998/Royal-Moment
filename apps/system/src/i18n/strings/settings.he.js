@@ -42,6 +42,9 @@ const settings = {
     details: { name: "שם העסק", address: "כתובת", phone: "טלפון", email: "אימייל", taxId: "מספר עוסק / ח.פ" },
     money: {
       rate: "שיעור מע\"מ (%)",
+      hallPrice: "מחיר האולם – סכום בסיסי (₪)",
+      hallPriceHint: "נכנס לכל הזמנה חדשה, ואפשר לשנות אותו בהזמנה עצמה",
+      hallPriceInvalid: "יש להזין סכום תקין, למשל 15000",
       defaultPrices: "ברירת המחדל למחירים",
       included: "המחירים כוללים מע\"מ",
       methods: "אמצעי תשלום בשימוש",

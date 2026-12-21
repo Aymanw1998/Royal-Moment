@@ -26,7 +26,7 @@ export function Notice({ error, reload }) {
   </div>;
 }
 export function Summary({ summary, compact = false }) {
-  const rows = { foodTotal: "אוכל", tablesTotal: "שולחנות", extrasTotal: "תוספות", subtotal: "לפני הנחה", discount: "הנחה", beforeVat: "לפני מע״מ", vat: "מע״מ" };
+  const rows = { hallTotal: "אולם", foodTotal: "אוכל", tablesTotal: "שולחנות", extrasTotal: "תוספות", subtotal: "לפני הנחה", discount: "הנחה", beforeVat: "לפני מע״מ", vat: "מע״מ" };
   const totals = { total: "סכום העסקה", paidNet: "שולם נטו", balance: summary.balance < 0 ? "להחזר" : "יתרה לתשלום" };
   return <div className={s.summary} aria-live="polite">
     {!compact && Object.entries(rows).map(([k, text]) => <div key={k}><span>{text}</span><bdi>{formatMoney(summary[k])}</bdi></div>)}

@@ -21,12 +21,12 @@ const newRequest = () => window.crypto?.randomUUID?.() || Date.now() + "-" + Mat
 
 function startForm(booking, config, date) {
   const { fixedNotes, ...defaults } = config.documentTexts;
-  const fresh = { vatRate: config.vat.rate, vatIncluded: config.vat.included, discountType: "none", discountValue: 0 };
+  const fresh = { hallPrice: config.hallPrice || 0, vatRate: config.vat.rate, vatIncluded: config.vat.included, discountType: "none", discountValue: 0 };
   const data = booking || { customer: {}, event: { date }, terms: { ...defaults, customerNotes: fixedNotes }, pricing: fresh };
   // A booking stored without some parts (older records) opens with empty ones.
   const { customer = {}, event = {}, terms = {} } = data;
   const pricing = data.pricing || fresh;
-  const value = { customer, event, terms, pricing: { ...pricing,
+  const value = { customer, event, terms, pricing: { ...pricing, hallPrice: moneyInput(pricing.hallPrice || 0),
     discountValue: pricing.discountType === "percent" ? pricing.discountValue : moneyInput(pricing.discountValue) } };
   for (const k of kinds) value[k] = (data[k] || []).map((l) => ({ ...l, unitPrice: moneyInput(l.unitPrice) }));
   return value;
@@ -37,7 +37,7 @@ export function bookingInput(values) {
   const discountValue = pricing.discountType === "none" ? 0 :
     pricing.discountType === "percent" ? Number(pricing.discountValue) : parseMoney(pricing.discountValue);
   const result = { ...values, event: { ...event, guests: event.guests ? Number(event.guests) : null },
-    pricing: { ...pricing, discountValue, vatRate: Number(pricing.vatRate) } };
+    pricing: { ...pricing, hallPrice: parseMoney(pricing.hallPrice), discountValue, vatRate: Number(pricing.vatRate) } };
   for (const k of kinds) result[k] = values[k].map((line) => ({ ...line, quantity: Number(line.quantity), unitPrice: parseMoney(line.unitPrice) }));
   return result;
 }
@@ -105,6 +105,7 @@ export default function BookingForm({ id = null }) {
     if (busy) return;
     if (mathError) return fail(mathError);
     if (input.pricing.discountValue === null) return fail(new Error("יש להזין סכום הנחה תקין"));
+    if (input.pricing.hallPrice === null) return fail(Object.assign(new Error("יש להזין מחיר אולם תקין"), { field: "pricing.hallPrice" }));
     setBusy(true);
     try {
       const status = locked ? booking.status : draft ? "draft" : booking?.status === "approved" ? "approved" : "pending";
@@ -139,6 +140,7 @@ export default function BookingForm({ id = null }) {
         </div></section>
         {kinds.map((k) => <Lines key={k} title={sections[k]} lines={values[k]} catalog={context[k]} locked={locked} change={(rows) => update(k, rows)} />)}
         <fieldset disabled={locked} className={s.card}><h2>מחיר ומע״מ</h2><div className={s.grid}>
+          <Field label="מחיר האולם – סכום בסיסי (₪)" inputMode="decimal" {...field("pricing", "hallPrice")} />
           <Field label="סוג הנחה" options={discounts} value={values.pricing.discountType}
             onChange={(e) => update("pricing", { ...values.pricing, discountType: e.target.value, discountValue: "0" })} />
           {values.pricing.discountType !== "none" && <Field label={discounts[values.pricing.discountType]} inputMode="decimal" {...field("pricing", "discountValue")} />}

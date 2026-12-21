@@ -7,7 +7,7 @@ jest.mock("react-router-dom", () => jest.requireActual("react-router"));
 jest.mock("../../locks/useItemLock", () => () => ({ status: "held" }));
 jest.mock("../../locks/useLiveRefresh", () => jest.fn());
 jest.mock("../../WebServer/services/settings", () => ({ getSettings: async () => ({
-  vat: { rate: 18, included: true }, eventTypes: [{ id: "brit", name: "ברית" }], documentTexts: { fixedNotes: "הערה" },
+  vat: { rate: 18, included: true }, hallPrice: 500000, eventTypes: [{ id: "brit", name: "ברית" }], documentTexts: { fixedNotes: "הערה" },
 }) }));
 jest.mock("../../WebServer/services/catalog", () => ({ catalogApi: () => ({ list: async () => [] }) }));
 jest.mock("../../WebServer/services/bookings", () => ({ saveBooking: jest.fn(), getBooking: jest.fn(), bookingAction: jest.fn() }));
@@ -112,4 +112,17 @@ test("each status has its own colour mark", async () => {
   }
   expect(new Set(Object.values(marks)).size).toBe(5);
   view = await render(<span />);
+});
+
+test("a new booking starts with the hall's base price from the settings, counted in the total", async () => {
+  await open("/bookings/new?date=2030-04-01");
+  expect(q('[name="pricing.hallPrice"]').value).toBe("5000");
+  expect(view.container.textContent).toContain("אולם");
+  const total = [...view.container.querySelectorAll("[aria-live] strong")].find((d) => d.textContent.includes("סכום העסקה"));
+  expect(total.textContent).toContain(formatMoney(500000));
+  await typeInto(q('[name="pricing.hallPrice"]'), "7000");
+  expect(total.textContent).toContain(formatMoney(700000));
+  saveBooking.mockResolvedValue({ booking: { id: "n", bookingNumber: 1 } });
+  await press("שמירת טיוטה");
+  expect(saveBooking.mock.calls.at(-1)[1].pricing.hallPrice).toBe(700000);
 });

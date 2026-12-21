@@ -1,4 +1,4 @@
-// The business settings (one document): business details, VAT, the payment
+// The business settings (one document): business details, VAT, the hall's base price, the payment
 // methods in use, event types, the fixed texts printed on documents and the
 // reminder days. normalizeSettings(current, patch) merges a partial change
 // into the stored settings and checks every value; free text keeps plain text only.
@@ -15,6 +15,7 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DEFAULT_SETTINGS = Object.freeze({
   business: { name: "", address: "", phone: "", email: "", taxId: "" },
   vat: { rate: 18, included: true },
+  hallPrice: 0, // the hall's base price for a new booking, in agorot
   paymentMethods: ["cash", "credit", "transfer", "check"],
   eventTypes: [
     { id: "wedding", name: "חתונה" },
@@ -84,6 +85,12 @@ function vat(current, patch) {
   return out;
 }
 
+function hallPrice(current, patch) {
+  if (patch === undefined) return Number.isInteger(current) ? current : DEFAULT_SETTINGS.hallPrice;
+  if (!Number.isInteger(patch) || patch < 0 || patch > 100000000) throw new Invalid("hallPrice", "מחיר האולם צריך להיות סכום בין 0 ל-1,000,000 ₪");
+  return patch;
+}
+
 function paymentMethods(current, patch) {
   if (patch === undefined) return Array.isArray(current) ? current : [...DEFAULT_SETTINGS.paymentMethods];
   if (!Array.isArray(patch) || !patch.every((m) => PAYMENT_METHODS.includes(m))) throw new Invalid("paymentMethods", "אמצעי תשלום לא מוכר");
@@ -138,6 +145,7 @@ function normalizeSettings(current, patch = {}) {
       value: {
         business: businessDetails(now.business, change.business),
         vat: vat(now.vat, change.vat),
+        hallPrice: hallPrice(now.hallPrice, change.hallPrice),
         paymentMethods: paymentMethods(now.paymentMethods, change.paymentMethods),
         eventTypes: eventTypes(now.eventTypes, change.eventTypes),
         documentTexts: mergeTexts("documentTexts", now.documentTexts, change.documentTexts, MAX_TEXT),
