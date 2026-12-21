@@ -1,22 +1,18 @@
-// The business settings (one document): business details, VAT, the hall's base price, the payment
-// methods in use, event types, the fixed texts printed on documents and the
-// reminder days. normalizeSettings(current, patch) merges a partial change
-// into the stored settings and checks every value; free text keeps plain text only.
+// The business settings (one document): VAT, the hall's base price, the payment
+// methods (fixed: all of them), event types and the reminder days (from a fixed
+// list). normalizeSettings(current, patch) merges a partial change into the
+// stored settings and checks every value; names keep plain text only.
 const crypto = require("crypto");
 const sanitizeHtml = require("sanitize-html");
 
 const PAYMENT_METHODS = ["cash", "credit", "transfer", "check", "other"];
-const MAX_SHORT = 200;
-const MAX_TEXT = 4000;
+const REMINDER_DAYS = [30, 14, 7, 3, 1];
 const MAX_TYPE_NAME = 40;
-const MAX_REMINDERS = 5;
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const DEFAULT_SETTINGS = Object.freeze({
-  business: { name: "", address: "", phone: "", email: "", taxId: "" },
   vat: { rate: 18, included: true },
   hallPrice: 0, // the hall's base price for a new booking, in agorot
-  paymentMethods: ["cash", "credit", "transfer", "check"],
+  paymentMethods: PAYMENT_METHODS,
   eventTypes: [
     { id: "wedding", name: "חתונה" },
     { id: "engagement", name: "אירוסין" },
@@ -27,14 +23,8 @@ const DEFAULT_SETTINGS = Object.freeze({
     { id: "business", name: "אירוע עסקי" },
     { id: "other", name: "אחר" },
   ],
-  documentTexts: { dealTerms: "", paymentTerms: "", cancellationTerms: "", fixedNotes: "" },
   reminders: { daysBefore: [7, 1] },
 });
-
-const LABELS = {
-  "business.name": "שם העסק", "business.address": "הכתובת", "business.phone": "הטלפון", "business.email": "האימייל", "business.taxId": "מספר העוסק",
-  "documentTexts.dealTerms": "תנאי העסקה", "documentTexts.paymentTerms": "תנאי התשלום", "documentTexts.cancellationTerms": "תנאי הביטול", "documentTexts.fixedNotes": "ההערות הקבועות",
-};
 
 class Invalid extends Error {
   constructor(field, message) { super(message); this.field = field; }
@@ -50,23 +40,6 @@ const decode = (text) => text
 function plainText(value) {
   const typed = decode(String(value).replace(/\r\n/g, "\n"));
   return decode(sanitizeHtml(typed, { allowedTags: [], allowedAttributes: {} })).replace(/[ \t]+\n/g, "\n").replace(/ {2,}/g, " ").trim();
-}
-
-function text(field, value, max) {
-  if (typeof value !== "string") throw new Invalid(field, `${LABELS[field]} צריך להיות טקסט`);
-  const clean = max === MAX_TEXT ? plainText(value) : plainText(value).replace(/\s+/g, " ");
-  if (clean.length > max) throw new Invalid(field, `${LABELS[field]} ארוך מדי (עד ${max} תווים)`);
-  return clean;
-}
-
-function mergeTexts(section, current, patch, max) {
-  const out = { ...DEFAULT_SETTINGS[section], ...(isObject(current) ? current : {}) };
-  if (patch === undefined) return out;
-  if (!isObject(patch)) throw new Invalid(section, "ערך לא תקין");
-  for (const key of Object.keys(DEFAULT_SETTINGS[section])) {
-    if (patch[key] !== undefined) out[key] = text(`${section}.${key}`, patch[key], max);
-  }
-  return out;
 }
 
 function vat(current, patch) {
@@ -91,13 +64,6 @@ function hallPrice(current, patch) {
   return patch;
 }
 
-function paymentMethods(current, patch) {
-  if (patch === undefined) return Array.isArray(current) ? current : [...DEFAULT_SETTINGS.paymentMethods];
-  if (!Array.isArray(patch) || !patch.every((m) => PAYMENT_METHODS.includes(m))) throw new Invalid("paymentMethods", "אמצעי תשלום לא מוכר");
-  if (!patch.length) throw new Invalid("paymentMethods", "יש לבחור לפחות אמצעי תשלום אחד");
-  return PAYMENT_METHODS.filter((m) => patch.includes(m));
-}
-
 const newTypeId = () => `t-${crypto.randomBytes(5).toString("hex")}`;
 
 function eventTypes(current, patch) {
@@ -119,20 +85,10 @@ function reminders(current, patch) {
   const out = { ...DEFAULT_SETTINGS.reminders, ...(isObject(current) ? current : {}) };
   if (patch === undefined) return out;
   const days = patch?.daysBefore;
-  const message = "ימי התזכורת צריכים להיות מספרים שלמים בין 1 ל-60";
-  if (!Array.isArray(days) || !days.every((d) => Number.isInteger(d) && d >= 1 && d <= 60)) throw new Invalid("reminders.daysBefore", message);
-  const unique = [...new Set(days)].sort((a, b) => b - a);
-  if (unique.length > MAX_REMINDERS) throw new Invalid("reminders.daysBefore", `עד ${MAX_REMINDERS} תזכורות`);
-  return { daysBefore: unique };
-}
-
-function businessDetails(current, patch) {
-  const out = mergeTexts("business", current, patch, MAX_SHORT);
-  if (out.email) {
-    out.email = out.email.toLowerCase();
-    if (!EMAIL.test(out.email)) throw new Invalid("business.email", "כתובת אימייל לא תקינה");
+  if (!Array.isArray(days) || !days.every((d) => REMINDER_DAYS.includes(d))) {
+    throw new Invalid("reminders.daysBefore", "יש לבחור ימי תזכורת מהרשימה");
   }
-  return out;
+  return { daysBefore: REMINDER_DAYS.filter((d) => days.includes(d)) };
 }
 
 // -> { ok: true, value } | { ok: false, field, message }
@@ -143,12 +99,10 @@ function normalizeSettings(current, patch = {}) {
     return {
       ok: true,
       value: {
-        business: businessDetails(now.business, change.business),
         vat: vat(now.vat, change.vat),
         hallPrice: hallPrice(now.hallPrice, change.hallPrice),
-        paymentMethods: paymentMethods(now.paymentMethods, change.paymentMethods),
+        paymentMethods: [...PAYMENT_METHODS],
         eventTypes: eventTypes(now.eventTypes, change.eventTypes),
-        documentTexts: mergeTexts("documentTexts", now.documentTexts, change.documentTexts, MAX_TEXT),
         reminders: reminders(now.reminders, change.reminders),
       },
     };

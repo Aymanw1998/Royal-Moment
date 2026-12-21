@@ -84,7 +84,7 @@ test("an empty day offers a booking on it", async () => {
   const panel = () => q("[data-panel=list]");
   await click(q("[data-date='2026-12-15'] button"));
   expect(panel().textContent).toContain("אין אירועים ביום זה");
-  await click(byText(panel(), "יצירת הזמנה בתאריך זה"));
+  await click(byText(panel(), "יצירת אירוע בתאריך זה"));
   expect(location.pathname + location.search).toBe("/bookings/new?date=2026-12-15");
 });
 

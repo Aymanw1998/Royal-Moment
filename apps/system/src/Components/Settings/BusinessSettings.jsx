@@ -1,46 +1,36 @@
-// One tab of the business settings (section): business details, money (VAT
-// and payment methods), event types, document texts or reminders. Each tab
-// saves only its own part; the server checks every value and its refusal is
-// shown next to the field it names. onDirty(true|false) reports unsaved edits.
+// One part of the business settings (section): prices (the hall's base price
+// and VAT), event types (their own page) or reminders. Each part saves only
+// its own values; the server checks every value and its refusal is shown next
+// to the field it names. onDirty(true|false) reports unsaved edits.
 import { useEffect, useRef, useState } from "react";
 import { useI18n } from "../../i18n/I18nContext";
 import { getSettings, saveSettings } from "../../WebServer/services/settings";
-import styles from "./SettingsForm.module.css";
 import { moneyInput, parseMoney } from "../../utils/money";
+import styles from "./SettingsForm.module.css";
 
 const KEYS = {
-  business: ["business"],
-  money: ["vat", "hallPrice", "paymentMethods"],
+  money: ["hallPrice", "vat"],
   eventTypes: ["eventTypes"],
-  documentTexts: ["documentTexts"],
   reminders: ["reminders"],
 };
-// The fields each tab shows its own errors for; any other refusal is shown above the button.
+// The fields each part shows its own errors for; any other refusal is shown above the button.
 const INLINE = {
-  business: ["business"],
-  money: ["vat.rate", "hallPrice", "paymentMethods"],
+  money: ["hallPrice", "vat.rate"],
   eventTypes: ["eventTypes"],
-  documentTexts: ["documentTexts"],
   reminders: ["reminders.daysBefore"],
 };
-const PAYMENT_METHODS = ["cash", "credit", "transfer", "check", "other"];
-const BUSINESS_FIELDS = [
-  { name: "name" }, { name: "address", wide: true }, { name: "phone", type: "tel", ltr: true },
-  { name: "email", type: "email", ltr: true }, { name: "taxId", ltr: true, inputMode: "numeric" },
-];
-const TEXTS = ["dealTerms", "paymentTerms", "cancellationTerms", "fixedNotes"];
+// The reminder choices, furthest first (the server keeps the same list).
+export const REMINDER_DAYS = [30, 14, 7, 3, 1];
 const fieldId = (field) => `settings-${field.replace(/\./g, "-")}`;
 const pickKeys = (settings, keys) => Object.fromEntries(keys.map((k) => [k, settings[k]]));
+const shownMoney = (part) => ({ ...part, vat: { ...part.vat }, hallPrice: moneyInput(part.hallPrice ?? 0) });
 
-// What a tab sends: its draft, with the VAT rate as a number and the hall's
-// price in agorot (shown in shekels).
+// What a part sends: prices with the VAT rate as a number and the hall's price in agorot.
 function toPatch(section, draft) {
   if (section !== "money") return draft;
   const rate = String(draft.vat.rate).trim();
-  const hall = parseMoney(draft.hallPrice);
-  return { ...draft, vat: { ...draft.vat, rate: rate === "" ? null : Number(rate) }, hallPrice: hall === null ? draft.hallPrice : hall };
+  return { hallPrice: parseMoney(draft.hallPrice), vat: { ...draft.vat, rate: rate === "" ? null : Number(rate) } };
 }
-const shownMoney = (part) => ({ ...part, hallPrice: moneyInput(part.hallPrice ?? 0) });
 
 export default function BusinessSettings({ section, onDirty = () => {} }) {
   const { t } = useI18n();
@@ -51,20 +41,20 @@ export default function BusinessSettings({ section, onDirty = () => {} }) {
   const [error, setError] = useState(null);
   const [status, setStatus] = useState(null);
   const [newType, setNewType] = useState("");
-  const [newDay, setNewDay] = useState("");
   const dirtyRef = useRef(onDirty);
   dirtyRef.current = onDirty;
+
+  const show = (settings) => {
+    const picked = pickKeys(settings, KEYS[section]);
+    const part = section === "money" ? shownMoney(picked) : picked;
+    setDraft(part);
+    setBaseline(JSON.stringify(part));
+  };
 
   useEffect(() => {
     let alive = true;
     getSettings()
-      .then((settings) => {
-        if (!alive) return;
-        const picked = pickKeys(settings, KEYS[section]);
-        const part = section === "money" ? shownMoney(picked) : picked;
-        setDraft(part);
-        setBaseline(JSON.stringify(part));
-      })
+      .then((settings) => alive && show(settings))
       .catch((err) => alive && setLoadError(err.message));
     return () => { alive = false; };
   }, [section]);
@@ -93,10 +83,7 @@ export default function BusinessSettings({ section, onDirty = () => {} }) {
     setStatus("saving");
     setError(null);
     try {
-      const saved = pickKeys(await saveSettings(toPatch(section, draft)), keys);
-      const shown = section === "money" ? shownMoney({ ...saved, vat: { ...saved.vat } }) : saved;
-      setDraft(shown);
-      setBaseline(JSON.stringify(shown));
+      show(await saveSettings(toPatch(section, draft)));
       setStatus("saved");
     } catch (err) {
       setError({ field: err.field, message: err.message });
@@ -104,33 +91,14 @@ export default function BusinessSettings({ section, onDirty = () => {} }) {
     }
   };
 
-  const dayLabel = (d) => (d === 1 ? t("settings.business.reminders.oneDay") : t("settings.business.reminders.days", { count: d }));
+  const dayLabel = (d) => t(`settings.business.reminders.day.${d}`);
   const inline = Boolean(error?.field) && INLINE[section].some((p) => error.field === p || error.field.startsWith(`${p}.`));
+  const days = draft.reminders?.daysBefore || [];
 
   return (
     <form onSubmit={submit} noValidate>
-      {section === "business" && (
-        <div className={styles.fields}>
-          {BUSINESS_FIELDS.map((f) => (
-            <div key={f.name} className={`${styles.field} ${f.wide ? styles.wide : ""}`}>
-              <label htmlFor={fieldId(`business.${f.name}`)}>{t(`settings.business.details.${f.name}`)}</label>
-              <input {...inputProps(`business.${f.name}`)} name={f.name} type={f.type || "text"} dir={f.ltr ? "ltr" : undefined}
-                inputMode={f.inputMode} value={draft.business[f.name]}
-                onChange={(e) => update({ business: { ...draft.business, [f.name]: e.target.value } })} />
-              {fieldError(`business.${f.name}`)}
-            </div>
-          ))}
-        </div>
-      )}
-
       {section === "money" && (
-        <div className={styles.fields}>
-          <div className={styles.field}>
-            <label htmlFor={fieldId("vat.rate")}>{t("settings.business.money.rate")}</label>
-            <input {...inputProps("vat.rate")} name="rate" type="number" min="0" max="100" step="0.01" dir="ltr"
-              value={draft.vat.rate} onChange={(e) => update({ vat: { ...draft.vat, rate: e.target.value } })} />
-            {fieldError("vat.rate")}
-          </div>
+        <div className={styles.stack}>
           <div className={styles.field}>
             <label htmlFor={fieldId("hallPrice")}>{t("settings.business.money.hallPrice")}</label>
             <input {...inputProps("hallPrice")} name="hallPrice" inputMode="decimal" dir="ltr"
@@ -139,26 +107,16 @@ export default function BusinessSettings({ section, onDirty = () => {} }) {
             {fieldError("hallPrice")}
           </div>
           <div className={styles.field}>
-            <span className={styles.hint}>{t("settings.business.money.defaultPrices")}</span>
-            <label className={styles.check}>
-              <input name="included" type="checkbox" checked={draft.vat.included}
-                onChange={(e) => update({ vat: { ...draft.vat, included: e.target.checked } })} />
-              {t("settings.business.money.included")}
-            </label>
+            <label htmlFor={fieldId("vat.rate")}>{t("settings.business.money.rate")}</label>
+            <input {...inputProps("vat.rate")} name="rate" type="number" min="0" max="100" step="0.01" dir="ltr"
+              value={draft.vat.rate} onChange={(e) => update({ vat: { ...draft.vat, rate: e.target.value } })} />
+            {fieldError("vat.rate")}
           </div>
-          <fieldset className={`${styles.field} ${styles.wide}`} aria-describedby={errorFor("paymentMethods") ? `${fieldId("paymentMethods")}-error` : undefined}>
-            <legend className={styles.hint}>{t("settings.business.money.methods")}</legend>
-            <div className={styles.rowActions}>
-              {PAYMENT_METHODS.map((m) => (
-                <label key={m} className={styles.check}>
-                  <input name={`pay-${m}`} type="checkbox" checked={draft.paymentMethods.includes(m)}
-                    onChange={(e) => update({ paymentMethods: PAYMENT_METHODS.filter((x) => (x === m ? e.target.checked : draft.paymentMethods.includes(x))) })} />
-                  {t(`settings.business.money.method.${m}`)}
-                </label>
-              ))}
-            </div>
-            {fieldError("paymentMethods")}
-          </fieldset>
+          <label className={styles.check}>
+            <input name="included" type="checkbox" checked={draft.vat.included}
+              onChange={(e) => update({ vat: { ...draft.vat, included: e.target.checked } })} />
+            {t("settings.business.money.included")}
+          </label>
         </div>
       )}
 
@@ -188,48 +146,20 @@ export default function BusinessSettings({ section, onDirty = () => {} }) {
         </div>
       )}
 
-      {section === "documentTexts" && (
-        <div className={styles.fields}>
-          {TEXTS.map((name) => (
-            <div key={name} className={`${styles.field} ${styles.wide}`}>
-              <label htmlFor={fieldId(`documentTexts.${name}`)}>{t(`settings.business.texts.${name}`)}</label>
-              <textarea {...inputProps(`documentTexts.${name}`)} name={name} maxLength={4000} value={draft.documentTexts[name]}
-                onChange={(e) => update({ documentTexts: { ...draft.documentTexts, [name]: e.target.value } })} />
-              {fieldError(`documentTexts.${name}`)}
-            </div>
-          ))}
-        </div>
-      )}
-
       {section === "reminders" && (
-        <div className={styles.field}>
-          <span className={styles.hint}>{t("settings.business.reminders.intro")}</span>
-          <div className={styles.rowActions}>
-            {draft.reminders.daysBefore.map((d) => (
-              <span key={d} className={styles.chip}>
+        <fieldset className={styles.field} aria-describedby={errorFor("reminders.daysBefore") ? `${fieldId("reminders.daysBefore")}-error` : undefined}>
+          <legend className={styles.hint}>{t("settings.business.reminders.intro")}</legend>
+          <div className={styles.stack}>
+            {REMINDER_DAYS.map((d) => (
+              <label key={d} className={styles.check}>
+                <input name={`day-${d}`} type="checkbox" checked={days.includes(d)}
+                  onChange={(e) => update({ reminders: { daysBefore: REMINDER_DAYS.filter((x) => (x === d ? e.target.checked : days.includes(x))) } })} />
                 {dayLabel(d)}
-                <button type="button" className={styles.chipButton}
-                  onClick={() => update({ reminders: { daysBefore: draft.reminders.daysBefore.filter((x) => x !== d) } })}>
-                  <span aria-hidden="true">✕</span><span className="sr-only">{t("settings.business.remove", { name: dayLabel(d) })}</span>
-                </button>
-              </span>
+              </label>
             ))}
           </div>
-          <div className={styles.addRow}>
-            <input name="newDay" type="number" min="1" max="60" dir="ltr" className={styles.dayInput}
-              aria-label={t("settings.business.reminders.new")} value={newDay} onChange={(e) => setNewDay(e.target.value)} />
-            <button type="button" className={styles.secondary} disabled={!newDay}
-              onClick={() => {
-                const day = Number(newDay);
-                const days = [...new Set([...draft.reminders.daysBefore, day])].sort((a, b) => b - a);
-                update({ reminders: { daysBefore: days } });
-                setNewDay("");
-              }}>
-              {t("settings.business.add")}
-            </button>
-          </div>
           {fieldError("reminders.daysBefore")}
-        </div>
+        </fieldset>
       )}
 
       {error && !inline && (

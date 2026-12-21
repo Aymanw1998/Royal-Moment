@@ -11,7 +11,7 @@ import { bookingPath } from "../../utils/bookingPath";
 import BookingStatus from "./BookingStatus";
 
 const initial = { tab: "upcoming", q: "", from: "", to: "", status: "", paymentStatus: "", sort: "date", page: 1 };
-const headings = ["הזמנה", "לקוח", "מועד", "אירוע", "אורחים", "סטטוס", "סכום", "שולם", "יתרה", "מצב תשלום"];
+const headings = ["מס׳", "לקוח", "מועד", "סוג אירוע", "אורחים", "סטטוס", "סכום", "שולם", "יתרה", "מצב תשלום"];
 const NUMERIC = new Set([4, 6, 7, 8]);
 const PAID_TONE = { paid: "toneGold", partial: "toneAmber", unpaid: "toneGrey", refund_due: "toneRed" };
 export default function BookingsList() {
@@ -34,22 +34,22 @@ export default function BookingsList() {
   useLiveRefresh(["booking", "payment"], load);
   const filter = (name) => ({ name, value: query[name], onChange: (e) => set({ ...query, [name]: e.target.value, page: 1 }) });
   return <div className={s.page}>
-    <div className={s.head}><h1>הזמנות</h1><Link className={s.primary} to="/bookings/new">＋ הזמנה חדשה</Link></div>
+    <div className={s.head}><h1>אירועים</h1><Link className={s.primary} to="/bookings/new">＋ אירוע חדש</Link></div>
     <section className={s.card}>
       <div className={s.actions}>{["upcoming", "history"].map((tab) => <button key={tab} aria-pressed={tab === query.tab}
         className={tab === query.tab ? s.primary : s.secondary} onClick={() => set({ ...initial, tab, sort: tab === "history" ? "-date" : "date" })}>
         {tab === "history" ? "היסטוריה" : "עתידיות"}</button>)}</div>
       <div className={s.grid}>
-        <Field label="חיפוש" type="search" placeholder="שם, טלפון או מספר הזמנה" {...filter("q")} />
+        <Field label="חיפוש" type="search" placeholder="שם, טלפון או מספר אירוע" {...filter("q")} />
         <Field label="מתאריך" type="date" {...filter("from")} /><Field label="עד תאריך" type="date" {...filter("to")} />
-        <Field label="סטטוס" options={{ "": "כל ההזמנות", ...statuses }} {...filter("status")} />
+        <Field label="סטטוס" options={{ "": "כל האירועים", ...statuses }} {...filter("status")} />
         <Field label="מצב תשלום" options={{ "": "הכול", ...paid }} {...filter("paymentStatus")} />
         <Field label="מיון" options={{ date: "מועד עולה", "-date": "מועד יורד", number: "מספר עולה", "-number": "מספר יורד" }} {...filter("sort")} />
       </div>
     </section>
     <Notice error={error} reload={load} />
     {error ? <button className={s.secondary} onClick={load}>ניסיון נוסף</button> : !page ? <p>בטעינה…</p> : !page.total ?
-      <p className={s.card}>לא נמצאו הזמנות</p> : <>
+      <p className={s.card}>לא נמצאו אירועים</p> : <>
       <div className={table.wrap}><div className={table.scroll}><table className={`${table.table} ${table.wide}`}>
         <thead><tr>{headings.map((h, i) => <th key={h} scope="col" className={NUMERIC.has(i) ? table.num : undefined}>{h}</th>)}</tr></thead>
         <tbody>{page.items.map((b) => {
@@ -75,7 +75,7 @@ export default function BookingsList() {
             {cells.map((cell, i) => <td key={i} data-label={headings[i]} className={NUMERIC.has(i) ? table.num : undefined}>{cell}</td>)}</tr>;
         })}</tbody></table></div>
       <div className={table.footer}>
-        <span>{page.total === 1 ? "הזמנה אחת" : page.total + " הזמנות"}</span>
+        <span>{page.total === 1 ? "אירוע אחד" : page.total + " אירועים"}</span>
         <span className={table.pager}>
           <button className={table.pageButton} disabled={page.page <= 1} onClick={() => set({ ...query, page: page.page - 1 })}>הקודם</button>
           עמוד {page.page} מתוך {Math.ceil(page.total / page.pageSize)}

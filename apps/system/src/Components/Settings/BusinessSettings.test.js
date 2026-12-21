@@ -6,12 +6,10 @@ import BusinessSettings from "./BusinessSettings";
 jest.mock("../../WebServer/services/settings", () => ({ getSettings: jest.fn(), saveSettings: jest.fn() }));
 
 const SETTINGS = {
-  business: { name: "אולם רויאל", address: "", phone: "", email: "", taxId: "" },
   vat: { rate: 18, included: true },
   hallPrice: 1500000,
-  paymentMethods: ["cash", "credit", "transfer", "check"],
+  paymentMethods: ["cash", "credit", "transfer", "check", "other"],
   eventTypes: [{ id: "wedding", name: "חתונה" }, { id: "other", name: "אחר" }],
-  documentTexts: { dealTerms: "", paymentTerms: "", cancellationTerms: "", fixedNotes: "" },
   reminders: { daysBefore: [7, 1] },
 };
 const fieldError = (field, message) => Object.assign(new Error(message), { field, code: "INVALID" });
@@ -31,33 +29,22 @@ beforeEach(() => {
 });
 afterEach(async () => { await view.unmount(); });
 
-test("business details: loaded, edited and saved; the page reports unsaved edits", async () => {
+test("prices: the hall's price, then the VAT rate, one under the other; no payment methods; unsaved edits reported", async () => {
   const onDirty = jest.fn();
-  const q = await open("business", onDirty);
-  expect(q("input[name=name]").value).toBe("אולם רויאל");
-  await typeInto(q("input[name=address]"), "הרצל 1, חיפה");
-  expect(onDirty).toHaveBeenLastCalledWith(true);
-  await save();
-  expect(saveSettings).toHaveBeenCalledWith({ business: { name: "אולם רויאל", address: "הרצל 1, חיפה", phone: "", email: "", taxId: "" } });
-  expect(view.container.textContent).toContain("נשמר");
-  expect(onDirty).toHaveBeenLastCalledWith(false);
-});
-
-test("money: VAT and payment methods; a refused rate is shown next to it", async () => {
-  const q = await open("money");
+  const q = await open("money", onDirty);
+  expect([...view.container.querySelectorAll("label")].map((l) => l.textContent)).toEqual(["מחיר אולם (₪)", "שיעור מע\"מ (%)", "המחירים כוללים מע\"מ"]);
+  expect(q("input[name^=pay-]")).toBeNull();
   expect(q("input[name=rate]").value).toBe("18");
-  expect(q("input[name=included]").checked).toBe(true);
   await typeInto(q("input[name=rate]"), "120");
+  expect(onDirty).toHaveBeenLastCalledWith(true);
   saveSettings.mockRejectedValueOnce(fieldError("vat.rate", "שיעור המע\"מ צריך להיות מספר בין 0 ל-100"));
   await save();
-  expect(q("input[name=rate]").getAttribute("aria-invalid")).toBe("true");
   expect(q("#settings-vat-rate-error").textContent).toBe("שיעור המע\"מ צריך להיות מספר בין 0 ל-100");
-
   await typeInto(q("input[name=rate]"), "17");
-  await click(q("input[name=pay-cash]"));
-  await click(q("input[name=pay-other]"));
   await save();
-  expect(saveSettings).toHaveBeenLastCalledWith({ vat: { rate: 17, included: true }, hallPrice: 1500000, paymentMethods: ["credit", "transfer", "check", "other"] });
+  expect(saveSettings).toHaveBeenLastCalledWith({ hallPrice: 1500000, vat: { rate: 17, included: true } });
+  expect(view.container.textContent).toContain("נשמר");
+  expect(onDirty).toHaveBeenLastCalledWith(false);
 });
 
 test("money: the hall's base price, typed in shekels and saved in agorot", async () => {
@@ -84,30 +71,20 @@ test("event types: rename, add and remove; existing ids are kept", async () => {
   expect(saveSettings).toHaveBeenCalledWith({ eventTypes: [{ id: "wedding", name: "חתונה גדולה" }, { name: "בר מצווה" }] });
 });
 
-test("document texts: four texts, saved together", async () => {
-  const q = await open("documentTexts");
-  expect([...view.container.querySelectorAll("textarea")].map((el) => el.name)).toEqual(["dealTerms", "paymentTerms", "cancellationTerms", "fixedNotes"]);
-  const area = q("textarea[name=dealTerms]");
-  const setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value").set;
-  const { act } = require("react");
-  await act(async () => { setter.call(area, "מקדמה של 30%"); area.dispatchEvent(new Event("input", { bubbles: true })); });
-  await save();
-  expect(saveSettings).toHaveBeenCalledWith({ documentTexts: { ...SETTINGS.documentTexts, dealTerms: "מקדמה של 30%" } });
-});
-
-test("reminders: add and remove days before the event", async () => {
-  const q = await open("reminders");
-  expect(view.container.textContent).toContain("7 ימים לפני");
-  expect(view.container.textContent).toContain("יום לפני");
-  await click(byText(view.container, "הסרת יום לפני"));
-  await typeInto(q("input[name=newDay]"), "14");
-  await click(byText(view.container, "הוספה"));
-  await save();
-  expect(saveSettings).toHaveBeenCalledWith({ reminders: { daysBefore: [14, 7] } });
-});
-
 test("a failed load says so", async () => {
   getSettings.mockRejectedValue(new Error("אין חיבור לשרת. נסו שוב"));
-  await open("business");
+  await open("money");
   expect(view.container.querySelector("[role=alert]").textContent).toBe("אין חיבור לשרת. נסו שוב");
+});
+
+test("reminders: a list of fixed choices, any of them", async () => {
+  const q = await open("reminders");
+  const boxes = [...view.container.querySelectorAll("input[type=checkbox]")];
+  expect(boxes.map((b) => b.closest("label").textContent)).toEqual(["חודש לפני", "שבועיים לפני", "שבוע לפני", "3 ימים לפני", "יום לפני"]);
+  expect(boxes.map((b) => b.checked)).toEqual([false, false, true, false, true]);
+  await click(q("input[name=day-1]"));
+  await click(q("input[name=day-30]"));
+  await click(q("input[name=day-3]"));
+  await save();
+  expect(saveSettings).toHaveBeenCalledWith({ reminders: { daysBefore: [30, 7, 3] } });
 });

@@ -7,7 +7,7 @@ jest.mock("react-router-dom", () => jest.requireActual("react-router"));
 jest.mock("../../locks/useItemLock", () => () => ({ status: "held" }));
 jest.mock("../../locks/useLiveRefresh", () => jest.fn());
 jest.mock("../../WebServer/services/settings", () => ({ getSettings: async () => ({
-  vat: { rate: 18, included: true }, hallPrice: 500000, eventTypes: [{ id: "brit", name: "ברית" }], documentTexts: { fixedNotes: "הערה" },
+  vat: { rate: 18, included: true }, hallPrice: 500000, eventTypes: [{ id: "brit", name: "ברית" }],
 }) }));
 jest.mock("../../WebServer/services/catalog", () => ({ catalogApi: () => ({ list: async () => [] }) }));
 jest.mock("../../WebServer/services/bookings", () => ({ saveBooking: jest.fn(), getBooking: jest.fn(), bookingAction: jest.fn() }));
@@ -34,7 +34,8 @@ afterEach(async () => { await view.unmount(); jest.clearAllMocks(); });
 test("prefills a calendar date, updates totals in agorot, links to a conflict and retries the same request", async () => {
   await open("/bookings/new?date=2030-04-01");
   expect(q('[name="event.date"]').value).toBe("2030-04-01");
-  expect(q('[name="terms.customerNotes"]').value).toBe("הערה");
+  expect(q('[name="terms.customerNotes"]').value).toBe("");
+  expect(q('[name="terms.dealTerms"]')).toBeNull();
   await press("＋ שורה");
   await typeInto(q('input[inputmode="decimal"]'), "19.99");
   expect(view.container.textContent).toContain(formatMoney(1999));
@@ -42,7 +43,7 @@ test("prefills a calendar date, updates totals in agorot, links to a conflict an
   saveBooking.mockRejectedValue({ code: "OVERLAP", message: "חופף", conflict: { id: "abc", bookingNumber: 111111 } });
   await press("שמירת טיוטה");
   expect(q('[role="alert"] a').getAttribute("href")).toBe("/bookings/111111");
-  await press("שמירת הזמנה");
+  await press("שמירת אירוע");
   const [draft, full] = saveBooking.mock.calls.map((args) => args[1]);
   expect(draft.draft).toBe(true);
   expect(full.draft).toBe(false);
@@ -71,7 +72,7 @@ test("a booking's address is its number: the view reads it by number and acts on
   bookingAction.mockResolvedValue({ ok: true });
   await open("/bookings/346880");
   expect(getBooking).toHaveBeenCalledWith("346880");
-  expect(view.container.textContent).toContain("הזמנה 346880");
+  expect(view.container.textContent).toContain("אירוע 346880");
   expect(byText(view.container, "עריכה").getAttribute("href")).toBe("/bookings/346880/edit");
   const select = q('select[aria-label="שינוי סטטוס"]');
   const { act } = require("react");
@@ -97,7 +98,7 @@ test("editing by number opens the form for that booking and locks it by its id",
   getBooking.mockResolvedValue(stored({ pricing: undefined }));
   await open("/bookings/346880/edit");
   expect(getBooking.mock.calls.map((c) => c[0])).toEqual(["346880", "a".repeat(24)]);
-  expect(view.container.textContent).toContain("עריכת הזמנה 346880");
+  expect(view.container.textContent).toContain("עריכת אירוע 346880");
   expect(q('[name="customer.fullName"]').value).toBe("משפחת קודקס");
 });
 

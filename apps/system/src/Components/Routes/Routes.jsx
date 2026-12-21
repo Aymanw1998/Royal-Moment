@@ -13,6 +13,8 @@ import BookingForm from '../Bookings/BookingForm';
 import BookingView from '../Bookings/BookingView';
 import BookingEditRoute from '../Bookings/BookingEditRoute';
 import CatalogRoutes from '../Catalog/CatalogRoutes';
+import EventTypesPage from '../EventTypes/EventTypesPage';
+import UsersPage from '../Users/UsersPage';
 
 export default function AppRoutes() {
   return (
@@ -30,6 +32,8 @@ export default function AppRoutes() {
           <Route path="/bookings/:id/edit" element={<BookingEditRoute />} />
           <Route path="/food-items/*" element={<CatalogRoutes kind="food-items" />} />
           <Route path="/tables/*" element={<CatalogRoutes kind="tables" />} />
+          <Route path="/event-types" element={<EventTypesPage />} />
+          <Route path="/users" element={<UsersPage />} />
           <Route path="/settings" element={<SettingsPage />} />
         </Route>
       </Route>

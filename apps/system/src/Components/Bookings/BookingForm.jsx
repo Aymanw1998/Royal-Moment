@@ -20,9 +20,8 @@ const discounts = { none: "ללא הנחה", amount: "סכום בש״ח", percen
 const newRequest = () => window.crypto?.randomUUID?.() || Date.now() + "-" + Math.random();
 
 function startForm(booking, config, date) {
-  const { fixedNotes, ...defaults } = config.documentTexts;
   const fresh = { hallPrice: config.hallPrice || 0, vatRate: config.vat.rate, vatIncluded: config.vat.included, discountType: "none", discountValue: 0 };
-  const data = booking || { customer: {}, event: { date }, terms: { ...defaults, customerNotes: fixedNotes }, pricing: fresh };
+  const data = booking || { customer: {}, event: { date }, terms: {}, pricing: fresh };
   // A booking stored without some parts (older records) opens with empty ones.
   const { customer = {}, event = {}, terms = {} } = data;
   const pricing = data.pricing || fresh;
@@ -118,7 +117,7 @@ export default function BookingForm({ id = null }) {
   const types = Object.fromEntries(config.eventTypes.map((t) => [t.id, t.name]));
   if (booking?.event.typeId) types[booking.event.typeId] = booking.event.typeName;
   return <form className={s.page} noValidate onSubmit={(e) => { e.preventDefault(); submit(false); }}>
-    <div className={s.head}><h1>{id ? "עריכת הזמנה " + booking.bookingNumber : "הזמנה חדשה"}</h1>
+    <div className={s.head}><h1>{id ? "עריכת אירוע " + booking.bookingNumber : "אירוע חדש"}</h1>
       <button className={s.secondary} type="button" onClick={exit}>חזרה</button></div>
     {id && lock.status === "readonly" && <LockLostBanner reason={lock.reason} onRestore={lock.retry} />}
     <ReadOnlyArea readonly={busy || (id && lock.status === "readonly")} className={s.editor}>
@@ -140,20 +139,20 @@ export default function BookingForm({ id = null }) {
         </div></section>
         {kinds.map((k) => <Lines key={k} title={sections[k]} lines={values[k]} catalog={context[k]} locked={locked} change={(rows) => update(k, rows)} />)}
         <fieldset disabled={locked} className={s.card}><h2>מחיר ומע״מ</h2><div className={s.grid}>
-          <Field label="מחיר האולם – סכום בסיסי (₪)" inputMode="decimal" {...field("pricing", "hallPrice")} />
+          <Field label="מחיר אולם (₪)" inputMode="decimal" {...field("pricing", "hallPrice")} />
           <Field label="סוג הנחה" options={discounts} value={values.pricing.discountType}
             onChange={(e) => update("pricing", { ...values.pricing, discountType: e.target.value, discountValue: "0" })} />
           {values.pricing.discountType !== "none" && <Field label={discounts[values.pricing.discountType]} inputMode="decimal" {...field("pricing", "discountValue")} />}
           <Field label="שיעור מע״מ (%)" type="number" min="0" max="100" {...field("pricing", "vatRate")} />
           <label><input type="checkbox" checked={values.pricing.vatIncluded} onChange={(e) => update("pricing", { ...values.pricing, vatIncluded: e.target.checked })} /> המחיר כולל מע״מ</label>
         </div></fieldset>
-        <section className={s.card}><h2>הערות ותנאים</h2>{Object.entries(terms).map(([key, label]) =>
+        <section className={s.card}><h2>הערות</h2>{Object.entries(terms).map(([key, label]) =>
           <Field key={key} label={label} multiline {...field("terms", key)} />)}</section>
       </div>
       <aside className={s.card}><h2>סיכום כספי</h2>
         {totals && <Summary summary={totals.summary} />}
         <Notice error={mathError || error} reload={load} />
-        <button className={s.primary} type="submit">{busy ? "בשמירה…" : "שמירת הזמנה"}</button>
+        <button className={s.primary} type="submit">{busy ? "בשמירה…" : "שמירת אירוע"}</button>
         {!locked && <button className={s.secondary} type="button" onClick={() => submit(true)}>שמירת טיוטה</button>}
       </aside>
     </ReadOnlyArea>

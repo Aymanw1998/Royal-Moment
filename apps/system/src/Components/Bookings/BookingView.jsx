@@ -29,7 +29,7 @@ function ActionForm({ booking, action, close, run, error, busy, reload }) {
     run(payment ? "put" : "post", payment ? "/payments/" + payment.id : "/payments", { ...values, amount: parseMoney(values.amount) });
   };
   return <form className={s.card} onSubmit={submit}>
-    <h2>{cancel ? "ביטול הזמנה" : payment ? "עריכת תשלום" : "רישום תשלום"}</h2>
+    <h2>{cancel ? "ביטול אירוע" : payment ? "עריכת תשלום" : "רישום תשלום"}</h2>
     <div className={s.grid}>
       {cancel ? <>
         <Field label="סיבת הביטול" {...field("reason")} />
@@ -45,7 +45,7 @@ function ActionForm({ booking, action, close, run, error, busy, reload }) {
       </>}
     </div>
     <Notice error={validation || error} reload={reload} />
-    <div className={s.actions}><button className={cancel ? s.danger : s.primary} disabled={busy}>{cancel ? "אישור ביטול ההזמנה" : "שמירת תשלום"}</button>
+    <div className={s.actions}><button className={cancel ? s.danger : s.primary} disabled={busy}>{cancel ? "אישור ביטול האירוע" : "שמירת תשלום"}</button>
       <button type="button" className={s.secondary} onClick={close}>סגירה</button></div>
   </form>;
 }
@@ -93,11 +93,11 @@ export default function BookingView() {
   };
   const close = () => { open(null); fail(null); load(); };
   const remove = async () => {
-    if (await ask("trash", { message: "להעביר את הזמנה " + b.bookingNumber + " של " + customer.fullName + " לסל המחזור?" })) run("delete", "");
+    if (await ask("trash", { message: "להעביר את אירוע " + b.bookingNumber + " של " + customer.fullName + " לסל המחזור?" })) run("delete", "");
   };
   const start = (form) => { fail(null); open(form); };
   return <div className={s.page}>
-    <div className={s.head}><h1>הזמנה {b.bookingNumber} · {customer.fullName}</h1><Link to="/bookings">כל ההזמנות</Link></div>
+    <div className={s.head}><h1>אירוע {b.bookingNumber} · {customer.fullName}</h1><Link to="/bookings">כל האירועים</Link></div>
     <div className={s.card}>
       <div className={s.head}><h2>{event.typeName || "אירוע"} · {event.date ? formatShortDate(event.date) : "טרם נקבע תאריך"} <bdi>{event.startTime}–{event.endTime}</bdi></h2>
         <strong><BookingStatus status={b.status}>{statuses[b.status]}</BookingStatus> {b.pastDate && "· עבר התאריך"} · {paid[b.paymentStatus]}</strong></div>
@@ -112,7 +112,7 @@ export default function BookingView() {
         </select>}
         <button className={s.secondary} disabled={busy} onClick={() => run("post", "/duplicate")}>שכפול</button>
         <button className={s.secondary} onClick={() => window.print()}>הדפסה</button>
-        {!cancelled && b.status !== "completed" && <button className={s.secondary} onClick={() => start({ cancel: true })}>ביטול הזמנה</button>}
+        {!cancelled && b.status !== "completed" && <button className={s.secondary} onClick={() => start({ cancel: true })}>ביטול אירוע</button>}
         <button className={s.danger} disabled={busy} onClick={remove}>מחיקה</button>
       </div>}
       {!action && <Notice error={error} reload={load} />}

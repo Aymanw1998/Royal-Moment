@@ -1,27 +1,25 @@
-// Settings, in tabs: appearance, my account (password and notifications),
-// users, and the business settings. The open tab is kept in the address
-// (?tab=…); leaving a tab with unsaved edits asks first.
+// Settings, in tabs: my account (password and notifications), prices and
+// reminders. The open tab is kept in the address (?tab=…); leaving a tab with
+// unsaved edits asks first. Users and event types have their own pages.
 import { useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useI18n } from '../../i18n/I18nContext';
 import ChangeOwnPassword from '../Profile/ChangeOwnPassword';
 import PhoneNotifications from '../Profile/PhoneNotifications';
-import AppearanceSettings from './AppearanceSettings';
-import UsersSettings from './UsersSettings';
 import BusinessSettings from './BusinessSettings';
 import NotifyChoices from './NotifyChoices';
 import { ask } from '../Provides/confirmBus';
 import { getUnsavedChanges, setUnsavedChanges } from '../../utils/unsavedChanges';
 import styles from './SettingsPage.module.css';
 
-const TABS = ['appearance', 'account', 'users', 'business', 'money', 'eventTypes', 'documentTexts', 'reminders'];
-const BUSINESS_TABS = new Set(['business', 'money', 'eventTypes', 'documentTexts', 'reminders']);
+const TABS = ['account', 'money', 'reminders'];
+const BUSINESS_TABS = new Set(['money', 'reminders']);
 
 export default function SettingsPage() {
   const { t } = useI18n();
   const [params, setParams] = useSearchParams();
   const requested = params.get('tab');
-  const current = TABS.includes(requested) ? requested : 'appearance';
+  const current = TABS.includes(requested) ? requested : 'account';
   // Unsaved edits are reported where the menu sees them too (utils/unsavedChanges).
   const onDirty = (value) => setUnsavedChanges(value);
   useEffect(() => () => setUnsavedChanges(null), []);
@@ -53,7 +51,6 @@ export default function SettingsPage() {
         ))}
       </div>
       <section id="settings-panel" role="tabpanel" aria-labelledby={`settings-tab-${current}`} className={styles.section}>
-        {current === 'appearance' && <AppearanceSettings />}
         {current === 'account' && (
           <>
             <h2>{t('settings.password')}</h2>
@@ -63,7 +60,6 @@ export default function SettingsPage() {
             <PhoneNotifications />
           </>
         )}
-        {current === 'users' && <UsersSettings onDirty={onDirty} />}
         {BUSINESS_TABS.has(current) && (
           <BusinessSettings key={current} section={current} onDirty={onDirty} />
         )}

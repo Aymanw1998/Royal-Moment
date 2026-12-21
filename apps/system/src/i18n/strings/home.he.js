@@ -3,11 +3,11 @@ const home = {
   day: {
     title: "אירועים ב-{date}",
     empty: "אין אירועים ביום זה",
-    create: "יצירת הזמנה בתאריך זה",
+    create: "יצירת אירוע בתאריך זה",
     back: "חזרה לאירועים הקרובים",
     guests: "{count} אורחים",
   },
-  upcoming: { title: "אירועים קרובים", empty: "אין אירועים קרובים", all: "לכל ההזמנות" },
+  upcoming: { title: "אירועים קרובים", empty: "אין אירועים קרובים", all: "לכל האירועים" },
   error: "לא הצלחנו לטעון את דף הבית",
   retry: "נסו שוב",
   status: { draft: "טיוטה", pending: "ממתינה לאישור", approved: "מאושרת", completed: "הושלמה", cancelled: "בוטלה" },

@@ -25,7 +25,7 @@ function bookingWrites({ model, payments, slots, holderOf, notify = () => {}, no
   }
   async function load(id) {
     const doc = await model.findById(id);
-    if (!doc || doc.deletedAt) refuse(404, "NOT_FOUND", "ההזמנה לא נמצאה");
+    if (!doc || doc.deletedAt) refuse(404, "NOT_FOUND", "האירוע לא נמצא");
     return doc;
   }
   async function underLock(keys, fn) {
@@ -35,7 +35,7 @@ function bookingWrites({ model, payments, slots, holderOf, notify = () => {}, no
   }
   const write = (fn) => route((req, res) => {
     const id = req.params.id.toLowerCase();
-    if (!/^[a-f0-9]{24}$/.test(id)) refuse(404, "NOT_FOUND", "ההזמנה לא נמצאה");
+    if (!/^[a-f0-9]{24}$/.test(id)) refuse(404, "NOT_FOUND", "האירוע לא נמצא");
     return underLock(["booking:" + id], async () => {
       const current = await load(id);
       const holder = await holderOf("booking:" + id, req.get("X-Client-Id") || null);

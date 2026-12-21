@@ -11,7 +11,6 @@ const NOW = new Date("2026-12-21T10:00:00Z"); // 12:00 in Israel
 const SETTINGS = {
   vat: { rate: 18, included: true },
   eventTypes: [{ id: "wedding", name: "חתונה" }, { id: "brit", name: "ברית" }],
-  documentTexts: { dealTerms: "תנאי עסקה", paymentTerms: "תנאי תשלום", cancellationTerms: "תנאי ביטול", fixedNotes: "הערה קבועה" },
 };
 
 const full = (over = {}) => ({
@@ -97,8 +96,7 @@ test("create: number, type name, settings snapshot, computed summary; text store
     assert.equal(b.status, "pending");
     assert.equal(b.event.typeName, "חתונה");
     assert.deepEqual(b.pricing, { hallPrice: 0, discountType: "none", discountValue: 0, vatIncluded: true, vatRate: 18 });
-    assert.equal(b.terms.dealTerms, "תנאי עסקה");
-    assert.equal(b.terms.customerNotes, "הערה קבועה");
+    assert.equal(b.terms, undefined, "no fixed texts from the settings");
     assert.equal(b.summary.total, 250 * 12000 + 25 * 15000);
     assert.equal(b.foodItems[0].lineTotal, 3000000);
     assert.equal(b.paymentStatus, "unpaid");
@@ -183,7 +181,7 @@ test("a completed or cancelled booking: items, prices, date and times are locked
     Object.assign(bookings.docs[0], { status: "completed" });
     const items = await call("PUT", `/${b.id}`, { ...full(), foodItems: [], baseVersion: b.updatedAt });
     assert.equal(items.status, 409); assert.equal(items.body.code, "LOCKED_FIELDS");
-    assert.match(items.body.message, /הושלמה או בוטלה/);
+    assert.match(items.body.message, /שהושלם או בוטל/);
     const date = await call("PUT", `/${b.id}`, { ...full({ event: { date: "2026-12-30" } }), baseVersion: b.updatedAt });
     assert.equal(date.body.code, "LOCKED_FIELDS");
     const notes = await call("PUT", `/${b.id}`, { ...full(), root: {}, terms: { internalNotes: "שולם במזומן" }, baseVersion: b.updatedAt });
@@ -413,4 +411,34 @@ test("payment writes honor edit locks and undo a payment after a failed version 
   bookings.replace = async () => null;
   assert.equal((await call("POST", "/" + other.id + "/payments", payment)).status, 409);
   assert.equal(payments.docs.length, 0);
+});
+
+test("alerts (the bell): the next 3 events, and past events not paid in full until they are", async () => {
+  const ev = (date) => ({ date, startTime: "19:00", endTime: "23:00" });
+  const row = (bookingNumber, status, date, total, fullName = "לקוח " + bookingNumber) =>
+    ({ bookingNumber, status, customer: { fullName, phone: "0500000000" }, event: ev(date), summary: { total } });
+  const bookings = memoryBookings([
+    row(100001, "approved", "2026-12-30", 100000), row(100002, "pending", "2026-12-24", 100000),
+    row(100003, "draft", "2026-12-22", 100000), row(100004, "approved", "2027-01-05", 100000),
+    row(100005, "approved", "2027-02-01", 100000), row(100006, "cancelled", "2026-12-23", 100000),
+    row(200001, "completed", "2026-12-01", 500000), row(200002, "completed", "2026-11-20", 300000),
+    row(200003, "approved", "2026-12-10", 200000), row(200004, "cancelled", "2026-12-05", 100000),
+    row(200005, "completed", "2026-12-15", 0),
+  ]);
+  const idOf = (n) => bookings.docs.find((b) => b.bookingNumber === n)._id;
+  const payments = memoryPayments([
+    { bookingId: idOf(200001), paymentNumber: 1, paymentDate: "2026-12-01", amount: 200000, type: "deposit" },
+    { bookingId: idOf(200002), paymentNumber: 1, paymentDate: "2026-11-20", amount: 300000, type: "deposit" },
+  ]);
+  const { server, call } = await startApp({ bookings, payments });
+  try {
+    const res = await call("GET", "/alerts");
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.body.upcoming.map((b) => b.bookingNumber), [100003, 100002, 100001]);
+    assert.deepEqual(Object.keys(res.body.upcoming[0]).sort(), ["bookingNumber", "customerName", "date", "endTime", "id", "startTime", "status", "typeName"]);
+    assert.deepEqual(res.body.unpaid.map((b) => [b.bookingNumber, b.balance]), [[200003, 200000], [200001, 300000]]);
+    // paying the rest makes the warning go away
+    payments.docs.push({ _id: "p9", bookingId: idOf(200001), paymentNumber: 2, paymentDate: "2026-12-21", amount: 300000, type: "final" });
+    assert.deepEqual((await call("GET", "/alerts")).body.unpaid.map((b) => b.bookingNumber), [200003]);
+  } finally { server.close(); }
 });

@@ -9,7 +9,7 @@ function paymentInput(body, booking) {
   if (!Number.isSafeInteger(amount) || amount <= 0) invalid("amount", "הסכום צריך להיות חיובי");
   if (!PAYMENT_METHODS.includes(method)) invalid("method", "יש לבחור אמצעי תשלום");
   if (!["deposit", "partial", "final", "refund"].includes(type)) invalid("type", "יש לבחור סוג תשלום");
-  if (booking.status === "cancelled" && type !== "refund") refuse(409, "REFUND_ONLY", "בהזמנה שבוטלה אפשר לרשום רק החזר");
+  if (booking.status === "cancelled" && type !== "refund") refuse(409, "REFUND_ONLY", "באירוע שבוטל אפשר לרשום רק החזר");
   if (typeof reference !== "string" || reference.length > 200) invalid("reference", "אסמכתא לא תקינה");
   if (typeof notes !== "string" || notes.length > 4000) invalid("notes", "הערות לא תקינות");
   return { paymentDate, dueDate: dueDate || null, amount, method, type, reference, notes };

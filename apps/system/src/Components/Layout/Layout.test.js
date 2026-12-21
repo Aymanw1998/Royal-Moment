@@ -6,6 +6,8 @@ jest.mock("react-router-dom", () => jest.requireActual("react-router"));
 jest.mock("../../locks/LiveEventsProvider", () => ({ children }) => children);
 jest.mock("../../WebServer/services/auth/fuctionsAuth", () => ({ logout: jest.fn(() => Promise.resolve()) }));
 jest.mock("../Provides/confirmBus", () => ({ ask: jest.fn() }));
+jest.mock("../../WebServer/services/bookings", () => ({ getAlerts: jest.fn() }));
+const { getAlerts } = require("../../WebServer/services/bookings");
 const { logout } = require("../../WebServer/services/auth/fuctionsAuth");
 const { ask } = require("../Provides/confirmBus");
 const { setUnsavedChanges } = require("../../utils/unsavedChanges");
@@ -28,7 +30,7 @@ const open = async (path = "/settings") => {
   );
   return (sel) => view.container.querySelector(sel);
 };
-beforeEach(() => { window.localStorage.clear(); window.localStorage.setItem("user_name", "דנה כהן"); jest.clearAllMocks(); });
+beforeEach(() => { window.localStorage.clear(); window.localStorage.setItem("user_name", "דנה כהן"); jest.clearAllMocks(); getAlerts.mockResolvedValue({ upcoming: [], unpaid: [] }); });
 afterEach(async () => { await view.unmount(); });
 
 test("the menu: the logo, the pages with the current one marked, the user and sign-out", async () => {
@@ -36,8 +38,8 @@ test("the menu: the logo, the pages with the current one marked, the user and si
   const nav = q("nav[aria-label='תפריט ראשי']");
   expect(nav.querySelector("img[alt='ROYAL MOMENT']")).not.toBeNull();
   const links = [...nav.querySelectorAll("a")];
-  expect(links.map((a) => a.textContent)).toEqual(["דף הבית", "הזמנות", "תפריט אוכל", "סוגי שולחנות", "הגדרות"]);
-  expect(links[4].getAttribute("aria-current")).toBe("page");
+  expect(links.map((a) => a.textContent)).toEqual(["דף הבית", "אירועים", "תפריט אוכל", "סוגי שולחנות", "סוגי אירועים", "משתמשים", "הגדרות"]);
+  expect(links[6].getAttribute("aria-current")).toBe("page");
   expect(links[0].getAttribute("aria-current")).toBeNull();
   await click(byText(nav, "התנתקות"));
   expect(logout).toHaveBeenCalled();

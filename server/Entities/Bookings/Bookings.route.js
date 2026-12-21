@@ -34,6 +34,26 @@ function pageOf(rows, query, now, view) {
   return { ok: true, page, pageSize, total: items.length, items: items.slice((page - 1) * pageSize, page * pageSize).map(view) };
 }
 
+const UNPAID_STATUSES = ["pending", "approved", "completed"];
+const brief = (b) => ({ id: String(b._id), bookingNumber: b.bookingNumber, customerName: b.customer?.fullName || "",
+  date: b.event.date, startTime: b.event.startTime, endTime: b.event.endTime, typeName: b.event.typeName || "", status: b.status });
+
+// -> { upcoming: the next 3 events (any status but cancelled), unpaid: ended
+// events with a balance left, the latest first }
+function alertsOf(rows, all, now) {
+  const byBooking = new Map();
+  for (const p of all) byBooking.set(String(p.bookingId), [...(byBooking.get(String(p.bookingId)) || []), p]);
+  const dated = rows.filter((b) => b.event?.date && b.status !== "cancelled" && !b.deletedAt);
+  const key = (b) => b.event.date + (b.event.startTime || "");
+  const upcoming = dated.filter((b) => !hasEnded(b.event, now)).sort((a, b) => key(a).localeCompare(key(b))).slice(0, 3).map(brief);
+  const unpaid = dated.filter((b) => UNPAID_STATUSES.includes(b.status) && hasEnded(b.event, now))
+    .map((b) => withPayments(b, byBooking.get(String(b._id)) || []))
+    .filter((b) => b.summary.balance > 0)
+    .sort((a, b) => key(b).localeCompare(key(a)))
+    .map((b) => ({ ...brief(b), balance: b.summary.balance }));
+  return { upcoming, unpaid };
+}
+
 function createBookingsRouter(deps) {
   const { model, settings, payments, protect, bin, random = () => randomInt(100000, 1000000) } = deps;
   const router = express.Router();
@@ -47,7 +67,7 @@ function createBookingsRouter(deps) {
     const hit = candidates.find((other) => overlaps(doc.event, other.event));
     if (!hit) return;
     const { date, startTime, endTime } = hit.event;
-    refuse(409, "OVERLAP", "מועד האירוע חופף להזמנה קיימת", {
+    refuse(409, "OVERLAP", "מועד האירוע חופף לאירוע קיים", {
       conflict: { id: String(hit._id), bookingNumber: hit.bookingNumber, customerName: hit.customer.fullName, date, startTime, endTime },
     });
   }
@@ -76,7 +96,7 @@ function createBookingsRouter(deps) {
         }
       }
     }
-    refuse(409, "NUMBER_TAKEN", "לא ניתן להקצות מספר הזמנה, נסו שוב");
+    refuse(409, "NUMBER_TAKEN", "לא ניתן להקצות מספר אירוע, נסו שוב");
   }
 
   router.get("/", route(async (req, res) => {
@@ -84,6 +104,11 @@ function createBookingsRouter(deps) {
     const byBooking = new Map();
     for (const p of all) byBooking.set(String(p.bookingId), [...(byBooking.get(String(p.bookingId)) || []), p]);
     res.json(pageOf(rows.map((b) => withPayments(b, byBooking.get(String(b._id)) || [])), req.query, now(), view));
+  }));
+  // The bell: the next 3 events, and past events not paid in full.
+  router.get("/alerts", route(async (req, res) => {
+    const [rows, all] = await Promise.all([model.list(), payments.listActive()]);
+    res.json({ ok: true, ...alertsOf(rows, all, now()) });
   }));
   // The screens address a booking by its number; everything else by its id.
   router.get("/:id", route(async (req, res) => {
@@ -101,16 +126,14 @@ function createBookingsRouter(deps) {
       const same = await model.findByRequestId(requestId);
       if (same) return res.json({ ok: true, booking: view(same) });
       const config = await settings.get();
-      const { fixedNotes, ...terms } = config.documentTexts || {};
-      const body = { ...req.body, terms: { ...terms, customerNotes: fixedNotes, ...req.body.terms } };
-      const checked = normalizeBooking(body, { draft, settings: config });
+      const checked = normalizeBooking(req.body, { draft, settings: config });
       if (!checked.ok) invalid(checked.field, checked.message);
       const doc = { ...checked.value, requestId, status: draft ? "draft" : "pending" };
       return reserve(doc, () => insert(req, res, doc));
     });
   }));
 
-  const badStatus = () => refuse(409, "BAD_STATUS", "אי אפשר לשנות את סטטוס ההזמנה לפעולה זו");
+  const badStatus = () => refuse(409, "BAD_STATUS", "אי אפשר לשנות את סטטוס האירוע לפעולה זו");
   const edit = (statusOnly) => write(async (req, res, current, rows) => {
     const body = req.body || {};
     const status = statusOnly ? body.status : body.status ?? current.status;
@@ -131,7 +154,7 @@ function createBookingsRouter(deps) {
     if (!checked.ok) invalid(checked.field, checked.message);
     const patch = { ...checked.value, status };
     if (!TAKES_TIME.includes(current.status) && lockedView(current) !== lockedView(patch)) {
-      refuse(409, "LOCKED_FIELDS", "לא ניתן לשנות מחירים, פריטים או מועד בהזמנה שהושלמה או בוטלה");
+      refuse(409, "LOCKED_FIELDS", "לא ניתן לשנות מחירים, פריטים או מועד באירוע שהושלם או בוטל");
     }
     if (changing && current.status === "cancelled") Object.assign(patch, { cancellation: null, cancelReason: null, cancelledAt: null });
     await reserve({ ...patch, _id: current._id }, async () => {
@@ -157,12 +180,12 @@ function createBookingsRouter(deps) {
   }));
 
   router.delete("/:id", write(async (req, res, current, rows) => {
-    if (rows.length) refuse(409, "HAS_PAYMENTS", "להזמנה יש תשלומים. אפשר לבטל אותה, אך אי אפשר למחוק אותה");
+    if (rows.length) refuse(409, "HAS_PAYMENTS", "לאירוע יש תשלומים. אפשר לבטל אותו, אך אי אפשר למחוק אותו");
     const label = current.bookingNumber + " · " + current.customer.fullName;
     const binId = await bin.put("booking", { refId: current._id, label, data: current, actor: req.actor });
     let removed = false;
     try { removed = await model.remove(current._id, current); } finally { if (!removed) await bin.drop(binId); }
-    if (!removed) refuse(409, "STALE", "ההזמנה השתנתה, יש לרענן את הדף");
+    if (!removed) refuse(409, "STALE", "האירוע השתנה, יש לרענן את הדף");
     tell(current._id);
     res.json({ ok: true });
   }));
@@ -175,7 +198,7 @@ function createBookingsRouter(deps) {
         return { ok: true };
       } catch (err) {
         if (err instanceof Refusal) return { status: err.status, ...err.body };
-        if (err.code === 11000) return { ok: false, status: 409, code: "DUPLICATE", message: "מספר ההזמנה כבר קיים" };
+        if (err.code === 11000) return { ok: false, status: 409, code: "DUPLICATE", message: "מספר האירוע כבר קיים" };
         throw err;
       }
     },

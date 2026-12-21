@@ -15,6 +15,8 @@ const LINKS = [
   { to: '/bookings', key: 'app.nav.bookings', icon: 'calendar' },
   { to: '/food-items', key: 'app.nav.foodItems', icon: 'folder' },
   { to: '/tables', key: 'app.nav.tables', icon: 'menu' },
+  { to: '/event-types', key: 'app.nav.eventTypes', icon: 'ball' },
+  { to: '/users', key: 'app.nav.users', icon: 'users' },
   { to: '/settings', key: 'app.nav.settings', icon: 'settings' },
 ];
 

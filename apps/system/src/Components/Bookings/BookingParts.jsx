@@ -9,7 +9,7 @@ export const paid = { unpaid: "טרם שולם", partial: "שולם חלקית",
 export const types = { deposit: "מקדמה", partial: "חלקי", final: "סופי", refund: "החזר" };
 export const methods = { cash: "מזומן", credit: "אשראי", transfer: "העברה בנקאית", check: "המחאה", other: "אחר" };
 export const sections = { foodItems: "תפריט אוכל", tables: "שולחנות", extras: "תוספות" };
-export const terms = { internalNotes: "הערות פנימיות", customerNotes: "הערות ללקוח", dealTerms: "תנאי העסקה", paymentTerms: "תנאי תשלום", cancellationTerms: "תנאי ביטול" };
+export const terms = { internalNotes: "הערות פנימיות", customerNotes: "הערות ללקוח" };
 
 export function Field({ label, options, multiline, ...props }) {
   return <label className={s.field}>{label}
@@ -21,7 +21,7 @@ export function Notice({ error, reload }) {
   if (!error) return null;
   const c = error.conflict;
   return <div className={s.error} role="alert">{error.message}
-    {c && <Link target="_blank" to={bookingPath(c)}>הזמנה {c.bookingNumber} · {c.customerName} · {c.date ? formatShortDate(c.date) : ""} <bdi>{c.startTime}–{c.endTime}</bdi></Link>}
+    {c && <Link target="_blank" to={bookingPath(c)}>אירוע {c.bookingNumber} · {c.customerName} · {c.date ? formatShortDate(c.date) : ""} <bdi>{c.startTime}–{c.endTime}</bdi></Link>}
     {error.code === "STALE" && <button type="button" className={s.secondary} onClick={reload}>טעינה מחדש</button>}
   </div>;
 }
