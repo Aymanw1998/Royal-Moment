@@ -18,3 +18,12 @@ test("passwords keep < and > on /api/users", async () => {
   assert.equal(created.password, "a<b>c-Strong-1");
   assert.notEqual(created.firstName, "<b>דנה</b>");
 });
+
+test("catalog descriptions are stored as typed: React and the PDF escape when they show them", async () => {
+  for (const path of ["/api/food-items", "/api/tables/abc", "/api/food-items/"]) {
+    const body = await run(path, { description: "מנה <חריפה> & \"גדולה\"", unitPrice: 100 });
+    assert.equal(body.description, "מנה <חריפה> & \"גדולה\"", path);
+  }
+  const other = await run("/api/food-itemsx", { description: "<b>" });
+  assert.notEqual(other.description, "<b>");
+});

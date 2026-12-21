@@ -77,3 +77,4 @@
   .actions { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; }
   .formActions > * { flex: 1; }
 }
+.fields { display: flex; flex-direction: column; gap: var(--space-4); }

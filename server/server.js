@@ -55,8 +55,12 @@ const isSameOrigin = (req, origin) => {
 // must reach bcrypt as typed, also when a manager sets a user's password.
 const cleanText = xss();
 const PASSWORD_KEYS = ["password", "newPassword", "currentPassword"];
+// Routes whose text is stored as typed (a description with "<" stays "<"):
+// React escapes everything it shows, and a PDF template must escape too.
+const RAW_TEXT_ROUTES = /^\/api\/(food-items|tables)(\/|$)/i;
 function cleanBody(req, res, next) {
   if (/^\/api\/auth(\/|$)/i.test(req.path || "")) return next();
+  if (RAW_TEXT_ROUTES.test(req.path || "")) return next();
   const body = req.body && typeof req.body === "object" ? req.body : null;
   const kept = body ? PASSWORD_KEYS.filter((k) => typeof body[k] === "string").map((k) => [k, body[k]]) : [];
   return cleanText(req, res, (err) => {

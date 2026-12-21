@@ -5,6 +5,7 @@ const mongoose = require("mongoose");
 const api = require("../api");
 const { ensureIndexes, collectionOf } = require("../../utils/ensureIndexes");
 const { descriptionKey } = require("../../services/catalog");
+const { sameVersion } = require("../../middleware/lockGuard");
 
 const INDEXES = [{ key: { descriptionKey: 1 }, options: { unique: true } }];
 
@@ -32,7 +33,7 @@ function createCatalogModel(collection) {
     async replace(id, current, patch) {
       const filter = idFilter(id);
       if (!filter) return null;
-      return (await api.updateExisting({ ...where, filter: { ...filter, updatedAt: current.updatedAt }, newData: withKey(patch) }))?.result || null;
+      return (await api.updateExisting({ ...where, filter: sameVersion(filter, current), newData: withKey(patch) }))?.result || null;
     },
     async remove(id) {
       const filter = idFilter(id);

@@ -182,3 +182,50 @@ test("the tables catalog uses its own words and lock kind", async () => {
   expect(view.container.querySelector("h1").textContent).toBe("סוגי שולחנות");
   expect(useLiveRefresh).toHaveBeenCalledWith(["table"], expect.any(Function));
 });
+
+test("edit while the lock is still being taken: no form yet, so nothing typed can be lost", async () => {
+  useItemLock.mockImplementation(() => ({ status: "loading", holder: null }));
+  const q = await open(`/food-items/${ITEMS[0].id}/edit`);
+  expect(q("[name=description]")).toBeNull();
+  expect(text()).toContain("טוען");
+});
+
+test("the lock was lost: the banner offers to take it back, the fields are read-only and keep the draft", async () => {
+  const retry = jest.fn();
+  let lockState = { status: "held", holder: null, reason: null, retry };
+  useItemLock.mockImplementation(() => lockState);
+  const q = await open(`/food-items/${ITEMS[0].id}/edit`);
+  await setField(q, "description", "טיוטה שלי");
+  lockState = { status: "readonly", holder: null, reason: "idle", retry };
+  await view.rerender(
+    <I18nProvider><ConfirmProvider>
+      <MemoryRouter initialEntries={[`/food-items/${ITEMS[0].id}/edit`]}>
+        <Routes><Route path="/food-items/*" element={<><CatalogRoutes kind="food-items" /><Where /></>} /></Routes>
+      </MemoryRouter>
+    </ConfirmProvider></I18nProvider>
+  );
+  await settle();
+  const fieldset = q("[name=description]").closest("fieldset");
+  expect(fieldset.disabled).toBe(true);
+  expect(q("[role=alert]")).not.toBeNull();
+  const back = [...view.container.querySelectorAll("[role=alert] button")][0];
+  await click(back);
+  expect(retry).toHaveBeenCalled();
+});
+
+test("blocked, then the other tab lets go: the item is read again before editing", async () => {
+  let lockState = { status: "blocked", holder: { name: "יוסי" } };
+  useItemLock.mockImplementation(() => lockState);
+  await open(`/food-items/${ITEMS[0].id}/edit`);
+  const before = mockApi.get.mock.calls.length;
+  lockState = { status: "held", holder: null };
+  await view.rerender(
+    <I18nProvider><ConfirmProvider>
+      <MemoryRouter initialEntries={[`/food-items/${ITEMS[0].id}/edit`]}>
+        <Routes><Route path="/food-items/*" element={<><CatalogRoutes kind="food-items" /><Where /></>} /></Routes>
+      </MemoryRouter>
+    </ConfirmProvider></I18nProvider>
+  );
+  await settle();
+  expect(mockApi.get.mock.calls.length).toBeGreaterThan(before);
+});

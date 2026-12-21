@@ -59,11 +59,12 @@ function memoryBin() {
   return { rows, async put(kind, entry) { rows.push({ kind, ...entry }); return `bin${rows.length}`; }, async drop() {} };
 }
 
+const lockCalls = [];
 async function startApp({ model = memoryModel(), holder = null, kind = "food-item" } = {}) {
   const changes = [];
   const bin = memoryBin();
   const protect = [(req, res, next) => { req.actor = { id: "u1", name: "דנה" }; next(); }];
-  const router = createCatalogRouter({ kind, model, protect, bin, notify: (e, id) => changes.push([e, id]), holderOf: async () => holder, now: () => new Date("2026-12-21T10:00:00Z") });
+  const router = createCatalogRouter({ kind, model, protect, bin, notify: (e, id) => changes.push([e, id]), holderOf: async (key, clientId) => { lockCalls.push([key, clientId]); return holder; }, now: () => new Date("2026-12-21T10:00:00Z") });
   const app = express();
   app.use(express.json());
   app.use("/api/x", router);
@@ -138,6 +139,7 @@ test("another tab holds the lock: update and delete → 423 LOCKED with the hold
     const id = model.docs[0]._id;
     const put = await call("PUT", `/${id}`, { description: "x", unitPrice: 1 });
     assert.equal(put.status, 423); assert.equal(put.body.holder.name, "יוסי");
+    assert.deepEqual(lockCalls.at(-1), [`food-item:${id}`, "tab1"], "the same key the client locks, and the asking tab");
     assert.equal((await call("DELETE", `/${id}`)).status, 423);
     assert.equal(model.docs.length, 1);
   } finally { server.close(); }

@@ -1,4 +1,5 @@
 // The catalogs (food menu, table types): a description and a unit price only.
+// The description is stored as typed (no HTML escaping): whoever shows it escapes.
 // The quantity belongs to the booking (spec §5, §6).
 const MAX_DESCRIPTION = 200;
 const MAX_PRICE = 100000000; // ₪1,000,000 in agorot

@@ -6,6 +6,9 @@ import { useI18n } from "../../i18n/I18nContext";
 import { catalogApi } from "../../WebServer/services/catalog";
 import useItemLock from "../../locks/useItemLock";
 import LockedScreen from "../../locks/LockedScreen";
+import LockLostBanner from "../../locks/LockLostBanner";
+import ReadOnlyArea from "../../locks/ReadOnlyArea";
+import useReloadOnUnblock from "../../locks/useReloadOnUnblock";
 import { toast } from "../../ALERT/SystemToasts";
 import { setUnsavedChanges } from "../../utils/unsavedChanges";
 import { moneyInput, parseMoney } from "../../utils/money";
@@ -45,6 +48,8 @@ export default function CatalogForm({ catalog, editing = false }) {
     }
   }, [service, id]);
   useEffect(() => { if (editing) read(); }, [editing, read]);
+  // Another tab saved while this one waited: start from what it saved.
+  useReloadOnUnblock(lock.status, read);
 
   const change = (name) => (e) => {
     setValues((v) => ({ ...v, [name]: e.target.value }));
@@ -81,7 +86,7 @@ export default function CatalogForm({ catalog, editing = false }) {
 
   if (editing && lock.status === "blocked") return <div className={styles.page}><div className={styles.card}><LockedScreen holder={lock.holder} /></div></div>;
   if (loadError) return <div className={styles.page}><div className={styles.card} role="alert"><p>{loadError}</p></div></div>;
-  if (editing && !opened) return <div className={styles.page}><div className={styles.card} aria-busy="true"><p className={styles.muted}>{t("common.loading")}</p></div></div>;
+  if (editing && (!opened || lock.status === "loading")) return <div className={styles.page}><div className={styles.card} aria-busy="true"><p className={styles.muted}>{t("common.loading")}</p></div></div>;
 
   const field = (name) => ({
     id: `catalog-${name}`,
@@ -97,6 +102,8 @@ export default function CatalogForm({ catalog, editing = false }) {
       <form className={`${styles.card} ${styles.form}`} onSubmit={submit} noValidate>
         <h1 className={styles.title}>{editing ? w("editTitle") : w("newTitle")}</h1>
 
+        {editing && lock.status === "readonly" && <LockLostBanner reason={lock.reason} onRestore={lock.retry} />}
+
         {notice && (
           <div role="alert" className={styles.error}>
             <span>{notice.message}</span>
@@ -104,6 +111,7 @@ export default function CatalogForm({ catalog, editing = false }) {
           </div>
         )}
 
+        <ReadOnlyArea readonly={editing && lock.status === "readonly"} className={styles.fields}>
         <div className={styles.field}>
           <label htmlFor="catalog-description">{t("catalog.description")}<RequiredMark /></label>
           <input type="text" maxLength={200} autoComplete="off" placeholder={w("placeholder")} {...field("description")} />
@@ -119,9 +127,10 @@ export default function CatalogForm({ catalog, editing = false }) {
           <p className={styles.hint}>{t("catalog.priceHint")}</p>
           {errors.unitPrice && <p id="catalog-unitPrice-error" className={styles.fieldError}>{errors.unitPrice}</p>}
         </div>
+        </ReadOnlyArea>
 
         <div className={styles.formActions}>
-          <button type="submit" className={styles.primary} disabled={saving}><span>{saving ? t("catalog.saving") : t("catalog.save")}</span></button>
+          <button type="submit" className={styles.primary} disabled={saving || (editing && lock.status !== "held")}><span>{saving ? t("catalog.saving") : t("catalog.save")}</span></button>
           <button type="button" className={styles.secondary} onClick={cancel}>{t("catalog.cancel")}</button>
         </div>
       </form>
