@@ -1,6 +1,5 @@
-// Phone numbers and the sign-in identifier.
 // A user's phone is an Israeli mobile number, stored as 10 digits "05XXXXXXXX".
-const { validTz } = require("./tz");
+
 
 // Direction marks that numbers copied from Hebrew text carry (LRM, RLM, embeddings, isolates).
 const DIRECTION_MARKS = /[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
@@ -18,14 +17,4 @@ function normalizePhone(value) {
   return /^05\d{8}$/.test(digits) ? digits : "";
 }
 
-// The single "phone or ID number" field: a mobile number is a phone, a valid
-// ID number (check digit) is an ID; anything else is neither.
-function classifyIdentifier(value) {
-  const phone = normalizePhone(value);
-  if (phone) return { phone };
-  if (typeof value !== "string") return null;
-  const tz = validTz(value);
-  return tz ? { tz } : null;
-}
-
-module.exports = { normalizePhone, classifyIdentifier };
+module.exports = { normalizePhone };

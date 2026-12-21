@@ -57,7 +57,7 @@ const cleanText = xss();
 const PASSWORD_KEYS = ["password", "newPassword", "currentPassword"];
 // Routes whose text is stored as typed (a description with "<" stays "<"):
 // React escapes everything it shows, and a PDF template must escape too.
-const RAW_TEXT_ROUTES = /^\/api\/(food-items|tables)(\/|$)/i;
+const RAW_TEXT_ROUTES = /^\/api\/(food-items|tables|bookings)(\/|$)/i;
 function cleanBody(req, res, next) {
   if (/^\/api\/auth(\/|$)/i.test(req.path || "")) return next();
   if (RAW_TEXT_ROUTES.test(req.path || "")) return next();
@@ -123,6 +123,7 @@ function createApp() {
   const { mountCatalog } = require('./Entities/Catalog/Catalog.route');
   const { FoodItemModel, TableModel } = require('./Entities/Catalog/Catalog.model');
   app.use('/api/food-items', mountCatalog('food-item', FoodItemModel));
+  app.use('/api/bookings', require('./Entities/Bookings/Bookings.route').mountBookings());
   app.use('/api/tables', mountCatalog('table', TableModel));
   app.use('/api/me', require('./Entities/Me/Me.route'));
   app.use('/api', (req, res) => res.status(404).json({ ok: false, code: 'NOT_FOUND', message: 'הכתובת לא נמצאה' }));
@@ -137,7 +138,6 @@ function createApp() {
 // Each model creates its own indexes (api.js never does). A failure is logged
 // and the server goes on: the records still work without them.
 const INDEXES = [
-  ['Users', () => require('./Entities/User/User.model').ensureUserIndexes()],
   ['Locks', () => require('./Entities/Lock/Lock.model').ensureLockIndexes()],
   ['LiveTicket', () => require('./Entities/Live/LiveTicket.model').ensureLiveTicketIndexes()],
   ['LiveEvent', () => require('./Entities/Live/LiveEvent.model').ensureLiveEventIndexes()],
@@ -151,6 +151,10 @@ async function start() {
   const connectDB = require('./config/db');
   const { createFatalShutdown } = require('./utils/fatalShutdown');
   await connectDB();
+  const { UserModelDef, ensureUserIndexes } = require('./Entities/User/User.model');
+  await ensureUserIndexes();
+  await require('./services/systemAdmin').bootstrapSystemAdmin(UserModelDef);
+  await require('./Entities/Bookings/Bookings.route').prepareBookings();
   const httpServer = http.createServer(createApp());
   const PORT = process.env.PORT || 5001;
   await new Promise((resolve) => httpServer.listen(PORT, '0.0.0.0', resolve));

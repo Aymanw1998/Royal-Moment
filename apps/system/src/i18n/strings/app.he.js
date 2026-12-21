@@ -3,6 +3,7 @@ const app = {
   nav: {
     label: "תפריט ראשי",
     home: "דף הבית",
+    bookings: "הזמנות",
     foodItems: "תפריט אוכל",
     tables: "סוגי שולחנות",
     settings: "הגדרות",

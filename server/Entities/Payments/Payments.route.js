@@ -1,0 +1,63 @@
+const { isDate } = require("../../services/bookings");
+const { route, refuse, invalid } = require("../Bookings/bookingWrites");
+const { PAYMENT_METHODS } = require("../../services/businessSettings");
+
+function paymentInput(body, booking) {
+  const { paymentDate, dueDate, amount, method, type, reference = "", notes = "" } = body;
+  if (!isDate(paymentDate)) invalid("paymentDate", "יש להזין תאריך תשלום תקין");
+  if (dueDate && !isDate(dueDate)) invalid("dueDate", "תאריך הפירעון אינו תקין");
+  if (!Number.isSafeInteger(amount) || amount <= 0) invalid("amount", "הסכום צריך להיות חיובי");
+  if (!PAYMENT_METHODS.includes(method)) invalid("method", "יש לבחור אמצעי תשלום");
+  if (!["deposit", "partial", "final", "refund"].includes(type)) invalid("type", "יש לבחור סוג תשלום");
+  if (booking.status === "cancelled" && type !== "refund") refuse(409, "REFUND_ONLY", "בהזמנה שבוטלה אפשר לרשום רק החזר");
+  if (typeof reference !== "string" || reference.length > 200) invalid("reference", "אסמכתא לא תקינה");
+  if (typeof notes !== "string" || notes.length > 4000) invalid("notes", "הערות לא תקינות");
+  return { paymentDate, dueDate: dueDate || null, amount, method, type, reference, notes };
+}
+const paymentView = ({ _id, ...rest }) => ({ ...rest, id: String(_id) });
+const paymentList = (rows) => rows.map(paymentView).sort((a, b) => a.paymentNumber - b.paymentNumber);
+
+function mountPayments(router, payments, { write, load, save, tell, now }) {
+  const path = "/:id/payments";
+  router.get(path, route(async (req, res) => {
+    const booking = await load(req.params.id);
+    res.json({ ok: true, payments: paymentList(await payments.listFor(booking._id)) });
+  }));
+
+  // The booking lease spans both writes. Undo the payment if the booking version changed.
+  const change = write(async (req, res, current, rows) => {
+    const bookingId = String(current._id);
+    const adding = req.method === "POST";
+    const deleting = req.method === "DELETE";
+    const old = rows.find((row) => String(row._id) === req.params.pid);
+    if (!adding && !old) refuse(404, "NOT_FOUND", "התשלום לא נמצא");
+    const input = deleting ? null : paymentInput({ ...old, ...req.body }, current);
+    const number = Math.max(current.lastPaymentNumber || 0, ...rows.map((p) => p.paymentNumber || 0));
+    let payment, undo;
+    if (adding) {
+      payment = await payments.create({ ...input, bookingId, paymentNumber: number + 1, createdBy: req.actor.id, createdAt: now(), updatedAt: now() });
+      undo = () => payments.remove(payment._id);
+    } else if (deleting) {
+      await payments.remove(old._id);
+      undo = () => payments.create(old);
+    } else {
+      payment = await payments.update(old._id, { ...input, updatedAt: now(), updatedBy: req.actor.id });
+      undo = () => payments.update(old._id, old);
+    }
+    const next = rows.filter((row) => row !== old);
+    if (payment) next.push(payment);
+    let booking;
+    try {
+      booking = await save(req, current, { lastPaymentNumber: adding ? number + 1 : number }, next);
+    } catch (error) {
+      await undo();
+      throw error;
+    }
+    tell(bookingId, "payment");
+    res.status(adding ? 201 : 200).json({ ok: true, booking, payment: payment && paymentView(payment) });
+  });
+  router.post(path, change);
+  router.put(path + "/:pid", change);
+  router.delete(path + "/:pid", change);
+}
+module.exports = { mountPayments, paymentList };

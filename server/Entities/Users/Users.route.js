@@ -5,8 +5,8 @@ const { createUsersController } = require("./Users.controller");
 // /api/users, signed in (every user is a manager).
 //   GET  /               -> { ok, users } (by name)
 //   GET  /:id            -> { ok, user }
-//   POST /               { firstName, lastName, phone, tz?, email?, password } -> 201 { ok, user }
-//   PUT  /:id            { firstName?, lastName?, phone?, tz?, email?, active? } -> { ok, user }
+//   POST /               { tz, password, ...profile } -> 201 { ok, user }
+//   PUT  /:id            { tz?, active?, ...profile } -> { ok, user }
 //   PUT  /:id/password   { password } -> { ok } (the user's sessions end)
 function createUsersRouter({ users, protect: signedIn, notify, now }) {
   const controller = createUsersController({ users, notify, now });

@@ -46,6 +46,8 @@ test("no deactivate button on one's own row", async () => {
 test("a new user: the server's refusal is shown next to its field; then it is created", async () => {
   const q = await open();
   await click(byText(view.container, "משתמש חדש"));
+  await typeInto(q("input[name=tz]"), "000000018");
+  await typeInto(q("input[name=city]"), "רמלה");
   await typeInto(q("input[name=firstName]"), "רונית");
   await typeInto(q("input[name=lastName]"), "שמש");
   await typeInto(q("input[name=phone]"), "052-765-4321");
@@ -61,7 +63,7 @@ test("a new user: the server's refusal is shown next to its field; then it is cr
   await typeInto(q("input[name=phone]"), "054-111-2222");
   await click(byText(view.container, "שמירה"));
   await settle();
-  expect(createUser).toHaveBeenLastCalledWith({ firstName: "רונית", lastName: "שמש", phone: "054-111-2222", tz: "", email: "", password: "Strong-Pass-1" });
+  expect(createUser).toHaveBeenLastCalledWith({ firstName: "רונית", lastName: "שמש", phone: "054-111-2222", tz: "000000018", city: "רמלה", street: "", gender: "", birth_date: "", email: "", password: "Strong-Pass-1" });
   expect(rowOf("רונית שמש")).toBeDefined();
   expect(q("input[name=firstName]")).toBeNull();
 });
@@ -69,13 +71,15 @@ test("a new user: the server's refusal is shown next to its field; then it is cr
 test("edit: the phone can change; no password field in the edit form", async () => {
   const q = await open();
   await click(buttonIn(rowOf("יוסי לוי"), "עריכה"));
+  expect(q("input[name=tz]").required).toBe(true);
+  expect(q("input[name=phone]").required).toBe(false);
   expect(q("input[name=firstName]").value).toBe("יוסי");
   expect(q("input[name=password]")).toBeNull();
   updateUser.mockResolvedValue({ ...OTHER, phone: "0509998888" });
   await typeInto(q("input[name=phone]"), "0509998888");
   await click(byText(view.container, "שמירה"));
   await settle();
-  expect(updateUser).toHaveBeenCalledWith("u2", { firstName: "יוסי", lastName: "לוי", phone: "0509998888", tz: "123456782", email: "y@example.com" });
+  expect(updateUser).toHaveBeenCalledWith("u2", { city: "", street: "", gender: "", birth_date: "", firstName: "יוסי", lastName: "לוי", phone: "0509998888", tz: "123456782", email: "y@example.com" });
 });
 
 test("deactivate asks first; a refusal from the server is shown", async () => {

@@ -1,7 +1,6 @@
 // Users of the system. Every user is a manager. Fields:
-//   phone (05XXXXXXXX, required, unique; signs in), tz (ID number, optional,
-//   unique when present; signs in too), firstName, lastName, email (optional,
-//   unique when present; password reset and email notifications), password (bcrypt),
+//   tz (required, unique), password (bcrypt), firstname, lastname, birth_date,
+//   gender, phone, email, city, street, systemAdmin (bootstrap only),
 //   notify ({ push, email }), preferences (appearance, utils/preferences),
 //   active, credentialVersion (bumped by a password change or reset: tokens
 //   carry it as cv, and older ones are refused), passwordChangedAt,
@@ -17,9 +16,21 @@ const where = (def) => ({ dbName: def.dbName, collection: def.collection });
 // A malformed id matches nothing (instead of a cast error).
 const idFilter = (id) => (mongoose.isValidObjectId(id) ? { _id: String(id) } : null);
 
+// Store student-style names while keeping the existing API and legacy rows readable.
+function stored({ firstName, lastName, ...data }) {
+  if (firstName !== undefined) data.firstname = firstName;
+  if (lastName !== undefined) data.lastname = lastName;
+  return data;
+}
+function profile(doc) {
+  if (!doc) return null;
+  const { firstname, lastname, ...data } = doc;
+  return { ...data, firstName: firstname ?? data.firstName ?? "", lastName: lastname ?? data.lastName ?? "" };
+}
+
 UserModelDef.findOne = async function (filter) {
   const res = await api.read({ ...where(this), filter });
-  return res?.result?.[0] || null;
+  return profile(res?.result?.[0]);
 };
 UserModelDef.findById = async function (id) {
   const filter = idFilter(id);
@@ -27,37 +38,30 @@ UserModelDef.findById = async function (id) {
 };
 UserModelDef.create = async function (data) {
   const now = new Date();
-  const res = await api.create({ ...where(this), data: { credentialVersion: 0, failedLoginCount: 0, lockedAt: null, refreshHashes: [], ...data, createdAt: now, updatedAt: now } });
-  return res?.result || null;
+  const res = await api.create({ ...where(this), data: { credentialVersion: 0, failedLoginCount: 0, lockedAt: null, refreshHashes: [], ...stored(data), createdAt: now, updatedAt: now } });
+  return profile(res?.result);
 };
 // Sets `patch` on an existing user; null when there is no such user.
 UserModelDef.update = async function (id, patch) {
   const filter = idFilter(id);
   if (!filter) return null;
-  const res = await api.updateExisting({ ...where(this), filter, newData: { ...patch, updatedAt: new Date() } });
-  return res?.result || null;
+  const res = await api.updateExisting({ ...where(this), filter, newData: { ...stored(patch), updatedAt: new Date() } });
+  return profile(res?.result);
 };
 UserModelDef.list = async function () {
   const res = await api.read({ ...where(this), filter: {} });
-  return res?.result || [];
+  return (res?.result || []).map(profile);
 };
 UserModelDef.countActive = async function () {
   const res = await api.read({ ...where(this), filter: { active: true } });
   return (res?.result || []).length;
-};
-// Removes fields (an ID number taken off a user), so the partial unique index skips them.
-UserModelDef.unset = async function (id, fields) {
-  const filter = idFilter(id);
-  if (!filter) return null;
-  await api.unsetMany({ ...where(this), filter, fields });
-  return this.findById(id);
 };
 // One atomic +1, so two failed sign-ins at once both count. Returns the user after it.
 UserModelDef.incrementFailures = async function (id) {
   const filter = idFilter(id);
   if (!filter) return null;
   const res = await api.increment({ ...where(this), filter, field: "failedLoginCount" });
-  return res?.result || null;
+  return profile(res?.result);
 };
 UserModelDef.addRefreshHash = async function (id, hash, max) {
   const filter = idFilter(id);
@@ -68,9 +72,9 @@ UserModelDef.dropRefreshHash = async function (id, hash) {
   if (filter) await api.pull({ ...where(this), filter, field: "refreshHashes", item: hash });
 };
 
-// tz and email are optional: unique only among the users that have one.
+// Keep legacy users without an ID editable. Contact details are optional.
 const USER_INDEXES = [
-  { key: { phone: 1 }, options: { unique: true } },
+  { key: { phone: 1 }, options: { unique: true, partialFilterExpression: { phone: { $type: "string", $gt: "" } } } },
   { key: { tz: 1 }, options: { unique: true, partialFilterExpression: { tz: { $type: "string", $gt: "" } } } },
   { key: { email: 1 }, options: { unique: true, partialFilterExpression: { email: { $type: "string", $gt: "" } } } },
 ];

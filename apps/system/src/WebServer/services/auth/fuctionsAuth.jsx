@@ -20,9 +20,8 @@ function startSession({ accessToken, accessExpMs, user }) {
 
 // Resolves to the user. A refusal rejects with the axios error, whose
 // response.data carries the server's Hebrew message.
-// identifier: the phone or the ID number, as typed (the server tells them apart).
-export async function login(identifier, password) {
-  const { data } = await api.post("/auth/login", { identifier, password });
+export async function login(tz, password) {
+  const { data } = await api.post("/auth/login", { tz, password });
   if (!data?.ok || !data.accessToken) throw Object.assign(new Error("LOGIN_FAILED"), { response: { data } });
   startSession(data);
   return data.user;

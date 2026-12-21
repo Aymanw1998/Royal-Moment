@@ -1,5 +1,5 @@
 // Signing in, staying signed in, signing out and the password.
-//   login           { identifier (phone or ID number), password } -> { accessToken, accessExpMs, user } + refresh cookie
+//   login           { tz, password } -> { accessToken, accessExpMs, user } + refresh cookie
 //   refresh         refresh cookie   -> the same, with a new refresh cookie (rotation)
 //   logout          ends this device's session
 //   me              the signed-in user
@@ -18,7 +18,7 @@ const {
 const { LOCKED_MESSAGE, isLocked, afterFailureCount, afterSuccess } = require("../../utils/loginLockout");
 const { sessionMatches, startSession, rotateSession, endSession, endAllSessions } = require("../../utils/refreshSessions");
 const { generateOtp6 } = require("../../utils/otp");
-const { classifyIdentifier } = require("../../utils/phone");
+const { validTz } = require("../../utils/tz");
 const { normalizePreferences } = require("../../utils/preferences");
 const { logWithSource } = require("../../middleware/logger");
 
@@ -77,10 +77,9 @@ function createAuthController({ users = UserModelDef, mailer = require("../../ut
   }
 
   const login = guard("login", async (req, res) => {
-    // One field, "phone or ID number": the server tells them apart by their form.
-    const who = classifyIdentifier(req.body?.identifier);
+    const tz = validTz(text(req.body?.tz ?? req.body?.identifier));
     const password = text(req.body?.password);
-    const user = who && password ? await users.findOne(who) : null;
+    const user = tz && password ? await users.findOne({ tz }) : null;
     if (!user || user.active !== true) {
       await bcrypt.compare(password || "x", DUMMY_HASH);
       return res.status(401).json(BAD_CREDENTIALS);

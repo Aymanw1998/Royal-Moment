@@ -1,4 +1,4 @@
-// Sign-in with the phone or the ID number, and the password. The server's message is shown as it
+// Sign-in with the ID number, and the password. The server's message is shown as it
 // comes (Hebrew); no connection gets a message of its own.
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
@@ -51,7 +51,7 @@ export default function LoginPage() {
         <h1 className={styles.title}>{t('auth.login.title')}</h1>
 
         <label htmlFor="login-identifier" className={styles.label}>{t('auth.login.identifier')}</label>
-        <input id="login-identifier" name="identifier" className={styles.input} inputMode="tel" autoComplete="username"
+        <input id="login-identifier" name="tz" className={styles.input} inputMode="numeric" autoComplete="username"
           dir="ltr" value={identifier} onChange={(e) => setIdentifier(e.target.value)} disabled={busy} />
 
         <label htmlFor="login-password" className={styles.label}>{t('auth.login.password')}</label>

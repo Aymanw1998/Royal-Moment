@@ -1,6 +1,6 @@
 // Creates a user from the command line: the first manager, or another one.
 //   npm run admin:create
-// Asks for first name, last name, phone, ID number (optional), email (optional)
+// Asks for first name, last name, phone (optional), ID number, email (optional)
 // and the password twice. The password is never echoed, logged or passed as an argument.
 const bcrypt = require("bcryptjs");
 const { validateUser, validatePassword, findConflict, conflictFromDuplicate } = require("../Entities/Users/userInput");
@@ -8,7 +8,7 @@ const { validateUser, validatePassword, findConflict, conflictFromDuplicate } = 
 const BCRYPT_COST = 10;
 const fail = ({ message, code = "INVALID" }) => ({ ok: false, code, message });
 
-async function createAdminUser({ users, input }) {
+async function createAdminUser({ users, input, systemAdmin = false }) {
   const checked = validateUser(input);
   if (!checked.ok) return fail(checked);
   const weak = validatePassword(input.password);
@@ -18,7 +18,7 @@ async function createAdminUser({ users, input }) {
   if (conflict) return fail(conflict);
   try {
     const user = await users.create({
-      email: "", ...checked.value,
+      email: "", ...checked.value, ...(systemAdmin ? { systemAdmin: true } : {}),
       password: await bcrypt.hash(String(input.password), BCRYPT_COST),
       active: true, credentialVersion: 0, passwordChangedAt: new Date(),
       notify: { push: true, email: false },
@@ -57,8 +57,8 @@ async function main() {
     const input = {
       firstName: await ask("שם פרטי: "),
       lastName: await ask("שם משפחה: "),
-      phone: await ask("טלפון נייד: "),
-      tz: await ask("תעודת זהות (לא חובה): "),
+      phone: await ask("טלפון נייד (לא חובה): "),
+      tz: await ask("תעודת זהות: "),
       email: await ask("אימייל (לא חובה, לאיפוס סיסמה): "),
       password: await askHidden(rl, "סיסמה: "),
       confirm: await askHidden(rl, "סיסמה שוב: "),

@@ -17,7 +17,7 @@ const { memoryUsers } = require("./helpers/memoryUsers");
 const ID = (n) => String(n).repeat(24);
 const hash = bcrypt.hashSync("Old-Password-1", 4);
 const row = (n, extra = {}) => ({ _id: ID(n), phone: `05${String(n).repeat(8)}`, firstName: `שם${n}`, lastName: "כהן", email: "", password: hash, active: true, credentialVersion: 0, refreshHashes: ["h"], ...extra });
-const NEW_USER = { firstName: "יוסי", lastName: "לוי", phone: "052-765-4321", password: "Strong-Pass-1" };
+const NEW_USER = { tz: "000000018", firstName: "יוסי", lastName: "לוי", phone: "052-765-4321", password: "Strong-Pass-1" };
 
 async function startApp(rows = [row(1), row(2)]) {
   const users = memoryUsers(rows);
@@ -54,7 +54,7 @@ test("list: every user, by name, without passwords or sessions", async () => {
     assert.equal(res.status, 200);
     assert.deepEqual(res.body.users.map((u) => u.firstName), ["אבי", "תמר"]);
     for (const u of res.body.users) {
-      assert.deepEqual(Object.keys(u).sort(), ["active", "createdAt", "email", "firstName", "id", "lastName", "phone", "tz"]);
+      assert.deepEqual(Object.keys(u).sort(), ["active", "birth_date", "city", "createdAt", "email", "firstName", "gender", "id", "lastName", "phone", "street", "tz"]);
     }
   } finally { server.close(); }
 });
@@ -78,7 +78,7 @@ test("create: an active user with a bcrypt password; the phone is normalized", a
     assert.equal("password" in res.body.user, false);
     const saved = users.docs.find((d) => d.phone === "0527654321");
     assert.equal(await bcrypt.compare(NEW_USER.password, saved.password), true);
-    assert.equal("tz" in saved, false);
+    assert.equal(saved.tz, NEW_USER.tz);
     assert.deepEqual(changes, [["user", res.body.user.id]]);
   } finally { server.close(); }
 });
@@ -87,7 +87,7 @@ test("create: missing or bad fields → 400 with the field and a Hebrew message"
   const { server, call, users } = await startApp();
   try {
     const cases = [
-      [{ firstName: "" }, "firstName"], [{ lastName: " " }, "lastName"], [{ phone: "" }, "phone"], [{ phone: "123" }, "phone"],
+      [{ tz: "" }, "tz"], [{ tz: undefined }, "tz"], [{ birth_date: "1999-02-29" }, "birth_date"], [{ phone: "123" }, "phone"],
       [{ tz: "123456789" }, "tz"], [{ email: "x@" }, "email"], [{ password: "short" }, "password"], [{ firstName: "א".repeat(61) }, "firstName"],
     ];
     for (const [patch, field] of cases) {
@@ -115,14 +115,15 @@ test("create or edit to another user's phone, ID number or email → 409, in any
   } finally { server.close(); }
 });
 
-test("edit: name, phone, ID number and email change; an empty ID number removes it", async () => {
+test("edit: name, phone, ID number and email change; cannot remove the ID number", async () => {
   const { server, call, users } = await startApp([row(1), row(2, { tz: "123456782" })]);
   try {
-    const res = await call("PUT", `/${ID(2)}`, { body: { firstName: " רונית ", phone: "054-111-2222", tz: "", email: "R@Example.com" } });
+    const res = await call("PUT", `/${ID(2)}`, { body: { firstName: " רונית ", phone: "054-111-2222", tz: "000000018", email: "R@Example.com" } });
     assert.equal(res.status, 200);
-    assert.deepEqual([res.body.user.firstName, res.body.user.phone, res.body.user.tz, res.body.user.email], ["רונית", "0541112222", "", "r@example.com"]);
+    assert.deepEqual([res.body.user.firstName, res.body.user.phone, res.body.user.tz, res.body.user.email], ["רונית", "0541112222", "000000018", "r@example.com"]);
     const saved = users.docs.find((d) => d._id === ID(2));
-    assert.equal(saved.tz, undefined, "the field is removed, so the unique index skips it");
+    assert.equal(saved.tz, "000000018");
+    assert.equal((await call("PUT", "/" + ID(2), { body: { tz: "" } })).status, 400);
     assert.equal((await call("PUT", `/${ID(9)}`, { body: { firstName: "x" } })).status, 404);
     assert.equal((await call("PUT", `/${ID(2)}`, { body: { phone: "bad" } })).status, 400);
   } finally { server.close(); }
@@ -214,4 +215,16 @@ test("two managers deactivating each other at once: one stays active", async () 
     // A refused deactivation changes nothing: the user keeps their sessions.
     for (const doc of users.docs.filter((d) => d.active === true)) assert.deepEqual([doc.credentialVersion, doc.refreshHashes], [0, ["h"]]);
   } finally { server.close(); }
+});
+
+test("only ID and password are mandatory, optional profile fields round trip", async (t) => {
+  const { server, call } = await startApp();
+  t.after(() => server.close());
+  const created = await call("POST", "", { body: { tz: "123456782", password: "Strong-Pass-1" } });
+  assert.equal(created.status, 201);
+  const path = "/" + created.body.user.id;
+  const profile = { birth_date: "2000-02-29", gender: "ذكر", street: "הרצל 1", city: "רמלה" };
+  assert.equal((await call("PUT", path, { body: profile })).status, 200);
+  const { body: { user } } = await call("GET", path);
+  for (const [key, value] of Object.entries(profile)) assert.equal(user[key], value);
 });

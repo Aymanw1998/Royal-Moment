@@ -1,0 +1,27 @@
+.page, .card, .stack { display: grid; gap: var(--space-4); min-width: 0; grid-template-columns: minmax(0,1fr); align-content: start; }
+.page { max-width: 1340px; overflow-wrap: anywhere; }
+.page :is(h1,h2,h3,p) { margin: 0; }
+.page h1 { font-size: var(--fs-h1); }
+.page h2 { font-size: var(--fs-h3); }
+.card { border-radius: var(--radius-card); border: 1px solid var(--color-border); background: var(--color-surface); padding: var(--padding-card); box-shadow: var(--shadow-sm); }
+.head, .actions, .error { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; }
+.head { justify-content: space-between; }
+.primary { composes: btn btn-primary from global; }
+.secondary { composes: btn btn-secondary from global; }
+.danger { composes: btn btn-danger from global; }
+.grid { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 195px), 1fr)); }
+.field { display: grid; align-content: start; gap: 6px; font-size: var(--fs-sm); font-weight: 600; min-width: 0; }
+.field :is(input,textarea,select) { width: 100%; min-width: 0; }
+.error { background: var(--color-danger-100); color: var(--color-danger-700); padding: var(--space-3); border-radius: var(--radius-md); }
+.summary { display: grid; gap: var(--space-2); }
+.summary > * { display: flex; gap: var(--space-3); justify-content: space-between; }
+.summary > strong { padding-top: var(--space-3); border-top: 1px solid var(--color-border); font-size: var(--fs-h3); }
+.summary > :last-child { color: var(--color-gold-dark); }
+.editor { display: grid; grid-template-columns: minmax(0,1fr) minmax(275px, 28%); gap: var(--space-4); align-items: start; }
+.editor aside { position: sticky; top: var(--space-4); }
+.line { display: grid; grid-template-columns: minmax(110px,2fr) minmax(64px,.7fr) minmax(90px,1fr) auto auto; align-items: end; gap: var(--space-2); }
+.details { white-space: pre-wrap; }
+.muted { color: var(--color-text-secondary); font-size: var(--fs-sm); }
+@media (max-width: 1050px) { .editor { grid-template-columns: minmax(0,1fr); } .editor aside { position: static; } }
+@media (max-width: 700px) { .line { grid-template-columns: 1fr 1fr; } .line > :first-child { grid-column: 1 / -1; } }
+@media print { .page :is(button,a,select), .page .actions, :global(#main-menu) { display: none; } .card { break-inside: avoid; box-shadow: none; } }

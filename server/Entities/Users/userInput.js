@@ -10,35 +10,41 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const bad = (field, message, code = "INVALID") => ({ ok: false, status: 400, code, field, message });
 const str = (value) => (typeof value === "string" ? value : "");
 
-// A user's details: { firstName, lastName, phone, tz?, email? (, active?) }.
-// partial: only the fields present are checked (an edit). tz "" removes the
-// ID number (value.tz === ""), email "" removes the address.
 function validateUser(input, { partial = false } = {}) {
-  const src = input && typeof input === "object" ? input : {};
+  const src = { ...input };
+  src.firstName ??= src.firstname;
+  src.lastName ??= src.lastname;
   const has = (key) => !partial || src[key] !== undefined;
   const value = {};
 
-  for (const [key, label] of [["firstName", "שם פרטי"], ["lastName", "שם משפחה"]]) {
+  if (has("tz")) {
+    const tz = validTz(str(src.tz));
+    if (!tz) return bad("tz", "יש להזין מספר תעודת זהות תקין");
+    value.tz = tz;
+  }
+  for (const [key, label, max] of [
+    ["firstName", "שם פרטי", MAX_NAME], ["lastName", "שם משפחה", MAX_NAME],
+    ["gender", "מגדר", 40], ["city", "עיר", 100], ["street", "רחוב", 150],
+  ]) {
     if (!has(key)) continue;
+    if (src[key] != null && typeof src[key] !== "string") return bad(key, label + " לא תקין");
     const name = str(src[key]).trim().replace(/\s+/g, " ");
-    if (!name) return bad(key, `חסר ${label}`);
-    if (name.length > MAX_NAME) return bad(key, `${label} ארוך מדי (עד ${MAX_NAME} תווים)`);
+    if (name.length > max) return bad(key, label + " ארוך מדי (עד " + max + " תווים)");
     value[key] = name;
+  }
+  if (has("birth_date")) {
+    const raw = src.birth_date ?? "";
+    if (typeof raw !== "string") return bad("birth_date", "תאריך הלידה אינו תקין");
+    const date = new Date(raw + "T00:00:00Z");
+    if (raw !== "" && (!Number.isFinite(+date) || date.toISOString().slice(0, 10) !== raw || date > new Date())) {
+      return bad("birth_date", "תאריך הלידה אינו תקין");
+    }
+    value.birth_date = raw ? date : null;
   }
   if (has("phone")) {
     const phone = normalizePhone(src.phone);
-    if (!phone) return bad("phone", "מספר טלפון לא תקין. יש להזין מספר נייד, למשל 050-1234567");
+    if (src.phone != null && src.phone !== "" && !phone) return bad("phone", "מספר טלפון לא תקין. יש להזין מספר נייד, למשל 050-1234567");
     value.phone = phone;
-  }
-  if (src.tz !== undefined && src.tz !== null) {
-    const typed = str(src.tz).trim();
-    if (typed) {
-      const tz = validTz(typed);
-      if (!tz) return bad("tz", "מספר תעודת זהות לא תקין");
-      value.tz = tz;
-    } else if (partial) {
-      value.tz = "";
-    }
   }
   if (src.email !== undefined && src.email !== null) {
     const email = str(src.email).trim().toLowerCase();

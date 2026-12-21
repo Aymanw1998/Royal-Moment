@@ -1,0 +1,199 @@
+const express = require("express");
+const { randomInt } = require("node:crypto");
+const { editorStamp, holderOf } = require("../../middleware/lockGuard");
+const { normalizeBooking, canTransition, lockedView, daysOf, neighbourDays, overlaps, hasEnded,
+  completeFinished, withTotals, TAKES_TIME, isDate } = require("../../services/bookings");
+const { bookingWrites, route, invalid, refuse, Refusal } = require("./bookingWrites");
+const { mountPayments, paymentList } = require("../Payments/Payments.route");
+const { BookingModelDef } = require("./Booking.model");
+const { PaymentModelDef } = require("../Payments/Payment.model");
+const { ensureSlotIndexes, createSlots } = require("../../services/dateSlots");
+const { notifyChange } = require("../../services/liveHub");
+
+function pageOf(rows, query, now, view) {
+  const { tab = "upcoming", from, to, status, paymentStatus, q, sort = tab === "history" ? "-date" : "date" } = query;
+  for (const [key, date] of [["from", from], ["to", to]]) {
+    if (date && !isDate(date)) invalid(key, "תאריך לא תקין");
+  }
+  if (from && to && from > to) invalid("to", "טווח התאריכים אינו תקין");
+  const page = Number(query.page || 1);
+  const pageSize = Number(query.pageSize || 25);
+  if (![page, pageSize].every((n) => Number.isSafeInteger(n) && n > 0) || pageSize > 100) invalid("page", "מספר עמוד או גודל עמוד לא תקין");
+  if (!["upcoming", "history"].includes(tab) || !["date", "-date", "number", "-number"].includes(sort)) invalid("sort", "בחירה לא תקינה");
+  const term = String(q || "").trim().toLowerCase();
+  const items = rows.filter((b) => {
+    const history = !TAKES_TIME.includes(b.status) || hasEnded(b.event, now);
+    if (history !== (tab === "history") || (status && b.status !== status) || (paymentStatus && b.paymentStatus !== paymentStatus)) return false;
+    if ((from && b.event.date < from) || (to && b.event.date > to)) return false;
+    const { fullName, phone, phone2 } = b.customer;
+    return !term || [fullName, b.bookingNumber, b.event.typeName].some((s) => String(s || "").toLowerCase().includes(term))
+      || [phone, phone2].some((s) => s && s.includes(term.replace(/[\s-]/g, "")));
+  });
+  const key = (b) => sort.endsWith("number") ? String(b.bookingNumber) : b.event.date + b.event.startTime;
+  items.sort((a, b) => (key(a).localeCompare(key(b)) || a.bookingNumber - b.bookingNumber) * (sort.startsWith("-") ? -1 : 1));
+  return { ok: true, page, pageSize, total: items.length, items: items.slice((page - 1) * pageSize, page * pageSize).map(view) };
+}
+
+function createBookingsRouter(deps) {
+  const { model, settings, payments, protect, bin, random = () => randomInt(100000, 1000000) } = deps;
+  const router = express.Router();
+  router.use(...protect);
+  const operations = bookingWrites(deps);
+  const { load, write, save, view, underLock, tell, now } = operations;
+  mountPayments(router, payments, operations);
+
+  async function checkOverlap(doc) {
+    const candidates = await model.takingTime(neighbourDays(doc.event), doc._id);
+    const hit = candidates.find((other) => overlaps(doc.event, other.event));
+    if (!hit) return;
+    const { date, startTime, endTime } = hit.event;
+    refuse(409, "OVERLAP", "מועד האירוע חופף להזמנה קיימת", {
+      conflict: { id: String(hit._id), bookingNumber: hit.bookingNumber, customerName: hit.customer.fullName, date, startTime, endTime },
+    });
+  }
+
+  function reserve(doc, fn) {
+    if (!TAKES_TIME.includes(doc.status) || !doc.event.date) return fn();
+    return underLock(daysOf(doc.event), async () => {
+      await checkOverlap(doc);
+      return fn();
+    });
+  }
+
+  async function insert(req, res, data) {
+    const createdAt = now();
+    const value = withTotals({ ...data, createdAt, createdBy: req.actor.id, updatedAt: createdAt, ...editorStamp(req) }, []);
+    for (let attempt = 0; attempt < 5; attempt++) {
+      try {
+        const saved = await model.create({ ...value, bookingNumber: random() });
+        tell(saved._id);
+        return res.status(201).json({ ok: true, booking: view(saved) });
+      } catch (err) {
+        if (err.code !== 11000) throw err;
+        if (data.requestId) {
+          const same = await model.findByRequestId(data.requestId);
+          if (same) return res.json({ ok: true, booking: view(same) });
+        }
+      }
+    }
+    refuse(409, "NUMBER_TAKEN", "לא ניתן להקצות מספר הזמנה, נסו שוב");
+  }
+
+  router.get("/", route(async (req, res) => res.json(pageOf(await model.list(), req.query, now(), view))));
+  router.get("/:id", route(async (req, res) => {
+    const doc = await load(req.params.id);
+    res.json({ ok: true, booking: view(doc), payments: paymentList(await payments.listFor(doc._id)) });
+  }));
+
+  router.post("/", route(async (req, res) => {
+    const { requestId, draft = false } = req.body || {};
+    if (typeof requestId !== "string" || !requestId.trim() || requestId.length > 100) invalid("requestId", "חסר מזהה בקשה");
+    if (typeof draft !== "boolean") invalid("draft", "בחירה לא תקינה");
+    await underLock(["request:" + requestId], async () => {
+      const same = await model.findByRequestId(requestId);
+      if (same) return res.json({ ok: true, booking: view(same) });
+      const config = await settings.get();
+      const { fixedNotes, ...terms } = config.documentTexts || {};
+      const body = { ...req.body, terms: { ...terms, customerNotes: fixedNotes, ...req.body.terms } };
+      const checked = normalizeBooking(body, { draft, settings: config });
+      if (!checked.ok) invalid(checked.field, checked.message);
+      const doc = { ...checked.value, requestId, status: draft ? "draft" : "pending" };
+      return reserve(doc, () => insert(req, res, doc));
+    });
+  }));
+
+  const badStatus = () => refuse(409, "BAD_STATUS", "אי אפשר לשנות את סטטוס ההזמנה לפעולה זו");
+  const edit = (statusOnly) => write(async (req, res, current, rows) => {
+    const body = req.body || {};
+    const status = statusOnly ? body.status : body.status ?? current.status;
+    const changing = status !== current.status;
+    if ((changing && (!canTransition(current.status, status) || status === "cancelled")) || (statusOnly && !changing)) badStatus();
+    if (changing && current.status === "cancelled" && !statusOnly) badStatus();
+    if (statusOnly && current.status === "cancelled" && status === "draft" && !current.event.date) {
+      const restored = { status, cancellation: null, cancelReason: null, cancelledAt: null };
+      return res.json({ ok: true, booking: await save(req, current, restored, rows) });
+    }
+    const config = { ...await settings.get() };
+    const input = statusOnly ? current : { ...current, ...body, pricing: { ...current.pricing, ...body.pricing }, terms: { ...current.terms, ...body.terms } };
+    // Keep the original type name even if it has been renamed or removed in settings.
+    if (current.event.typeId && input.event?.typeId === current.event.typeId) {
+      config.eventTypes = [{ id: current.event.typeId, name: current.event.typeName }, ...config.eventTypes];
+    }
+    const checked = normalizeBooking(input, { draft: status === "draft" || status === "cancelled", settings: config });
+    if (!checked.ok) invalid(checked.field, checked.message);
+    const patch = { ...checked.value, status };
+    if (!TAKES_TIME.includes(current.status) && lockedView(current) !== lockedView(patch)) {
+      refuse(409, "LOCKED_FIELDS", "לא ניתן לשנות מחירים, פריטים או מועד בהזמנה שהושלמה או בוטלה");
+    }
+    if (changing && current.status === "cancelled") Object.assign(patch, { cancellation: null, cancelReason: null, cancelledAt: null });
+    await reserve({ ...patch, _id: current._id }, async () => {
+      res.json({ ok: true, booking: await save(req, current, patch, rows) });
+    });
+  });
+  router.put("/:id", edit(false));
+  router.put("/:id/status", edit(true));
+
+  router.post("/:id/cancel", write(async (req, res, current, rows) => {
+    if (!canTransition(current.status, "cancelled")) badStatus();
+    const { reason = "", retainedAmount = Math.max(0, withTotals(current, rows).summary.paidNet) } = req.body || {};
+    if (typeof reason !== "string" || reason.length > 4000) invalid("reason", "סיבת הביטול לא תקינה");
+    if (!Number.isSafeInteger(retainedAmount) || retainedAmount < 0) invalid("retainedAmount", "הסכום שנשאר לעסק אינו תקין");
+    const patch = { status: "cancelled", cancelReason: reason, cancelledAt: now(), cancellation: { retainedAmount } };
+    res.json({ ok: true, booking: await save(req, current, patch, rows) });
+  }));
+
+  router.post("/:id/duplicate", route(async (req, res) => {
+    const { customer, event, foodItems, tables, extras, pricing, terms } = await load(req.params.id);
+    await insert(req, res, { customer, event: { ...event, date: "", startTime: "", endTime: "" },
+      foodItems, tables, extras, pricing, terms, status: "draft" });
+  }));
+
+  router.delete("/:id", write(async (req, res, current, rows) => {
+    if (rows.length) refuse(409, "HAS_PAYMENTS", "להזמנה יש תשלומים. אפשר לבטל אותה, אך אי אפשר למחוק אותה");
+    const label = current.bookingNumber + " · " + current.customer.fullName;
+    const binId = await bin.put("booking", { refId: current._id, label, data: current, actor: req.actor });
+    let removed = false;
+    try { removed = await model.remove(current._id, current); } finally { if (!removed) await bin.drop(binId); }
+    if (!removed) refuse(409, "STALE", "ההזמנה השתנתה, יש לרענן את הדף");
+    tell(current._id);
+    res.json({ ok: true });
+  }));
+
+  router.trashHooks = {
+    async restore(entry) {
+      try {
+        await reserve(entry.data, () => model.restore(entry.data));
+        tell(entry.refId);
+        return { ok: true };
+      } catch (err) {
+        if (err instanceof Refusal) return { status: err.status, ...err.body };
+        if (err.code === 11000) return { ok: false, status: 409, code: "DUPLICATE", message: "מספר ההזמנה כבר קיים" };
+        throw err;
+      }
+    },
+    async purge() { return { failed: 0 }; },
+  };
+  return router;
+}
+
+function mountBookings() {
+  const { recycleBin, registerTrashKind } = require("../../services/recycleBin");
+  const { SettingsModelDef } = require("../Settings/Settings.model");
+  const { normalizeSettings } = require("../../services/businessSettings");
+  const router = createBookingsRouter({
+    model: BookingModelDef, payments: PaymentModelDef, slots: createSlots(), holderOf,
+    protect: require("../../middleware/loadActor").protect, notify: notifyChange, bin: recycleBin,
+    settings: { get: async () => normalizeSettings(await SettingsModelDef.get()).value },
+  });
+  registerTrashKind("booking", router.trashHooks);
+  return router;
+}
+
+async function prepareBookings() {
+  await Promise.all([ensureSlotIndexes(), BookingModelDef.ensureIndexes(), PaymentModelDef.ensureIndexes()]);
+  require("node-cron").schedule("*/15 * * * *", () =>
+    completeFinished({ model: BookingModelDef, holderOf, notify: notifyChange })
+      .catch((err) => require("../../middleware/logger").logWithSource("Bookings.complete", err)), { noOverlap: true });
+}
+
+module.exports = { createBookingsRouter, mountBookings, prepareBookings };

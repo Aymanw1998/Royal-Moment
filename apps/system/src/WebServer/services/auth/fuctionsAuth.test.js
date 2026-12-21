@@ -25,10 +25,10 @@ beforeEach(() => {
 });
 afterAll(() => { window.location = originalLocation; });
 
-test("login posts { identifier, password }, keeps the token and remembers the user", async () => {
+test("login posts { tz, password }, keeps the token and remembers the user", async () => {
   api.post.mockResolvedValue({ status: 200, data: { ok: true, accessToken: "a.b.c", accessExpMs: 99, user: USER } });
   await expect(auth.login("123456782", "pw")).resolves.toEqual(USER);
-  expect(api.post).toHaveBeenCalledWith("/auth/login", { identifier: "123456782", password: "pw" });
+  expect(api.post).toHaveBeenCalledWith("/auth/login", { tz: "123456782", password: "pw" });
   expect(setAuthTokens).toHaveBeenCalledWith("a.b.c", 99);
   expect(window.localStorage.getItem("user_name")).toBe("דנה כהן");
 });

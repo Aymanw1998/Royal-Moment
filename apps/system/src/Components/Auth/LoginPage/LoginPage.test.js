@@ -24,7 +24,7 @@ const open = async () => {
   return { q, text: () => view.container.textContent };
 };
 const submit = async (q) => {
-  await typeInto(q("input[name=identifier]"), "050-1234567");
+  await typeInto(q("input[name=tz]"), "123456782");
   await typeInto(q("input[name=password]"), "Correct-Horse-1");
   await click(q("button[type=submit]"));
   await settle();
@@ -33,13 +33,13 @@ const submit = async (q) => {
 beforeEach(() => jest.clearAllMocks());
 afterEach(async () => { await view.unmount(); });
 
-test("login posts the phone or ID number and the password, and goes to /", async () => {
+test("login posts the ID number and the password, and goes to /", async () => {
   login.mockResolvedValue({ id: "u1" });
   const { q, text } = await open();
-  expect(q("label[for=login-identifier]").textContent).toBe("טלפון או ת.ז");
+  expect(q("label[for=login-identifier]").textContent).toBe("תעודת זהות");
   expect(q("label[for=login-password]").textContent).toContain("סיסמה");
   await submit(q);
-  expect(login).toHaveBeenCalledWith("050-1234567", "Correct-Horse-1");
+  expect(login).toHaveBeenCalledWith("123456782", "Correct-Horse-1");
   expect(text()).toBe("home");
 });
 

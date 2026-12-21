@@ -102,7 +102,7 @@ test("login: inactive user → 401 BAD_CREDENTIALS", async () => {
 test("login: missing or malformed fields → 401 BAD_CREDENTIALS, never 500", async () => {
   const { server, call } = await startApp();
   try {
-    for (const body of [{}, { identifier: TZ }, { password: PASSWORD }, { identifier: { $ne: "" }, password: PASSWORD }, { identifier: TZ, password: ["x"] }, { tz: TZ, password: PASSWORD }, { identifier: "", password: PASSWORD }]) {
+    for (const body of [{}, { identifier: TZ }, { password: PASSWORD }, { identifier: { $ne: "" }, password: PASSWORD }, { identifier: TZ, password: ["x"] }, { identifier: "", password: PASSWORD }]) {
       const res = await call("/login", { body });
       assert.equal(res.status, 401, JSON.stringify(body));
     }
@@ -303,13 +303,12 @@ test("login: an ID number typed without its leading zeros or with a dash still s
   } finally { server.close(); }
 });
 
-test("login by phone in any common form", async () => {
+test("no phone format can be used to sign in", async () => {
   const { server, login } = await startApp();
   try {
     for (const phone of [PHONE, "050-123-4567", "+972 50 123 4567", "972501234567", " 050 1234567 "]) {
       const res = await login(phone, PASSWORD);
-      assert.equal(res.status, 200, phone);
-      assert.equal(res.body.user.id, "u1");
+      assert.equal(res.status, 401, phone);
     }
   } finally { server.close(); }
 });
@@ -325,15 +324,14 @@ test("login: unknown phone, unknown ID number and a wrong password give the same
   } finally { server.close(); }
 });
 
-test("login: a user without an ID number signs in by phone only", async () => {
+test("login: a user without an ID number cannot sign in by phone", async () => {
   const noTz = { ...dana() };
   delete noTz.tz;
   const { server, login, call } = await startApp([noTz]);
   try {
-    assert.equal((await login(PHONE, PASSWORD)).status, 200);
+    assert.equal((await login(PHONE, PASSWORD)).status, 401);
     assert.equal((await call("/login", { body: { identifier: "", password: PASSWORD } })).status, 401);
-    const me = (await login(PHONE, PASSWORD)).body.user;
-    assert.equal(me.tz, "");
+    assert.equal((await call("/login", { body: { tz: TZ, password: PASSWORD } })).status, 401);
   } finally { server.close(); }
 });
 

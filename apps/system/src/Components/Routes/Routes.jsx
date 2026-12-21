@@ -8,6 +8,9 @@ import LoginPage from '../Auth/LoginPage/LoginPage';
 import ForgotPassword from '../Auth/ForgotPassword/ForgotPassword';
 import HomePage from '../Home/HomePage';
 import SettingsPage from '../Settings/SettingsPage';
+import BookingsList from '../Bookings/BookingsList';
+import BookingForm from '../Bookings/BookingForm';
+import BookingView from '../Bookings/BookingView';
 import CatalogRoutes from '../Catalog/CatalogRoutes';
 
 export default function AppRoutes() {
@@ -20,6 +23,10 @@ export default function AppRoutes() {
       <Route element={<RequireAuth />}>
         <Route element={<Layout />}>
           <Route path="/" element={<HomePage />} />
+          <Route path="/bookings" element={<BookingsList />} />
+          <Route path="/bookings/new" element={<BookingForm />} />
+          <Route path="/bookings/:id" element={<BookingView />} />
+          <Route path="/bookings/:id/edit" element={<BookingForm />} />
           <Route path="/food-items/*" element={<CatalogRoutes kind="food-items" />} />
           <Route path="/tables/*" element={<CatalogRoutes kind="tables" />} />
           <Route path="/settings" element={<SettingsPage />} />

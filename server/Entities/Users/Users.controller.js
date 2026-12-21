@@ -21,6 +21,8 @@ const managedUser = (user) => ({
   firstName: String(user.firstName || ""),
   lastName: String(user.lastName || ""),
   email: String(user.email || ""),
+  birth_date: user.birth_date ? new Date(user.birth_date).toISOString().slice(0, 10) : null,
+  gender: user.gender || "", city: user.city || "", street: user.street || "",
   active: user.active === true,
   createdAt: user.createdAt || null,
 });
@@ -97,18 +99,14 @@ function createUsersController({ users, notify = () => {}, now = () => new Date(
       patch.credentialVersion = Number(user.credentialVersion || 0) + 1;
       Object.assign(patch, endAllSessions());
     }
-    // An empty ID number takes the field off the user (see User.model unset).
-    const removeTz = patch.tz === "";
-    if (removeTz) delete patch.tz;
     try {
-      let saved = await users.update(user._id, patch);
+      const saved = await users.update(user._id, patch);
       // Two managers deactivating each other at once could both pass the count
       // above; whoever finds nobody active afterwards puts their user back as it was.
       if (patch.active === false && user.active === true && (await users.countActive()) === 0) {
         await users.update(user._id, { active: true, credentialVersion: user.credentialVersion, refreshHashes: user.refreshHashes || [] });
         return res.status(409).json(LAST_ACTIVE);
       }
-      if (removeTz && user.tz) saved = await users.unset(user._id, ["tz"]);
       changed(user._id);
       return res.status(200).json({ ok: true, user: managedUser(saved) });
     } catch (err) {

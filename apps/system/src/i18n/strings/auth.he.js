@@ -2,12 +2,12 @@
 const auth = {
   login: {
     title: "כניסה למערכת",
-    identifier: "טלפון או ת.ז",
+    identifier: "תעודת זהות",
     password: "סיסמה",
     submit: "כניסה",
     submitting: "נכנסים...",
     forgot: "שכחתי סיסמה",
-    missing: "יש למלא טלפון או ת.ז וסיסמה",
+    missing: "יש למלא תעודת זהות וסיסמה",
   },
   logout: "התנתקות",
   forgot: {

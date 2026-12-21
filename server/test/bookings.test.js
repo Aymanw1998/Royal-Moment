@@ -1,0 +1,365 @@
+// /api/bookings (spec §7 stage 4).
+const assert = require("node:assert/strict");
+const http = require("node:http");
+const test = require("node:test");
+const express = require("express");
+const { createBookingsRouter } = require("../Entities/Bookings/Bookings.route");
+const { normalizeBooking, overlaps, canTransition } = require("../services/bookings");
+const { memoryBookings, memoryPayments, memorySlots } = require("./helpers/memoryBookings");
+
+const NOW = new Date("2026-12-21T10:00:00Z"); // 12:00 in Israel
+const SETTINGS = {
+  vat: { rate: 18, included: true },
+  eventTypes: [{ id: "wedding", name: "חתונה" }, { id: "brit", name: "ברית" }],
+  documentTexts: { dealTerms: "תנאי עסקה", paymentTerms: "תנאי תשלום", cancellationTerms: "תנאי ביטול", fixedNotes: "הערה קבועה" },
+};
+
+const full = (over = {}) => ({
+  customer: { fullName: "משפחת כהן", phone: "050-1234567", ...(over.customer || {}) },
+  event: { typeId: "wedding", date: "2026-12-24", startTime: "19:00", endTime: "23:00", guests: 250, ...(over.event || {}) },
+  foodItems: [{ catalogId: "c1", description: "מנה עיקרית", quantity: 250, unitPrice: 12000 }],
+  tables: [{ description: "שולחן עגול", quantity: 25, unitPrice: 15000 }],
+  extras: [],
+  pricing: { discountType: "none", discountValue: 0 },
+  ...over.root,
+  ...(over.status ? { status: over.status } : {}),
+});
+
+async function startApp({ bookings = memoryBookings(), payments = memoryPayments(), holder = null, numbers } = {}) {
+  const changes = [];
+  const bin = { rows: [], async put(kind, e) { this.rows.push({ kind, ...e }); return "bin1"; }, async drop() {} };
+  let n = 0;
+  const random = numbers ? () => numbers[n++ % numbers.length] : undefined;
+  const router = createBookingsRouter({
+    model: bookings, payments, slots: memorySlots(), bin,
+    settings: { get: async () => SETTINGS },
+    protect: [(req, res, next) => { req.actor = { id: "u1", name: "דנה" }; next(); }],
+    notify: (e, id) => changes.push([e, id]),
+    holderOf: async () => holder,
+    now: () => NOW,
+    random,
+  });
+  const app = express();
+  app.use(express.json());
+  app.use("/api/bookings", router);
+  const server = http.createServer(app);
+  await new Promise((r) => server.listen(0, r));
+  const base = `http://127.0.0.1:${server.address().port}/api/bookings`;
+  const call = async (method, path = "", body) => {
+    const res = await fetch(base + path, { method, headers: { "content-type": "application/json", "x-client-id": "tab1" }, body: body ? JSON.stringify(body) : undefined });
+    return { status: res.status, body: await res.json() };
+  };
+  return { server, call, bookings, payments, changes, bin, router };
+}
+const create = (call, body, requestId = String(Math.random())) => call("POST", "", { requestId, ...body });
+
+test("overlaps: a later end than start on the next day; touching ends do not overlap", () => {
+  const ev = (date, startTime, endTime) => ({ date, startTime, endTime });
+  assert.equal(overlaps(ev("2026-12-24", "18:00", "02:00"), ev("2026-12-25", "01:00", "03:00")), true);
+  assert.equal(overlaps(ev("2026-12-24", "18:00", "23:00"), ev("2026-12-24", "23:00", "02:00")), false);
+  assert.equal(overlaps(ev("2026-12-24", "12:00", "15:00"), ev("2026-12-24", "14:59", "16:00")), true);
+  assert.equal(overlaps(ev("2026-12-24", "20:00", "23:00"), ev("2026-12-23", "20:00", "23:00")), false);
+});
+
+test("status transitions: draft/pending/approved freely, all to cancelled, cancelled back, never to completed by hand", () => {
+  for (const [from, to, ok] of [
+    ["draft", "pending", true], ["pending", "approved", true], ["approved", "draft", true],
+    ["approved", "cancelled", true], ["cancelled", "approved", true], ["cancelled", "draft", true],
+    ["approved", "completed", false], ["completed", "approved", false], ["completed", "cancelled", false],
+  ]) assert.equal(canTransition(from, to), ok, `${from}→${to}`);
+});
+
+test("normalize: a draft needs name, phone, date and times; a booking needs type and guests too", () => {
+  const draft = normalizeBooking({ customer: { fullName: "דנה", phone: "0501234567" }, event: { date: "2026-12-24", startTime: "19:00", endTime: "23:00" } }, { draft: true, settings: SETTINGS });
+  assert.equal(draft.ok, true);
+  const noGuests = normalizeBooking({ ...full(), event: { ...full().event, guests: 0 } }, { draft: false, settings: SETTINGS });
+  assert.deepEqual([noGuests.ok, noGuests.field], [false, "event.guests"]);
+  for (const [path, value] of [["customer.fullName", ""], ["customer.phone", "12"], ["event.date", "2026-13-01"], ["event.startTime", "25:00"], ["event.typeId", "nope"]]) {
+    const body = JSON.parse(JSON.stringify(full()));
+    const [a, b] = path.split(".");
+    body[a][b] = value;
+    const r = normalizeBooking(body, { draft: false, settings: SETTINGS });
+    assert.equal(r.ok, false, path); assert.equal(r.field, path); assert.ok(r.message);
+  }
+  const badLine = normalizeBooking({ ...full(), extras: [{ description: "", quantity: 1, unitPrice: 1 }] }, { draft: false, settings: SETTINGS });
+  assert.equal(badLine.field, "extras.0.description");
+  const zeroQty = normalizeBooking({ ...full(), extras: [{ description: "x", quantity: 0, unitPrice: 1 }] }, { draft: false, settings: SETTINGS });
+  assert.equal(zeroQty.field, "extras.0.quantity");
+});
+
+test("create: number, type name, settings snapshot, computed summary; text stored as typed", async () => {
+  const { server, call, changes } = await startApp({ numbers: [482913] });
+  try {
+    const res = await create(call, full({ customer: { notes: "<b>vip</b>" } }));
+    assert.equal(res.status, 201);
+    const b = res.body.booking;
+    assert.equal(b.bookingNumber, 482913);
+    assert.equal(b.status, "pending");
+    assert.equal(b.event.typeName, "חתונה");
+    assert.deepEqual(b.pricing, { discountType: "none", discountValue: 0, vatIncluded: true, vatRate: 18 });
+    assert.equal(b.terms.dealTerms, "תנאי עסקה");
+    assert.equal(b.terms.customerNotes, "הערה קבועה");
+    assert.equal(b.summary.total, 250 * 12000 + 25 * 15000);
+    assert.equal(b.foodItems[0].lineTotal, 3000000);
+    assert.equal(b.paymentStatus, "unpaid");
+    assert.equal(b.customer.notes, "<b>vip</b>");
+    assert.equal(b.createdBy, "u1");
+    assert.deepEqual(changes, [["booking", b.id]]);
+  } finally { server.close(); }
+});
+
+test("create: a taken number is drawn again (up to 5 times); a repeated requestId returns the first booking", async () => {
+  const { server, call, bookings } = await startApp({ numbers: [111111, 111111, 222222] });
+  try {
+    const first = await create(call, full(), "req-1");
+    assert.equal(first.body.booking.bookingNumber, 111111);
+    const second = await create(call, full({ event: { date: "2026-12-26" } }), "req-2");
+    assert.equal(second.body.booking.bookingNumber, 222222);
+    const again = await create(call, full(), "req-1");
+    assert.equal(again.status, 200);
+    assert.equal(again.body.booking.id, first.body.booking.id);
+    assert.equal(bookings.docs.length, 2);
+  } finally { server.close(); }
+});
+
+test("create: overlap is refused with the conflicting booking; cancelled ones free the time", async () => {
+  const { server, call } = await startApp();
+  try {
+    const a = await create(call, full({ event: { startTime: "18:00", endTime: "02:00" } }));
+    const clash = await create(call, full({ event: { date: "2026-12-25", startTime: "01:00", endTime: "03:00" }, customer: { fullName: "לוי" } }));
+    assert.equal(clash.status, 409);
+    assert.equal(clash.body.code, "OVERLAP");
+    assert.equal(clash.body.conflict.id, a.body.booking.id);
+    assert.equal(clash.body.conflict.customerName, "משפחת כהן");
+    assert.match(clash.body.message, /חופף/);
+    const touching = await create(call, full({ event: { date: "2026-12-25", startTime: "02:00", endTime: "05:00" } }));
+    assert.equal(touching.status, 201);
+    await call("POST", `/${a.body.booking.id}/cancel`, { reason: "דחייה" });
+    const now = await create(call, full({ event: { date: "2026-12-24", startTime: "20:00", endTime: "22:00" } }));
+    assert.equal(now.status, 201);
+  } finally { server.close(); }
+});
+
+test("two saves for the same evening at once: exactly one wins", async () => {
+  const { server, call } = await startApp();
+  try {
+    const results = await Promise.all([create(call, full()), create(call, full({ customer: { fullName: "לוי" } }))]);
+    assert.deepEqual(results.map((r) => r.status).sort(), [201, 409]);
+  } finally { server.close(); }
+});
+
+test("update: recomputes, keeps payments, checks the version and the lock", async () => {
+  const { server, call, payments } = await startApp();
+  try {
+    const b = (await create(call, full())).body.booking;
+    payments.docs.push({ _id: "p".repeat(24), bookingId: b.id, paymentNumber: 1, paymentDate: "2026-12-01", amount: 500000, type: "deposit" });
+    const body = { ...full(), foodItems: [{ description: "מנה", quantity: 100, unitPrice: 10000 }], tables: [], status: "approved", baseVersion: b.updatedAt };
+    const res = await call("PUT", `/${b.id}`, body);
+    assert.equal(res.status, 200);
+    assert.equal(res.body.booking.summary.total, 1000000);
+    assert.equal(res.body.booking.summary.paidNet, 500000);
+    assert.equal(res.body.booking.summary.balance, 500000);
+    assert.equal(res.body.booking.paymentStatus, "partial");
+    assert.equal(res.body.booking.status, "approved");
+    assert.equal(res.body.booking.bookingNumber, b.bookingNumber);
+    const stale = await call("PUT", `/${b.id}`, body);
+    assert.equal(stale.status, 409); assert.equal(stale.body.code, "STALE");
+    const clash = (await create(call, full({ event: { date: "2026-12-27" } }))).body.booking;
+    const moved = await call("PUT", `/${clash.id}`, { ...full(), baseVersion: clash.updatedAt });
+    assert.equal(moved.status, 409); assert.equal(moved.body.code, "OVERLAP");
+  } finally { server.close(); }
+  const locked = await startApp({ holder: { name: "יוסי" } });
+  try {
+    const b = (await create(locked.call, full())).body.booking;
+    const res = await locked.call("PUT", `/${b.id}`, { ...full(), baseVersion: b.updatedAt });
+    assert.equal(res.status, 423);
+  } finally { locked.server.close(); }
+});
+
+test("a completed or cancelled booking: items, prices, date and times are locked; notes still save", async () => {
+  const { server, call, bookings } = await startApp();
+  try {
+    const b = (await create(call, full())).body.booking;
+    Object.assign(bookings.docs[0], { status: "completed" });
+    const items = await call("PUT", `/${b.id}`, { ...full(), foodItems: [], baseVersion: b.updatedAt });
+    assert.equal(items.status, 409); assert.equal(items.body.code, "LOCKED_FIELDS");
+    assert.match(items.body.message, /הושלמה או בוטלה/);
+    const date = await call("PUT", `/${b.id}`, { ...full({ event: { date: "2026-12-30" } }), baseVersion: b.updatedAt });
+    assert.equal(date.body.code, "LOCKED_FIELDS");
+    const notes = await call("PUT", `/${b.id}`, { ...full(), root: {}, terms: { internalNotes: "שולם במזומן" }, baseVersion: b.updatedAt });
+    assert.equal(notes.status, 200);
+    assert.equal(notes.body.booking.terms.internalNotes, "שולם במזומן");
+    assert.equal(notes.body.booking.status, "completed");
+  } finally { server.close(); }
+});
+
+test("status: changes between draft/pending/approved; a draft must be complete to leave draft; never to completed by hand", async () => {
+  const { server, call } = await startApp();
+  try {
+    const d = (await create(call, { draft: true, customer: { fullName: "דנה", phone: "0501234567" }, event: { date: "2026-12-28", startTime: "19:00", endTime: "23:00" } })).body.booking;
+    assert.equal(d.status, "draft");
+    const incomplete = await call("PUT", `/${d.id}/status`, { status: "approved" });
+    assert.equal(incomplete.status, 400); assert.equal(incomplete.body.field, "event.typeId");
+    const b = (await create(call, full())).body.booking;
+    assert.equal((await call("PUT", `/${b.id}/status`, { status: "approved" })).body.booking.status, "approved");
+    const done = await call("PUT", `/${b.id}/status`, { status: "completed" });
+    assert.equal(done.status, 409); assert.equal(done.body.code, "BAD_STATUS");
+  } finally { server.close(); }
+});
+
+test("cancel: reason, the kept amount (default what was paid), date freed; restoring checks overlap and returns the formula's total", async () => {
+  const { server, call, payments } = await startApp();
+  try {
+    const b = (await create(call, full())).body.booking;
+    payments.docs.push({ _id: "q".repeat(24), bookingId: b.id, paymentNumber: 1, paymentDate: "2026-12-01", amount: 300000, type: "deposit" });
+    const c = await call("POST", `/${b.id}/cancel`, { reason: "שינוי תוכניות" });
+    assert.equal(c.status, 200);
+    assert.equal(c.body.booking.status, "cancelled");
+    assert.equal(c.body.booking.cancelReason, "שינוי תוכניות");
+    assert.equal(c.body.booking.cancellation.retainedAmount, 300000);
+    assert.equal(c.body.booking.summary.total, 300000);
+    assert.equal(c.body.booking.paymentStatus, "paid");
+    const other = (await create(call, full({ customer: { fullName: "לוי" } }))).body.booking;
+    const back = await call("PUT", `/${b.id}/status`, { status: "approved" });
+    assert.equal(back.status, 409); assert.equal(back.body.code, "OVERLAP");
+    await call("POST", `/${other.id}/cancel`, { retainedAmount: 0 });
+    const restored = await call("PUT", `/${b.id}/status`, { status: "approved" });
+    assert.equal(restored.status, 200);
+    assert.equal(restored.body.booking.summary.total, b.summary.total);
+    assert.equal(restored.body.booking.cancellation, undefined);
+    const bad = await call("POST", `/${other.id}/cancel`, { retainedAmount: -5 });
+    assert.equal(bad.status, 409);
+  } finally { server.close(); }
+});
+
+test("duplicate: a new draft with the same customer, items, prices and terms; no date, times, payments or signature", async () => {
+  const { server, call } = await startApp();
+  try {
+    const b = (await create(call, full())).body.booking;
+    const res = await call("POST", `/${b.id}/duplicate`);
+    assert.equal(res.status, 201);
+    const d = res.body.booking;
+    assert.notEqual(d.id, b.id);
+    assert.notEqual(d.bookingNumber, b.bookingNumber);
+    assert.equal(d.status, "draft");
+    assert.deepEqual([d.event.date, d.event.startTime, d.event.endTime], ["", "", ""]);
+    assert.equal(d.customer.fullName, "משפחת כהן");
+    assert.deepEqual(d.foodItems, b.foodItems);
+    assert.equal(d.summary.paidNet, 0);
+    assert.equal(d.signature, undefined);
+  } finally { server.close(); }
+});
+
+test("delete: refused while it has payments; otherwise into the recycle bin, and restore re-checks overlap", async () => {
+  const { server, call, payments, bin, router, bookings } = await startApp();
+  try {
+    const b = (await create(call, full())).body.booking;
+    payments.docs.push({ _id: "r".repeat(24), bookingId: b.id, paymentNumber: 1, paymentDate: "2026-12-01", amount: 1, type: "deposit" });
+    const refused = await call("DELETE", `/${b.id}`);
+    assert.equal(refused.status, 409); assert.equal(refused.body.code, "HAS_PAYMENTS");
+    assert.match(refused.body.message, /לבטל/);
+    payments.docs.length = 0;
+    assert.equal((await call("DELETE", `/${b.id}`)).status, 200);
+    assert.equal(bin.rows[0].kind, "booking");
+    assert.match(bin.rows[0].label, /משפחת כהן/);
+    await create(call, full({ customer: { fullName: "לוי" } }));
+    const entry = { refId: b.id, data: bin.rows[0].data };
+    const clash = await router.trashHooks.restore(entry);
+    assert.equal(clash.ok, false); assert.equal(clash.code, "OVERLAP");
+    bookings.docs.length = 0;
+    assert.deepEqual(await router.trashHooks.restore(entry), { ok: true });
+  } finally { server.close(); }
+});
+
+test("list: upcoming vs history, search, filters, sort, pages; past drafts marked", async () => {
+  const { server, call, bookings } = await startApp();
+  try {
+    const mk = (n, date, status, name, phone = "0501111111", balance = 0, paymentStatus = "unpaid") => bookings.docs.push({
+      _id: String(n).padStart(24, "0"), bookingNumber: 100000 + n, status, paymentStatus,
+      customer: { fullName: name, phone }, event: { date, startTime: "19:00", endTime: "23:00", typeName: "חתונה", guests: 100 },
+      summary: { total: 100, paidNet: 0, balance }, createdAt: new Date(1), updatedAt: new Date(1),
+    });
+    mk(1, "2026-12-24", "approved", "כהן"); mk(2, "2026-12-30", "pending", "לוי", "0529999999", 50, "partial");
+    mk(3, "2026-12-10", "completed", "מזרחי"); mk(4, "2026-12-26", "cancelled", "פרץ"); mk(5, "2026-12-15", "draft", "אבו");
+    const up = await call("GET", "?tab=upcoming");
+    assert.deepEqual(up.body.items.map((b) => b.customer.fullName), ["כהן", "לוי"]);
+    const hist = await call("GET", "?tab=history");
+    assert.deepEqual(hist.body.items.map((b) => b.customer.fullName), ["פרץ", "אבו", "מזרחי"]);
+    assert.equal(hist.body.items.find((b) => b.customer.fullName === "אבו").pastDate, true);
+    assert.equal((await call("GET", "?tab=upcoming&q=999")).body.items[0].customer.fullName, "לוי");
+    assert.equal((await call("GET", "?tab=history&q=100003")).body.items[0].customer.fullName, "מזרחי");
+    assert.equal((await call("GET", "?tab=upcoming&paymentStatus=partial")).body.total, 1);
+    assert.equal((await call("GET", "?tab=history&status=cancelled")).body.total, 1);
+    assert.equal((await call("GET", "?tab=upcoming&from=2026-12-25&to=2026-12-31")).body.total, 1);
+    assert.deepEqual((await call("GET", "?tab=upcoming&sort=-date")).body.items.map((b) => b.bookingNumber), [100002, 100001]);
+    const page = await call("GET", "?tab=history&pageSize=2&page=2");
+    assert.deepEqual([page.body.total, page.body.items.length, page.body.page], [3, 1, 2]);
+    assert.equal((await call("GET", "?tab=upcoming&from=bad")).status, 400);
+  } finally { server.close(); }
+});
+
+test("get: the booking with its payments; unknown → 404", async () => {
+  const { server, call, payments } = await startApp();
+  try {
+    const b = (await create(call, full())).body.booking;
+    payments.docs.push({ _id: "s".repeat(24), bookingId: b.id, paymentNumber: 1, paymentDate: "2026-12-01", amount: 10, type: "deposit" });
+    const res = await call("GET", `/${b.id}`);
+    assert.equal(res.body.booking.id, b.id);
+    assert.equal(res.body.payments.length, 1);
+    assert.equal((await call("GET", `/${"f".repeat(24)}`)).status, 404);
+    assert.equal((await call("GET", "/nope")).status, 404);
+  } finally { server.close(); }
+});
+
+test("the completion job: approved bookings whose end passed become completed; nothing else changes", async () => {
+  const { completeFinished } = require("../services/bookings");
+  const bookings = memoryBookings([
+    { bookingNumber: 1, status: "approved", event: { date: "2026-12-20", startTime: "19:00", endTime: "23:00" } },
+    { bookingNumber: 2, status: "approved", event: { date: "2026-12-21", startTime: "08:00", endTime: "02:00" } },
+    { bookingNumber: 3, status: "pending", event: { date: "2026-12-19", startTime: "19:00", endTime: "23:00" } },
+    { bookingNumber: 4, status: "approved", event: { date: "2026-12-20", startTime: "22:00", endTime: "11:30" } },
+  ]);
+  const count = await completeFinished({ model: bookings, now: () => NOW, holderOf: async () => null, notify: () => {} });
+  assert.equal(count, 2);
+  assert.deepEqual(bookings.docs.map((d) => d.status), ["completed", "approved", "pending", "completed"]);
+});
+
+const payment = { paymentDate: "2026-12-20", type: "deposit", method: "cash", amount: 15000 };
+
+test("payments update the balance, preserve numbering and respect cancellation", async (t) => {
+  const { server, call } = await startApp();
+  t.after(() => server.close());
+  const b = (await create(call, full())).body.booking;
+  const path = "/" + b.id + "/payments";
+  for (const patch of [{ amount: 0 }, { paymentDate: "2026-15-99" }, { method: "no" }, { type: "no" }]) {
+    assert.equal((await call("POST", path, { ...payment, ...patch })).status, 400);
+  }
+  const responses = await Promise.all([call("POST", path, payment), call("POST", path, payment)]);
+  assert.deepEqual(responses.map((r) => r.body.payment.paymentNumber).sort(), [1, 2]);
+  const { payments } = (await call("GET", path)).body;
+  const second = path + "/" + payments[1].id;
+  assert.equal((await call("PUT", second, { amount: 10000 })).body.booking.summary.paidNet, 25000);
+  assert.equal((await call("DELETE", second)).body.booking.summary.paidNet, 15000);
+  const third = await call("POST", path, payment);
+  assert.equal(third.body.payment.paymentNumber, 3);
+  assert.equal(third.body.booking.summary.balance, b.summary.total - 30000);
+  await call("POST", "/" + b.id + "/cancel", { retainedAmount: 0 });
+  assert.equal((await call("POST", path, payment)).body.code, "REFUND_ONLY");
+  const refund = await call("POST", path, { ...payment, type: "refund" });
+  assert.equal(refund.body.booking.paymentStatus, "refund_due");
+  assert.equal(refund.body.booking.summary.paidNet, 15000);
+  assert.equal((await call("POST", "/" + "f".repeat(24) + "/payments", payment)).status, 404);
+});
+
+test("payment writes honor edit locks and undo a payment after a failed version check", async (t) => {
+  const locked = await startApp({ holder: { name: "דנה" } });
+  t.after(() => locked.server.close());
+  const b = (await create(locked.call, full())).body.booking;
+  assert.equal((await locked.call("POST", "/" + b.id + "/payments", payment)).status, 423);
+  const { server, call, bookings, payments } = await startApp();
+  t.after(() => server.close());
+  const other = (await create(call, full())).body.booking;
+  bookings.replace = async () => null;
+  assert.equal((await call("POST", "/" + other.id + "/payments", payment)).status, 409);
+  assert.equal(payments.docs.length, 0);
+});

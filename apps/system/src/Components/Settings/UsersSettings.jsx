@@ -8,12 +8,16 @@ import { ask } from "../Provides/confirmBus";
 import { getStoredUserId } from "../../utils/session";
 import styles from "./SettingsForm.module.css";
 
-const EMPTY = { firstName: "", lastName: "", phone: "", tz: "", email: "", password: "" };
+const EMPTY = { birth_date: "", gender: "", city: "", street: "", firstName: "", lastName: "", phone: "", tz: "", email: "", password: "" };
 const FIELDS = [
-  { name: "firstName", autoComplete: "given-name" },
-  { name: "lastName", autoComplete: "family-name" },
-  { name: "phone", type: "tel", ltr: true, autoComplete: "tel" },
-  { name: "tz", ltr: true, inputMode: "numeric", optional: true },
+  { name: "tz", ltr: true, inputMode: "numeric" },
+  { name: "firstName", optional: true, autoComplete: "given-name" },
+  { name: "lastName", optional: true, autoComplete: "family-name" },
+  { name: "phone", optional: true, type: "tel", ltr: true, autoComplete: "tel" },
+  { name: "birth_date", type: "date", ltr: true, optional: true, autoComplete: "bday" },
+  { name: "gender", optional: true },
+  { name: "city", optional: true, autoComplete: "address-level2" },
+  { name: "street", optional: true, autoComplete: "street-address" },
   { name: "email", type: "email", ltr: true, optional: true, autoComplete: "email" },
   { name: "password", type: "password", ltr: true, newOnly: true, autoComplete: "new-password" },
 ];
@@ -30,7 +34,7 @@ export const showPhone = (phone) => (phone && phone.length === 10 ? `${phone.sli
 function UserForm({ user, onSaved, onCancel, onDirty }) {
   const { t } = useI18n();
   const isNew = !user;
-  const [initial] = useState(() => (isNew ? EMPTY : { ...EMPTY, ...user }));
+  const [initial] = useState(() => (isNew ? EMPTY : { ...EMPTY, ...user, birth_date: user.birth_date || "" }));
   const [values, setValues] = useState(initial);
   useReportDirty(JSON.stringify(values) !== JSON.stringify(initial), onDirty);
   const [error, setError] = useState(null);
@@ -40,11 +44,11 @@ function UserForm({ user, onSaved, onCancel, onDirty }) {
     event.preventDefault();
     setSaving(true);
     setError(null);
-    const { firstName, lastName, phone, tz, email, password } = values;
+    const profile = Object.fromEntries(FIELDS.filter((f) => isNew || !f.newOnly).map(({ name }) => [name, values[name]]));
     try {
       const saved = isNew
-        ? await createUser({ firstName, lastName, phone, tz, email, password })
-        : await updateUser(user.id, { firstName, lastName, phone, tz, email });
+        ? await createUser(profile)
+        : await updateUser(user.id, profile);
       onSaved(saved);
     } catch (err) {
       setError({ field: err.field, message: err.message });
@@ -55,6 +59,7 @@ function UserForm({ user, onSaved, onCancel, onDirty }) {
   return (
     <form className={styles.panel} onSubmit={submit} noValidate>
       <h3>{isNew ? t("settings.users.new") : t("settings.users.editTitle", { name: `${user.firstName} ${user.lastName}` })}</h3>
+      <p className={styles.hint}>{t("settings.users.idHint")}</p>
       <div className={styles.fields}>
         {FIELDS.filter((f) => isNew || !f.newOnly).map((f) => {
           const invalid = error?.field === f.name;
@@ -64,7 +69,7 @@ function UserForm({ user, onSaved, onCancel, onDirty }) {
                 {t(`settings.users.fields.${f.name}`)}{f.optional ? ` (${t("common.optional")})` : ""}
               </label>
               <input id={`user-${f.name}`} name={f.name} type={f.type || "text"} dir={f.ltr ? "ltr" : undefined}
-                inputMode={f.inputMode} autoComplete={f.autoComplete} value={values[f.name]}
+                required={!f.optional} inputMode={f.inputMode} autoComplete={f.autoComplete} value={values[f.name]}
                 aria-invalid={invalid || undefined} aria-describedby={invalid ? `user-${f.name}-error` : undefined}
                 onChange={(e) => setValues((v) => ({ ...v, [f.name]: e.target.value }))} />
               {invalid && <p id={`user-${f.name}-error`} className={styles.fieldError}>{error.message}</p>}
@@ -193,7 +198,7 @@ export default function UsersSettings({ onDirty = () => {} }) {
               <tr key={user.id}>
                 <td data-label={t("settings.users.columns.name")}>{user.firstName} {user.lastName}{user.id === me ? ` (${t("settings.users.you")})` : ""}</td>
                 <td data-label={t("settings.users.fields.phone")}><span className={styles.ltr}>{showPhone(user.phone)}</span></td>
-                <td data-label={t("settings.users.fields.tz")}><span className={styles.ltr}>{user.tz}</span></td>
+                <td data-label={t("settings.users.fields.tz")}>{user.tz ? <span className={styles.ltr}>{user.tz}</span> : <span className={styles.fieldError}>{t("settings.users.missingId")}</span>}</td>
                 <td data-label={t("settings.users.fields.email")}><span className={styles.ltr}>{user.email}</span></td>
                 <td data-label={t("settings.users.columns.status")}>
                   <span className={user.active ? styles.badgeOn : styles.badgeOff}>
