@@ -4,7 +4,7 @@ import { getAccessExpiryMs } from './authTiming';
 import { getLogoutDeadline } from './logoutScheduler';
 import { clearApiCache } from '../../pwa/clearApiCache';
 import { dropDevicePush } from '../../pwa/pushOptIn';
-import { clearStorageKeepingTextSize } from '../../utils/textSize';
+import { clearStorageKeepingAppearance } from '../../appearance/appearance';
 import { isConnectionFailure, mayStayOffline } from './authNetwork';
 
 // No connection when the token is due: try again in a while, or as soon as
@@ -38,7 +38,7 @@ async function refreshNow(accessToken, skewMs) {
     if (logoutDeadline && now >= logoutDeadline - 2_000) {
       clearApiCache();
       dropDevicePush();
-      try { clearStorageKeepingTextSize(); sessionStorage.clear(); } catch {}
+      try { clearStorageKeepingAppearance(); sessionStorage.clear(); } catch {}
       window.location.assign('/');
       return;
     }
@@ -100,7 +100,7 @@ function hardResetToLogin() {
   clearApiCache();
   dropDevicePush();
   try { 
-    clearStorageKeepingTextSize(); 
+    clearStorageKeepingAppearance(); 
     sessionStorage.clear(); 
     localStorage.setItem('LOGOUT_BROADCAST', String(Date.now())); 
   } catch {}

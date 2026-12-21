@@ -61,13 +61,13 @@ const bar = {
   fontSize: 14,
   lineHeight: 1.5,
   fontWeight: 600,
-  color: "#fff",
-  background: "#1e6580",
+  color: "var(--color-text-on-primary)",
+  background: "var(--color-primary-500)",
 };
 const btn = {
   font: "inherit",
-  color: "#1e6580",
-  background: "#fff",
+  color: "var(--color-primary-700)",
+  background: "var(--color-surface-raised)",
   border: 0,
   borderRadius: 6,
   padding: "2px 12px",
@@ -125,7 +125,7 @@ export default function AppChrome() {
     <>
     <div dir="rtl" ref={bars} style={wrap} data-testid="app-chrome">
       {!online && (
-        <div role="status" style={{ ...bar, background: "#7a4b00" }}>
+        <div role="status" style={{ ...bar, background: "var(--color-warning-700)" }}>
           {t("app.offline")}
         </div>
       )}

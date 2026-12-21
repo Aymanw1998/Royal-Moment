@@ -3,7 +3,7 @@ const KEY = 'LOGOUT_DEADLINE_MS';
 const MAX_DAYS = 7;
 import { clearApiCache } from '../../pwa/clearApiCache';
 import { dropDevicePush } from '../../pwa/pushOptIn';
-import { clearStorageKeepingTextSize } from '../../utils/textSize';
+import { clearStorageKeepingAppearance } from '../../appearance/appearance';
 
 let logoutTimer = null;
 
@@ -58,7 +58,7 @@ function doLogoutNow() {
   clearApiCache();
   dropDevicePush();
   try {
-    clearStorageKeepingTextSize();
+    clearStorageKeepingAppearance();
     sessionStorage.clear();
     localStorage.setItem('LOGOUT_BROADCAST', String(Date.now()));
   } catch {}

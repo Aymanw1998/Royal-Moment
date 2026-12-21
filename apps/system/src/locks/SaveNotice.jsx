@@ -6,7 +6,7 @@ export default function SaveNotice({ notice }) {
   if (!notice) return null;
   if (typeof notice === "string") {
     return (
-      <div role="alert" style={{ color: "#b91c1c", margin: "8px 0" }}>
+      <div role="alert" style={{ color: "var(--color-danger-700)", margin: "8px 0" }}>
         {notice}
       </div>
     );

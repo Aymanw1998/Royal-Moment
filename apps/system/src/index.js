@@ -1,7 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import "./fonts";
-import "./generated/tokens.css";
+import "./styles/tokens.css";
 import "./index.css";
 import App from "./App";
 import AppErrorBoundary from "./Components/Global/AppErrorBoundary";
@@ -11,8 +11,7 @@ import { startFreshApp } from "./pwa/entryUpdate";
 import { startClientIdGuard } from "./locks/clientId";
 import * as serviceWorkerRegistration from "./serviceWorkerRegistration";
 import { ToastProvider } from "./ALERT/SystemToasts";
-import { startTheme } from "./utils/theme";
-import { applyTextSize } from "./utils/textSize";
+import { startAppearance } from "./appearance/appearance";
 
 // The page is Hebrew and right to left before React draws anything.
 document.documentElement.lang = "he";
@@ -24,8 +23,8 @@ startClientIdGuard();
 window.onerror = (m, s, l, c, e) => console.error("[window.onerror]", m, e);
 window.onunhandledrejection = (e) => console.error("[unhandledrejection]", e.reason || e);
 
-startTheme();
-applyTextSize();
+// The look kept in this browser, before the first render (the server's copy follows at sign-in).
+startAppearance();
 const root = ReactDOM.createRoot(document.getElementById("root"));
 startFreshApp(() => root.render(
   <ConfirmProvider>

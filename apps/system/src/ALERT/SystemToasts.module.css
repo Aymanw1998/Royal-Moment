@@ -2,34 +2,21 @@
    SystemToasts.module.css – Full + Mobile
    ============================ */
 
+/* The toast colours come from the theme (appearance/appearance.js), light or dark. */
 :root{
-  --bg:#ffffff;
-  --card:#ffffff;
-  --text:#0f172a;
-  --muted:#475569;
-  --border:#e2e8f0;
-  --shadow:0 8px 30px rgba(2,6,23,.08);
+  --bg:var(--color-background);
+  --card:var(--color-surface-raised);
+  --text:var(--color-text-primary);
+  --muted:var(--color-text-secondary);
+  --border:var(--color-border);
+  --shadow:var(--shadow-md);
 
-  --info-bg:#eff6ff;     --info-text:#1e40af;  --info-border:#bfdbfe;
-  --succ-bg:#ecfdf5;     --succ-text:#065f46;  --succ-border:#a7f3d0;
-  --warn-bg:#fffbeb;     --warn-text:#92400e;  --warn-border:#fde68a;
-  --err-bg:#fef2f2;      --err-text:#991b1b;   --err-border:#fecaca;
+  --info-bg:var(--color-info-100);     --info-text:var(--color-info-700);     --info-border:var(--color-info-500);
+  --succ-bg:var(--color-success-100);  --succ-text:var(--color-success-700);  --succ-border:var(--color-success-500);
+  --warn-bg:var(--color-warning-100);  --warn-text:var(--color-warning-700);  --warn-border:var(--color-warning-500);
+  --err-bg:var(--color-danger-100);    --err-text:var(--color-danger-700);    --err-border:var(--color-danger-500);
 
-  --badge-bg:rgba(255,255,255,.85);
-}
-
-@media (prefers-color-scheme: dark){
-  :root{
-    --bg:#0b1220; --card:#0f172a; --text:#e5e7eb; --muted:#94a3b8; --border:#1f2937;
-    --shadow:0 8px 30px rgba(255,255,255,.05);
-
-    --info-bg:#0b1b3a;   --info-text:#93c5fd; --info-border:#1e3a8a;
-    --succ-bg:#052e2b;   --succ-text:#6ee7b7; --succ-border:#065f46;
-    --warn-bg:#3a2a05;   --warn-text:#fbbf24; --warn-border:#92400e;
-    --err-bg:#3a0b0b;    --err-text:#fca5a5;  --err-border:#991b1b;
-
-    --badge-bg:rgba(15,23,42,.85);
-  }
+  --badge-bg:var(--color-surface);
 }
 
 @media (prefers-reduced-motion: reduce){

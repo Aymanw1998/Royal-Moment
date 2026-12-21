@@ -5,9 +5,9 @@ import { t } from "../i18n/I18nContext";
 const LOST_REASONS = ["forced", "expired", "idle"];
 
 const bar = {
-  background: "#fff7ed",
-  color: "#7c2d12",
-  border: "1px solid #fdba74",
+  background: "var(--color-warning-100)",
+  color: "var(--color-warning-700)",
+  border: "1px solid var(--color-warning-500)",
   borderRadius: 8,
   padding: "8px 12px",
   margin: "8px 0",

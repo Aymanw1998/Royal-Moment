@@ -4,11 +4,18 @@ const settings = {
   password: "שינוי סיסמה",
   appearance: "מראה",
   notifications: "התראות לטלפון",
-  theme: {
-    label: "ערכת צבעים",
-    auto: "לפי המכשיר",
+  look: {
+    colors: "ערכת צבעים",
+    custom: "צבעים משלי",
+    primary: "צבע ראשי",
+    accent: "צבע משני",
+    saveColors: "שמירת הצבעים",
+    mode: "תצוגה",
     light: "בהיר",
     dark: "כהה",
+    auto: "לפי המכשיר",
+    saved: "נשמר",
+    failed: "לא הצלחנו לשמור את המראה. הוא נשמר רק במכשיר הזה",
   },
   textSize: {
     label: "גודל טקסט",

@@ -1,0 +1,112 @@
+/* Design tokens. Colours here are the default look ("קרם וזהב", light), used
+   until the user's choice is applied; appearance/appearance.js then sets every
+   colour variable on <html> from the user's preset or own colours, light or
+   dark. Sizes, spacing, radius, motion and fonts are fixed here. */
+:root {
+  color-scheme: light;
+
+  --color-primary-50: #f8f4f1;
+  --color-primary-100: #f0e9e4;
+  --color-primary-200: #e3d7cc;
+  --color-primary-300: #d0bcae;
+  --color-primary-400: #a4887a;
+  --color-primary-500: #5a3a22;
+  --color-primary-600: #4f331e;
+  --color-primary-700: #442c1a;
+  --color-primary-800: #382415;
+  --color-primary-900: #2d1d11;
+
+  --color-accent-50: #fcfaf6;
+  --color-accent-100: #f9f4ec;
+  --color-accent-200: #f2e8d7;
+  --color-accent-300: #e9dcc0;
+  --color-accent-400: #dbc495;
+  --color-accent-500: #c9a45c;
+  --color-accent-600: #b19051;
+  --color-accent-700: #977b45;
+  --color-accent-800: #7c6639;
+  --color-accent-900: #65522e;
+
+  --color-success-100: #dcfce7;
+  --color-success-500: #16a34a;
+  --color-success-700: #166534;
+  --color-warning-100: #fef3c7;
+  --color-warning-500: #d97706;
+  --color-warning-700: #92400e;
+  --color-danger-100: #fee2e2;
+  --color-danger-500: #dc2626;
+  --color-danger-700: #991b1b;
+  --color-info-100: #dbeafe;
+  --color-info-500: #2563eb;
+  --color-info-700: #1e40af;
+
+  --color-background: #f8f1e4;
+  --color-surface: #fffaf1;
+  --color-surface-raised: #ffffff;
+  --color-border: #ecdcc0;
+  --color-border-strong: #d9c08e;
+  --color-text-primary: #3b2a1e;
+  --color-text-secondary: #6b5544;
+  --color-text-muted: #8f7a68;
+  --color-text-on-primary: #ffffff;
+  --color-text-on-accent: #1b130c;
+  --color-link: #442c1a;
+  --color-overlay: rgba(40, 28, 18, 0.45);
+  --background-header: #fffaf1;
+  --background-navbar: #fffaf1;
+  --gradient-gold: linear-gradient(135deg, #dcc38f 0%, #c9a45c 55%, #a5864b 100%);
+
+  /* Short names some components use. */
+  --color-primary: var(--color-primary-500);
+  --color-on-primary: var(--color-text-on-primary);
+  --color-bg: var(--color-background);
+  --color-text: var(--color-text-primary);
+  --color-surface-2: var(--color-surface-raised);
+  --color-danger: var(--color-danger-500);
+  --color-success: var(--color-success-500);
+
+  /* Spacing (4/8px rhythm) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+
+  /* Radius: soft, rounded cards */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --radius-xl: 24px;
+  --radius-full: 999px;
+
+  /* Elevation */
+  --shadow-sm: 0 1px 2px rgba(59, 42, 30, 0.06);
+  --shadow-md: 0 6px 18px rgba(59, 42, 30, 0.08);
+  --shadow-lg: 0 16px 40px rgba(59, 42, 30, 0.14);
+
+  /* Typography: a serif for headings, a clean sans for everything else (src/fonts.js) */
+  --font-heading: "Frank Ruhl Libre", "David Libre", Georgia, serif;
+  --font-body: "Heebo", "Segoe UI", Arial, sans-serif;
+  --font-sans: var(--font-body);
+  --fs-xs: 12px;
+  --fs-sm: 14px;
+  --fs-base: 16px;
+  --fs-lg: 18px;
+  --fs-xl: 20px;
+  --fs-2xl: 24px;
+  --fs-3xl: 32px;
+
+  /* Motion */
+  --transition-fast: 120ms ease;
+  --transition-base: 200ms ease;
+  --dur-fast: 120ms;
+  --dur-base: 200ms;
+  --dur-slow: 320ms;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-spring: cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+
+:root[data-theme="dark"] { color-scheme: dark; }

@@ -33,6 +33,17 @@ test("login posts { identifier, password }, keeps the token and remembers the us
   expect(window.localStorage.getItem("user_name")).toBe("דנה כהן");
 });
 
+test("the user's appearance from the server is applied at sign-in and on /me", async () => {
+  api.post.mockResolvedValueOnce({ status: 200, data: { ok: true, accessToken: "a.b.c", user: { ...USER, preferences: { preset: "emerald-gold", mode: "dark" } } } });
+  await auth.login("123456782", "pw");
+  expect(document.documentElement.dataset.theme).toBe("dark");
+  expect(JSON.parse(window.localStorage.getItem("rm.appearance")).preset).toBe("emerald-gold");
+  api.post.mockResolvedValueOnce({ status: 200, data: { ok: true, user: { ...USER, preferences: { preset: "black-gold", mode: "light" } } } });
+  await auth.getMeChecked();
+  expect(document.documentElement.dataset.theme).toBe("light");
+  expect(JSON.parse(window.localStorage.getItem("rm.appearance")).preset).toBe("black-gold");
+});
+
 test("a successful login empties the cache and drops the device's push subscription", async () => {
   api.post.mockResolvedValue({ status: 200, data: { ok: true, accessToken: "a.b.c", user: USER } });
   await auth.login("123456782", "pw");
@@ -48,7 +59,7 @@ test("a refused login throws the server's answer", async () => {
 });
 
 test("logout unsubscribes this device, tells the server, clears the device and opens /login", async () => {
-  window.localStorage.setItem("ui.textSize", "large");
+  window.localStorage.setItem("rm.appearance", JSON.stringify({ preset: "black-gold" }));
   window.localStorage.setItem("user_tz", "1");
   api.post.mockResolvedValue({ status: 200, data: { ok: true } });
   await auth.logout();
@@ -56,7 +67,7 @@ test("logout unsubscribes this device, tells the server, clears the device and o
   expect(api.post).toHaveBeenCalledWith("/auth/logout", {});
   expect(setAuthTokens).toHaveBeenCalledWith(null);
   expect(window.localStorage.getItem("user_tz")).toBeNull();
-  expect(window.localStorage.getItem("ui.textSize")).toBe("large");
+  expect(JSON.parse(window.localStorage.getItem("rm.appearance")).preset).toBe("black-gold");
   expect(window.location.assign).toHaveBeenCalledWith("/login");
 });
 

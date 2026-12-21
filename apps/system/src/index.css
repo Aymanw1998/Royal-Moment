@@ -5,9 +5,8 @@
    new hex values, so the whole app stays visually consistent.
    ========================================================================== */
 :root {
-  /* The tokens themselves (colors, spacing, radius, shadows, type, motion and
-     the dark theme) come from shared/tokens.css, loaded first by index.js as
-     generated/tokens.css. Only this app's older alias stays here. */
+  /* The tokens themselves come from styles/tokens.css (loaded first by
+     index.js); the colours follow the user's appearance. Only an older alias stays here. */
   --text-color: var(--color-text-primary);
 }
 
@@ -46,7 +45,8 @@ h3,
 h4,
 h5,
 h6 {
-  font-weight: 600;
+  font-family: var(--font-heading);
+  font-weight: 700;
   line-height: 1.3;
   margin: 0 0 var(--space-3);
   color: var(--color-text-primary);
@@ -159,7 +159,7 @@ table {
 .freeze-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(255, 255, 255, 0.6);
+  background: color-mix(in srgb, var(--color-surface) 60%, transparent);
   z-index: 9999;
   cursor: not-allowed;
 }

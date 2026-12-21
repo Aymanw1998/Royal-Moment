@@ -4,7 +4,7 @@ import { scheduleAccessRefresh, clearAccessRefresh } from "../../utils/accessSch
 import { rememberSessionUser } from "../../../utils/session";
 import { clearApiCache } from "../../../pwa/clearApiCache";
 import { dropDevicePush, unsubscribeDevice } from "../../../pwa/pushOptIn";
-import { clearStorageKeepingTextSize } from "../../../utils/textSize";
+import { applyAppearance, clearStorageKeepingAppearance } from "../../../appearance/appearance";
 import { isConnectionFailure } from "../../utils/authNetwork";
 import { markSignOutPending, signOutReached } from "../../../utils/pendingSignOut";
 
@@ -15,6 +15,7 @@ function startSession({ accessToken, accessExpMs, user }) {
   setAuthTokens(accessToken, accessExpMs);
   scheduleAccessRefresh(accessToken);
   rememberSessionUser(user);
+  if (user?.preferences) applyAppearance(user.preferences);
 }
 
 // Resolves to the user. A refusal rejects with the axios error, whose
@@ -39,7 +40,9 @@ export async function refresh() {
 export async function getMeChecked() {
   try {
     const { data } = await api.post("/auth/me", {});
-    return { me: data?.ok ? data.user || null : null, connectionFailed: false };
+    const me = data?.ok ? data.user || null : null;
+    if (me?.preferences) applyAppearance(me.preferences);
+    return { me, connectionFailed: false };
   } catch (err) {
     return { me: null, connectionFailed: isConnectionFailure(err) };
   }
@@ -67,7 +70,7 @@ export async function logout() {
   await clearApiCache();
   clearAccessRefresh();
   setAuthTokens(null);
-  clearStorageKeepingTextSize();
+  clearStorageKeepingAppearance();
   if (!reached) markSignOutPending();
   localStorage.setItem("LOGOUT_BROADCAST", String(Date.now()));
   window.location.assign("/login");

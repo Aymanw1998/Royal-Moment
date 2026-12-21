@@ -27,15 +27,15 @@
 
 .clear {
   font-weight: 400;
-  color: #b91c1c;
+  color: var(--color-danger-700);
 }
 
 .count {
   min-width: 20px;
   padding: 0 6px;
   border-radius: 999px;
-  background: #2563eb;
-  color: #fff;
+  background: var(--color-primary-500);
+  color: var(--color-text-on-primary);
   font-size: 12px;
   line-height: 20px;
   text-align: center;

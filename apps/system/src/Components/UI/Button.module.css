@@ -107,7 +107,7 @@
   cursor: default;
   background: var(--color-success-500);
   border-color: transparent;
-  color: #fff;
+  color: var(--color-text-on-primary);
   filter: none;
 }
 .check {
