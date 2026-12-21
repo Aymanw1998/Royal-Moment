@@ -96,7 +96,7 @@ const api = {
 
   // NOTE: upserts by design - most callers use this to set fields on a
   // record they know exists (by tz/_id/etc), and a couple of flows
-  // (Attendance bulkSave) rely on it creating the row if it's missing.
+  // rely on it creating the row if it is missing.
   async update({ dbName, collection, filter, newData }) {
     await ensureConnected();
     const Model = getModel(dbName, collection);

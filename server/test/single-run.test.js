@@ -27,7 +27,7 @@ test("a failed run ends too, so the next tick tries again", async () => {
 });
 
 test("the jobs that could overlap use it", () => {
-  for (const file of ["sportPushJob.js", "monthlySummaryJob.js", "gradePromotionJob.js", "recycleBin.js"]) {
+  for (const file of ["recycleBin.js"]) {
     const src = fs.readFileSync(path.join(__dirname, "..", "services", file), "utf8");
     assert.match(src, /singleRun\(/, file);
   }

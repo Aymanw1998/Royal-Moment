@@ -9,23 +9,23 @@ test("program locks are acquired in order; a conflict releases only newly acquir
   const locks = {
     async acquire(key, owner) {
       acquired.push([key, owner]);
-      if (key === "lesson:c") return { ok: false, holder: { name: "Other" } };
-      return { ok: true, created: key !== "lesson:a" };
+      if (key === "booking:c") return { ok: false, holder: { name: "Other" } };
+      return { ok: true, created: key !== "booking:a" };
     },
     async release(key, clientId) { released.push([key, clientId]); },
   };
   const req = { get: () => "tab", actor: { id: "staff", name: "Staff" } };
-  await assert.rejects(() => holdItemLocks(locks, ["lesson:c", "lesson:b", "lesson:a", "lesson:b"], req), (error) => error.status === 423 && error.holder.name === "Other");
-  assert.deepEqual(acquired.map(([key]) => key), ["lesson:a", "lesson:b", "lesson:c"]);
-  assert.deepEqual(released, [["lesson:b", "tab"]]);
+  await assert.rejects(() => holdItemLocks(locks, ["booking:c", "booking:b", "booking:a", "booking:b"], req), (error) => error.status === 423 && error.holder.name === "Other");
+  assert.deepEqual(acquired.map(([key]) => key), ["booking:a", "booking:b", "booking:c"]);
+  assert.deepEqual(released, [["booking:b", "tab"]]);
 });
 
 test("program locks remain held for the write and are released on completion", async () => {
   const released = [];
-  const release = await holdItemLocks({ acquire: async () => ({ ok: true, created: true }), release: async (key) => released.push(key) }, ["lesson:b", "lesson:a"], { get: () => "tab", actor: { id: "staff" } });
+  const release = await holdItemLocks({ acquire: async () => ({ ok: true, created: true }), release: async (key) => released.push(key) }, ["booking:b", "booking:a"], { get: () => "tab", actor: { id: "staff" } });
   assert.deepEqual(released, []);
   await release();
-  assert.deepEqual(released, ["lesson:b", "lesson:a"]);
+  assert.deepEqual(released, ["booking:b", "booking:a"]);
 });
 
 /* ================= the guard itself ================= */
@@ -67,37 +67,37 @@ const guardFor = (held) => {
 };
 
 test("the tab that holds the lock passes", async () => {
-  const { requireFreeOrMine } = guardFor({ "student:1": { clientId: "tab-a", ...HOLDER } });
-  const { passed, res } = await run(requireFreeOrMine(() => "student:1"), makeReq("tab-a"));
+  const { requireFreeOrMine } = guardFor({ "item:1": { clientId: "tab-a", ...HOLDER } });
+  const { passed, res } = await run(requireFreeOrMine(() => "item:1"), makeReq("tab-a"));
   assert.equal(passed, true);
   assert.equal(res.statusCode, 200);
 });
 
 test("another tab gets 423 with the holder's name and ID number", async () => {
-  const { requireFreeOrMine } = guardFor({ "student:1": { clientId: "tab-a", ...HOLDER } });
-  const { passed, res } = await run(requireFreeOrMine(() => "student:1"), makeReq("tab-b"));
+  const { requireFreeOrMine } = guardFor({ "item:1": { clientId: "tab-a", ...HOLDER } });
+  const { passed, res } = await run(requireFreeOrMine(() => "item:1"), makeReq("tab-b"));
   assert.equal(passed, false);
   assert.equal(res.statusCode, 423);
   assert.deepEqual(res.body, { ok: false, code: "LOCKED", holder: HOLDER, message: "הפריט פתוח כרגע אצל Holder Name (900000001)" });
 });
 
 test("the 423 message leaves out () when the holder has no ID number", async () => {
-  const { requireFreeOrMine } = guardFor({ "student:1": { clientId: "tab-a", name: "Holder Name", tz: "" } });
-  const { res } = await run(requireFreeOrMine(() => "student:1"), makeReq("tab-b"));
+  const { requireFreeOrMine } = guardFor({ "item:1": { clientId: "tab-a", name: "Holder Name", tz: "" } });
+  const { res } = await run(requireFreeOrMine(() => "item:1"), makeReq("tab-b"));
   assert.equal(res.body.message, "הפריט פתוח כרגע אצל Holder Name");
 });
 
 test("a request without a client id is blocked by someone else's lock", async () => {
-  const { requireFreeOrMine } = guardFor({ "student:1": { clientId: "tab-a", ...HOLDER } });
-  const { res } = await run(requireFreeOrMine(() => "student:1"), makeReq(undefined));
+  const { requireFreeOrMine } = guardFor({ "item:1": { clientId: "tab-a", ...HOLDER } });
+  const { res } = await run(requireFreeOrMine(() => "item:1"), makeReq(undefined));
   assert.equal(res.statusCode, 423);
 });
 
 test("an unlocked item passes, and the key may be resolved asynchronously", async () => {
   const { requireFreeOrMine, locks } = guardFor({});
-  const { passed } = await run(requireFreeOrMine(async (req) => `vehicle:${req.params.id}`), makeReq("tab-b", { params: { id: "v1" } }));
+  const { passed } = await run(requireFreeOrMine(async (req) => `item:${req.params.id}`), makeReq("tab-b", { params: { id: "v1" } }));
   assert.equal(passed, true);
-  assert.deepEqual(locks.asked, [["vehicle:v1", "tab-b"]]);
+  assert.deepEqual(locks.asked, [["item:v1", "tab-b"]]);
 });
 
 test("an unresolved key (no such item) passes through to the controller", async () => {
@@ -109,7 +109,7 @@ test("an unresolved key (no such item) passes through to the controller", async 
 
 test("a failing lock lookup answers 500, never lets the write through", async () => {
   const { requireFreeOrMine } = createLockGuard({ locks: () => ({ async holderOf() { throw new Error("down"); } }) });
-  const { passed, res } = await run(requireFreeOrMine(() => "student:1"), makeReq("tab-b"));
+  const { passed, res } = await run(requireFreeOrMine(() => "item:1"), makeReq("tab-b"));
   assert.equal(passed, false);
   assert.equal(res.statusCode, 500);
 });

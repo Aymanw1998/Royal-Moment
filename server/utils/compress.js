@@ -2,7 +2,7 @@ const compression = require("compression");
 
 // Long-lived streams must stay uncompressed, or their events wait in a buffer
 // (the same paths nginx leaves unbuffered).
-const STREAM_PATH = /^\/api\/(live\/|ai\/chat|sport-portal\/live)/;
+const STREAM_PATH = /^\/api\/live\//;
 
 const shouldCompress = (req, res) => {
   if (STREAM_PATH.test(req.path || "")) return false;

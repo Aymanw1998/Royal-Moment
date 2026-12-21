@@ -41,7 +41,7 @@ test("readPage filters, sorts, skips, limits and counts", async () => {
   delete require.cache[require.resolve("../Entities/api")];
 });
 
-// The student scope queries with { field: { $in: [...] } }; read must hand it to find unchanged.
+// A scoped list queries with { field: { $in: [...] } }; read must hand it to find unchanged.
 test("read passes an $in filter through to find unchanged", async () => {
   let seen;
   const FakeModel = { find(filter) { seen = filter; return { lean: async () => [{ _id: "x" }] }; } };

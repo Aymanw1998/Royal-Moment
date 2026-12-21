@@ -5,7 +5,7 @@ const OBJECT_ID = /^[0-9a-fA-F]{24}$/;
 
 function objectIdParam(req, res, next, id) {
   if (OBJECT_ID.test(String(id))) return next();
-  return res.status(404).json({ ok: false, message: "غير موجود" });
+  return res.status(404).json({ ok: false, message: "הפריט לא נמצא" });
 }
 
 module.exports = { objectIdParam };

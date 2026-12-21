@@ -13,16 +13,19 @@ ALLOWED=(
   "transport"         # nodemailer's mail transport (matches "sport")
 )
 
-WORDS='tamheed|تمهيد|student|lesson|attendance|vehicle|sport|nasheed|guide|passkey|webauthn|anthropic|drive|isIT|\bit[A-Z_]|requireIt|/api/it\b'
+WORDS='tamheed|تمهيد|student|lesson|attendance|vehicle|sport|nasheed|guide|passkey|webauthn|anthropic|drive|requireIt|/api/it\b'
+# The spec's \bit[A-Z_] means identifiers such as itHost or IT_HOST. Under -i it
+# would also catch every "item", "its" and "itself", so it is checked with case.
+CASE_WORDS='isIT|\bit[A-Z_]|\bIT(_|\b)'
 PATHS=(-- server apps/system ':!**/package-lock.json')
 
 # A line is allowed when, after removing every allowed word, the pattern no longer matches.
 # One perl pass (a grep per line is far too slow on Windows).
 allowed_re=$(IFS='|'; echo "${ALLOWED[*]}")
-words_hits=$(git grep -nIiE "$WORDS" "${PATHS[@]}" | ALLOWED_RE="$allowed_re" WORDS_RE="$WORDS" perl -CSD -ne '
+words_hits=$(git grep -nIiE "$WORDS|$CASE_WORDS" "${PATHS[@]}" | ALLOWED_RE="$allowed_re" WORDS_RE="$WORDS" CASE_RE="$CASE_WORDS" perl -CSD -ne '
   my ($file, $no, $text) = /^([^:]*):(\d+):(.*)$/s or next;
   (my $rest = $text) =~ s/$ENV{ALLOWED_RE}//gi;
-  print if $rest =~ /$ENV{WORDS_RE}/i;
+  print if $rest =~ /$ENV{WORDS_RE}/i or $rest =~ /$ENV{CASE_RE}/;
 ')
 arabic_hits=$(git grep -nIP "[\x{0600}-\x{06FF}]" "${PATHS[@]}")
 

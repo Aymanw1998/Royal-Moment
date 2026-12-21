@@ -1,4 +1,4 @@
-// Mirrors the client check in EditStudent.jsx: 5-9 digits, left-padded to 9,
+// The Israeli ID number check: 5-9 digits, left-padded to 9,
 // then the Israeli ID check digit.
 function isValidIsraeliId(value) {
   const id = String(value ?? "").trim();

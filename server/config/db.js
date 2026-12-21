@@ -11,7 +11,7 @@ const connectDB = async () => {
     if (dnsServers.length) require('dns').setServers(dnsServers);
     try{
         console.log("Connecting to MongoDB...".yellow);
-        const conn = await mongoose.connect(uri);
+        await mongoose.connect(uri, { dbName: process.env.DB_NAME || 'royal_moment' });
         console.log(`MongoDB Connected`.green);
     }
     catch(err){

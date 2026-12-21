@@ -1,11 +1,11 @@
-// Server errors kept for the IT site's weekly summary (owner, 2026-11-16).
+// Server errors kept for the weekly error summary.
 // Every answer of 500 or more is written here (utils/recentErrors.js), kept
-// 90 days. The IT site shows the last 7 days grouped by error («ملخص الأخطاء»).
+// 90 days; the summary shows the last 7 days grouped by error.
 // No user, no query string, no body: only where it failed and the message.
 const api = require("../Entities/api");
 const { logWithSource } = require("../middleware/logger");
 
-const dbName = process.env.DB_NAME || "tamheed_db";
+const dbName = process.env.DB_NAME || "royal_moment";
 const COLLECTION = "ErrorLog";
 const KEEP_DAYS = 90;
 const MAX_PER_HOUR = 300; // a storm of the same failure is counted, not stored row by row

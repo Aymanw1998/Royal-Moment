@@ -1,0 +1,61 @@
+// The app as server.js builds it, without a database: the routes that need
+// none answer, and what was removed is gone.
+const assert = require("node:assert/strict");
+const test = require("node:test");
+
+process.env.JWT_ACCESS_SECRET = process.env.JWT_ACCESS_SECRET || "test-access-secret";
+process.env.JWT_REFRESH_SECRET = process.env.JWT_REFRESH_SECRET || "test-refresh-secret";
+process.env.NODE_ENV = "test";
+
+const { createApp } = require("../server");
+
+let server;
+let base;
+test.before(async () => {
+  server = createApp().listen(0);
+  await new Promise((resolve) => server.once("listening", resolve));
+  base = `http://127.0.0.1:${server.address().port}`;
+});
+test.after(() => server.close());
+
+test("GET /api/health → 200 { ok: true }", async () => {
+  const res = await fetch(base + "/api/health");
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).ok, true);
+});
+
+test("unknown /api route → 404", async () => {
+  assert.equal((await fetch(base + "/api/no-such-thing")).status, 404);
+});
+
+test("only the stage 0 routes are mounted", () => {
+  const mounted = createApp()._router.stack
+    .filter((layer) => layer.name === "router")
+    .map((layer) => layer.regexp.source.replace(/\\\//g, "/").replace(/^\^/, "").replace(/\/\?\(\?=\/\|\$\)$/, ""));
+  assert.deepEqual(mounted.sort(), ["/api/auth", "/api/live", "/api/locks", "/api/push", "/api/trash"]);
+});
+
+test("removed routes are gone", async () => {
+  for (const p of ["/api/storage", "/api/ai/chat", "/api/user", "/api/alerts", "/api/dashboard", "/api/report", "/api/notices"]) {
+    assert.equal((await fetch(base + p)).status, 404, p);
+  }
+});
+
+test("protected route without token → 401 NO_TOKEN", async () => {
+  for (const [method, p] of [["POST", "/api/auth/me"], ["GET", "/api/trash"], ["POST", "/api/live/ticket"], ["POST", "/api/push/subscribe"]]) {
+    const res = await fetch(base + p, { method });
+    assert.equal(res.status, 401, `${method} ${p}`);
+    assert.equal((await res.json()).code, "NO_TOKEN", `${method} ${p}`);
+  }
+});
+
+test("a cross-origin caller that is not listed is refused", async () => {
+  const res = await fetch(base + "/api/health", { headers: { origin: "https://evil.example" } });
+  assert.equal(res.status, 403);
+});
+
+test("security headers are set and the server does not name itself", async () => {
+  const res = await fetch(base + "/api/health");
+  assert.equal(res.headers.get("x-powered-by"), null);
+  assert.equal(res.headers.get("x-content-type-options"), "nosniff");
+});

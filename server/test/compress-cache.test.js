@@ -7,7 +7,7 @@ const os = require("node:os");
 const zlib = require("node:zlib");
 const express = require("express");
 const { compress } = require("../utils/compress");
-const { cacheHeaders } = require("../utils/sportHost");
+const { cacheHeaders } = require("../server");
 
 function get(port, url, extra = {}) {
   return new Promise((resolve, reject) => {

@@ -1,7 +1,11 @@
 const { fork } = require("node:child_process");
 const path = require("node:path");
-function renderReportPdf(report, signal) {
+// input: { html } - a whole HTML document, built by the caller (the report
+// templates come in stage 5). Resolves with the PDF (A4) as a Buffer.
+function renderReportPdf(input, signal) {
   return new Promise((resolve, reject) => {
+    const html = input?.html;
+    if (typeof html !== "string" || !html) return reject(Object.assign(new Error("PDF_BAD_INPUT"), { code: "PDF_BAD_INPUT" }));
     if (signal?.aborted) return reject(new Error("cancelled"));
     const identity = process.platform !== "win32" && /^\d+$/.test(process.env.PDF_RENDER_UID || "") ? { uid: Number(process.env.PDF_RENDER_UID), ...(/^\d+$/.test(process.env.PDF_RENDER_GID || "") ? { gid: Number(process.env.PDF_RENDER_GID) } : {}) } : {};
     // Credentials are deliberately not inherited by the renderer process.
@@ -15,7 +19,7 @@ function renderReportPdf(report, signal) {
     child.once("error", (error) => finish(error));
     child.once("exit", () => finish(new Error("PDF_EXIT")));
     child.once("message", (message) => message?.ok ? finish(null, Buffer.from(message.pdf || "", "base64")) : finish(Object.assign(new Error("PDF_FAILED"), { code: message?.code })));
-    child.send({ report });
+    child.send({ html });
   });
 }
 module.exports = { renderReportPdf };

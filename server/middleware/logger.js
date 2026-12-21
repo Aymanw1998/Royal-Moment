@@ -9,12 +9,12 @@ const logger = (req, res, next) => {
 };
 
 function logWithSource(...args) {
-    // The exact error of this request, for «الإبلاغ عن مشكلة».
+    // The exact error of this request, for a problem report (utils/recentErrors.js).
     const error = args.find((arg) => arg instanceof Error);
     if (error) recentErrors.note(error, typeof args[0] === "string" ? args[0] : "");
 
     const stack = new Error().stack;
-    const callerLine = stack.split('\n')[2]; // ملاحظة عربية
+    const callerLine = stack.split("\n")[2]; // [0] Error, [1] this function, [2] its caller
     const match = callerLine.match(/\((.*):(\d+):(\d+)\)/); // path:line:col
 
     if (match) {

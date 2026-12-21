@@ -1,4 +1,4 @@
-// What may leave in a problem report (owner, 2026-11-04): a long number keeps
+// What may leave in a problem report: a long number keeps
 // only its last four digits, a token never survives.
 const MASK = "••••";
 const JWT = /\beyJ[\w-]+\.[\w-]+\.[\w-]+/g;
@@ -9,7 +9,7 @@ const maskLongNumbers = (value) =>
 // A plain, short, masked text for any field of a report.
 function cleanText(value, max = 500) {
   if (value === null || value === undefined) return "";
-  const text = String(value).replace(JWT, "[مخفي]").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "");
+  const text = String(value).replace(JWT, "[מוסתר]").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "");
   return maskLongNumbers(text).trim().slice(0, max);
 }
 

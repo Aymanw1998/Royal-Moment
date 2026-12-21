@@ -1,6 +1,7 @@
 // Runs in a dedicated process; no database, credentials, URLs or mail access.
+// Gets { html } (a whole document) and answers with the PDF, A4. Scripts are
+// off and every request but an inline PNG is refused.
 const fs = require("node:fs");
-const { reportPdfHtml } = require("./reportPdfHtml");
 let browser, stopping = false;
 async function stop() { stopping = true; try { await browser?.close(); } finally { process.exit(0); } }
 process.on("disconnect", stop); process.on("SIGTERM", stop);
@@ -16,7 +17,8 @@ process.on("message", async (message) => {
     await page.setJavaScriptEnabled(false);
     await page.setRequestInterception(true);
     page.on("request", (request) => request.url().startsWith("data:image/png;base64,") ? request.continue() : request.abort());
-    await page.setContent(reportPdfHtml(message.report), { waitUntil: "load", timeout: 20000 });
+    if (typeof message.html !== "string" || !message.html) throw new Error("no html");
+    await page.setContent(message.html, { waitUntil: "load", timeout: 20000 });
     const pdf = await page.pdf({ format: "A4", printBackground: true, preferCSSPageSize: true, timeout: 60000,
       displayHeaderFooter: true, headerTemplate: "<span></span>", footerTemplate: '<div style="width:100%;text-align:center;font-size:9px;color:#666"><span class="pageNumber"></span> / <span class="totalPages"></span></div>' });
     if (!stopping && process.send) await new Promise((resolve) => process.send({ ok: true, pdf: Buffer.from(pdf).toString("base64") }, resolve));

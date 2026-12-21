@@ -1,5 +1,5 @@
-// The server errors of the last two minutes, kept in memory so that «الإبلاغ عن
-// مشكلة» can send the exact error of the request that failed (owner, 2026-11-04).
+// The server errors of the last two minutes, kept in memory so that a problem
+// report can carry the exact error of the request that failed.
 // Each request gets an id, returned in X-Request-Id; handlers keep answering a
 // general text, and the real message is caught where it is logged.
 const { AsyncLocalStorage } = require("node:async_hooks");
@@ -9,8 +9,8 @@ const { cleanText } = require("./reportRedact");
 const WINDOW_MS = 2 * 60 * 1000;
 const MAX_ENTRIES = 500;
 
-// persist: also keeps every error for the IT site's weekly summary
-// (utils/errorLog.js, owner 2026-11-16); never awaited, never fails a request.
+// persist: also keeps every error for the weekly error summary
+// (utils/errorLog.js); never awaited, never fails a request.
 function createRecentErrors({ now = () => Date.now(), persist = null } = {}) {
   const context = new AsyncLocalStorage();
   const entries = new Map();
