@@ -59,7 +59,6 @@ function createLiveRouter({
       await tickets.create({
         ticketHash: hashTicket(ticket),
         userId: req.actor.id,
-        tz: req.actor.tz,
         cv: typeof req.user?.cv === "number" ? req.user.cv : null,
         createdAt: new Date(now()),
       });
@@ -106,7 +105,7 @@ function createLiveRouter({
   });
 
   function stream(req, res) {
-    const tz = req.actor.tz;
+    const userId = req.actor.id;
     const user = req.user;
     let actor = req.actor;
     res.status(200).set({
@@ -119,7 +118,7 @@ function createLiveRouter({
     res.write("retry: 5000\n\n");
 
     const cursor = createOverlapCursor({
-      fetchSince: (from) => events.since(tz, from, BATCH),
+      fetchSince: (from) => events.since(userId, from, BATCH),
       startAt: startAt(),
       overlapMs,
       now,
@@ -168,7 +167,7 @@ function createLiveRouter({
 
     // Instant events: written at once, not on the next poll. A write after the
     // stream closed throws, which makes the hub drop this subscriber.
-    unsubscribe = hub.subscribe("staff", tz, (type, payload) => {
+    unsubscribe = hub.subscribe("staff", userId, (type, payload) => {
       if (closed) throw new Error("stream closed");
       if (!mayReceive(actor, type, payload)) return;
       res.write(`event: ${type}\ndata: ${JSON.stringify(payload ?? {})}\n\n`);

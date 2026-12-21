@@ -17,7 +17,7 @@ const run = async (loadActor, user) => {
 test("loadActor sets req.actor for an active user", async () => {
   const { req, nextCalled } = await run(createLoadActor({ users: users([dana]) }), { id: "u1", cv: 1 });
   assert.equal(nextCalled, true);
-  assert.deepEqual(req.actor, { id: "u1", tz: "123456782", firstName: "דנה", lastName: "כהן", name: "דנה כהן", email: "d@example.com", credentialVersion: 1 });
+  assert.deepEqual(req.actor, { id: "u1", phone: "", tz: "123456782", firstName: "דנה", lastName: "כהן", name: "דנה כהן", email: "d@example.com", credentialVersion: 1, notify: {}, preferences: {} });
 });
 
 test("loadActor rejects inactive user", async () => {

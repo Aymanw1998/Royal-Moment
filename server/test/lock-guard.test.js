@@ -29,7 +29,7 @@ test("program locks remain held for the write and are released on completion", a
 });
 
 /* ================= the guard itself ================= */
-const HOLDER = { name: "Holder Name", tz: "900000001" };
+const HOLDER = { name: "Holder Name" };
 
 // A fake lock service: `held` maps key -> { clientId, ...holder }.
 function fakeLocks(held = {}) {
@@ -39,7 +39,7 @@ function fakeLocks(held = {}) {
     async holderOf(key, clientId) {
       asked.push([key, clientId]);
       const row = held[key];
-      return !row || row.clientId === clientId ? null : { name: row.name, tz: row.tz };
+      return !row || row.clientId === clientId ? null : { name: row.name };
     },
   };
 }
@@ -78,11 +78,11 @@ test("another tab gets 423 with the holder's name and ID number", async () => {
   const { passed, res } = await run(requireFreeOrMine(() => "item:1"), makeReq("tab-b"));
   assert.equal(passed, false);
   assert.equal(res.statusCode, 423);
-  assert.deepEqual(res.body, { ok: false, code: "LOCKED", holder: HOLDER, message: "הפריט פתוח כרגע אצל Holder Name (900000001)" });
+  assert.deepEqual(res.body, { ok: false, code: "LOCKED", holder: HOLDER, message: "הפריט פתוח כרגע אצל Holder Name" });
 });
 
-test("the 423 message leaves out () when the holder has no ID number", async () => {
-  const { requireFreeOrMine } = guardFor({ "item:1": { clientId: "tab-a", name: "Holder Name", tz: "" } });
+test("the 423 message names the holder only, even when the row still has an ID number", async () => {
+  const { requireFreeOrMine } = guardFor({ "item:1": { clientId: "tab-a", name: "Holder Name", tz: "900000001" } });
   const { res } = await run(requireFreeOrMine(() => "item:1"), makeReq("tab-b"));
   assert.equal(res.body.message, "הפריט פתוח כרגע אצל Holder Name");
 });

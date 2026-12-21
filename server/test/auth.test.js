@@ -16,10 +16,13 @@ const { createLoadActor } = require("../middleware/loadActor");
 const { memoryUsers } = require("./helpers/memoryUsers");
 
 const TZ = "123456782";
+const PHONE = "0501234567";
+const DEFAULT_PREFERENCES = { preset: "cream-gold", primary: "", accent: "", mode: "light", textSize: "normal" };
+const PUBLIC_DANA = { id: "u1", phone: PHONE, tz: TZ, firstName: "דנה", lastName: "כהן", email: "dana@example.com", notify: { push: true, email: false }, preferences: DEFAULT_PREFERENCES };
 const PASSWORD = "Correct-Horse-1";
 const BAD_CREDENTIALS = "פרטי ההתחברות שגויים";
 const hash = bcrypt.hashSync(PASSWORD, 4);
-const dana = () => ({ _id: "u1", tz: TZ, firstName: "דנה", lastName: "כהן", email: "dana@example.com", password: hash, active: true, credentialVersion: 0 });
+const dana = () => ({ _id: "u1", phone: PHONE, tz: TZ, firstName: "דנה", lastName: "כהן", email: "dana@example.com", password: hash, active: true, credentialVersion: 0 });
 
 function fakeMailer() {
   const sent = [];
@@ -47,7 +50,7 @@ async function startApp(rows = [dana()], { now } = {}) {
     const refresh = /refresh=([^;]*)/.exec(setCookie)?.[1];
     return { status: res.status, body: await res.json(), cookie: refresh ? `refresh=${refresh}` : null, setCookie };
   };
-  const login = (tz = TZ, password = PASSWORD) => call("/login", { body: { tz, password } });
+  const login = (identifier = TZ, password = PASSWORD) => call("/login", { body: { identifier, password } });
   return { server, users, mailer, call, login };
 }
 
@@ -67,7 +70,7 @@ test("login: right tz + password → 200 with accessToken and refresh cookie", a
     assert.equal(res.status, 200);
     assert.equal(typeof res.body.accessToken, "string");
     assert.ok(res.body.accessExpMs > Date.now());
-    assert.deepEqual(res.body.user, { id: "u1", tz: TZ, firstName: "דנה", lastName: "כהן", email: "dana@example.com" });
+    assert.deepEqual(res.body.user, PUBLIC_DANA);
     assert.ok(res.cookie, "refresh cookie set");
     assert.match(res.setCookie, /HttpOnly/i);
     assert.equal(users.docs[0].refreshHashes.length, 1);
@@ -99,7 +102,7 @@ test("login: inactive user → 401 BAD_CREDENTIALS", async () => {
 test("login: missing or malformed fields → 401 BAD_CREDENTIALS, never 500", async () => {
   const { server, call } = await startApp();
   try {
-    for (const body of [{}, { tz: TZ }, { password: PASSWORD }, { tz: { $ne: "" }, password: PASSWORD }, { tz: TZ, password: ["x"] }]) {
+    for (const body of [{}, { identifier: TZ }, { password: PASSWORD }, { identifier: { $ne: "" }, password: PASSWORD }, { identifier: TZ, password: ["x"] }, { tz: TZ, password: PASSWORD }, { identifier: "", password: PASSWORD }]) {
       const res = await call("/login", { body });
       assert.equal(res.status, 401, JSON.stringify(body));
     }
@@ -202,7 +205,7 @@ test("me: returns the actor without password or reset fields", async () => {
     const { body } = await login();
     const me = await call("/me", { token: body.accessToken });
     assert.equal(me.status, 200);
-    assert.deepEqual(me.body, { ok: true, user: { id: "u1", tz: TZ, firstName: "דנה", lastName: "כהן", email: "dana@example.com" } });
+    assert.deepEqual(me.body, { ok: true, user: PUBLIC_DANA });
     assert.equal((await call("/me", {})).status, 401);
   } finally { server.close(); }
 });
@@ -297,5 +300,48 @@ test("login: an ID number typed without its leading zeros or with a dash still s
     assert.equal((await login("18", PASSWORD)).status, 401, "fewer than 5 digits is not an ID number");
     assert.equal((await login("00018", PASSWORD)).status, 200);
     assert.equal((await login("0000000-18", PASSWORD)).status, 200);
+  } finally { server.close(); }
+});
+
+test("login by phone in any common form", async () => {
+  const { server, login } = await startApp();
+  try {
+    for (const phone of [PHONE, "050-123-4567", "+972 50 123 4567", "972501234567", " 050 1234567 "]) {
+      const res = await login(phone, PASSWORD);
+      assert.equal(res.status, 200, phone);
+      assert.equal(res.body.user.id, "u1");
+    }
+  } finally { server.close(); }
+});
+
+test("login: unknown phone, unknown ID number and a wrong password give the same answer", async () => {
+  const { server, login } = await startApp();
+  try {
+    const answers = [await login("0529999999", PASSWORD), await login("000000018", PASSWORD), await login(PHONE, "nope"), await login("not-an-id", PASSWORD)];
+    for (const res of answers) {
+      assert.equal(res.status, 401);
+      assert.deepEqual(res.body, { ok: false, code: "BAD_CREDENTIALS", message: BAD_CREDENTIALS });
+    }
+  } finally { server.close(); }
+});
+
+test("login: a user without an ID number signs in by phone only", async () => {
+  const noTz = { ...dana() };
+  delete noTz.tz;
+  const { server, login, call } = await startApp([noTz]);
+  try {
+    assert.equal((await login(PHONE, PASSWORD)).status, 200);
+    assert.equal((await call("/login", { body: { identifier: "", password: PASSWORD } })).status, 401);
+    const me = (await login(PHONE, PASSWORD)).body.user;
+    assert.equal(me.tz, "");
+  } finally { server.close(); }
+});
+
+test("publicUser: stored preferences are normalized, notify defaults to push only", async () => {
+  const { server, login } = await startApp([{ ...dana(), preferences: { preset: "black-gold", mode: "dark", primary: "nope" }, notify: { email: true } }]);
+  try {
+    const { user } = (await login()).body;
+    assert.deepEqual(user.preferences, { preset: "black-gold", primary: "", accent: "", mode: "dark", textSize: "normal" });
+    assert.deepEqual(user.notify, { push: true, email: true });
   } finally { server.close(); }
 });

@@ -18,7 +18,7 @@ function createLocks({ model, hub, now = () => Date.now() }) {
   async function currentHolder(key) {
     key = normalizeKey(key);
     const row = first(await model.get({ key }));
-    return row ? { name: row.name, tz: row.tz } : null;
+    return row ? { name: row.name } : null;
   }
 
   async function acquire(key, owner) {
@@ -36,7 +36,6 @@ function createLocks({ model, hub, now = () => Date.now() }) {
             key,
             clientId: owner.clientId,
             userId: String(owner.userId ?? ""),
-            tz: String(owner.tz ?? ""),
             name: String(owner.name ?? ""),
             acquiredAt: at(t),
             heartbeatAt: at(t),
@@ -52,7 +51,7 @@ function createLocks({ model, hub, now = () => Date.now() }) {
         // The holder vanished between the conflict and the read: try again.
       }
     }
-    return { ok: false, holder: { name: "", tz: "" } };
+    return { ok: false, holder: { name: "" } };
   }
 
   async function heartbeat(key, clientId) {
@@ -83,7 +82,7 @@ function createLocks({ model, hub, now = () => Date.now() }) {
     key = normalizeKey(key);
     const row = first(await model.get({ key }));
     if (!row || new Date(row.expiresAt).getTime() < now() || row.clientId === clientId) return null;
-    return { name: row.name, tz: row.tz };
+    return { name: row.name };
   }
 
   return { acquire, heartbeat, release, forceRelease, holderOf };

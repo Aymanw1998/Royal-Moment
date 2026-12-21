@@ -181,6 +181,7 @@ describe("stale save", () => {
     let notice;
     expect(handleSaveError(err(423, { holder: { name: "Ali", tz: "t1" } }), { setNotice: (n) => { notice = n; } })).toBe(true);
     expect(notice).toContain("Ali");
+    expect(notice).not.toContain("t1");
     expect(handleSaveError(err(500, {}), { setNotice: () => {} })).toBe(false);
     expect(withBaseVersion({ a: 1 }, { updatedAt: "T" })).toEqual({ a: 1, baseVersion: "T" });
   });

@@ -29,7 +29,7 @@ test("B cannot take a lock A holds, and never overwrites it", async () => {
   const { locks, model } = setup();
   assert.equal((await locks.acquire("booking:1", A)).ok, true);
   const second = await locks.acquire("booking:1", B);
-  assert.deepEqual(second, { ok: false, holder: { name: "Aa Aa", tz: "t-a" } });
+  assert.deepEqual(second, { ok: false, holder: { name: "Aa Aa" } });
   assert.equal(model.rows.get("booking:1").clientId, "tab-a");
 });
 
@@ -57,7 +57,7 @@ test("heartbeats keep the lock alive; without them it expires after 120 s", asyn
     assert.equal(await locks.heartbeat("booking:1", "tab-a"), true);
   }
   assert.equal((await locks.acquire("booking:1", B)).ok, false);
-  assert.deepEqual(await locks.holderOf("booking:1", "tab-b"), { name: "Aa Aa", tz: "t-a" });
+  assert.deepEqual(await locks.holderOf("booking:1", "tab-b"), { name: "Aa Aa" });
   clock.now += 121 * 1000;
   assert.equal(await locks.holderOf("booking:1", "tab-b"), null);
   assert.equal((await locks.acquire("booking:1", B)).ok, true);
@@ -151,9 +151,9 @@ test("routes: acquire, locked by another tab (even the same user), release", asy
     assert.equal(first.body.ok, true);
     const same = await call("POST", "/acquire", { tz: DANA.tz, client: "tab-2", body: key });
     assert.equal(same.status, 423);
-    assert.deepEqual(same.body, { ok: false, code: "LOCKED", holder: { name: "דנה כהן", tz: DANA.tz }, message: `הפריט פתוח כרגע אצל דנה כהן (${DANA.tz})` });
+    assert.deepEqual(same.body, { ok: false, code: "LOCKED", holder: { name: "דנה כהן" }, message: "הפריט פתוח כרגע אצל דנה כהן" });
     const view = await call("GET", `/${encodeURIComponent(key.key)}`, { tz: YOSI.tz, client: "tab-3" });
-    assert.deepEqual(view.body, { ok: true, holder: { name: "דנה כהן", tz: DANA.tz } });
+    assert.deepEqual(view.body, { ok: true, holder: { name: "דנה כהן" } });
     const own = await call("GET", `/${key.key}`, { tz: DANA.tz, client: "tab-1" });
     assert.deepEqual(own.body, { ok: true, holder: null });
     assert.equal((await call("POST", "/release", { tz: DANA.tz, client: "tab-1", body: key })).status, 200);
@@ -223,16 +223,13 @@ test("routes: bad keys and a missing client id are 400; no auth is 401", async (
   } finally { server.close(); }
 });
 
-test("routes: the 423 answer carries the Hebrew holder message, without () for an empty tz", async () => {
+test("routes: the 423 answer carries the Hebrew holder message with the name only", async () => {
   const { server, call, locks } = await startApp();
   try {
     await locks.acquire(`booking:${ID}`, A);
     const res = await call("POST", "/acquire", { tz: DANA.tz, client: "tab-1", body: { key: `booking:${ID}` } });
     assert.equal(res.status, 423);
-    assert.equal(res.body.message, "הפריט פתוח כרגע אצל Aa Aa (t-a)");
-    await locks.acquire(`item:${ID}`, { ...A, tz: "" });
-    const bare = await call("POST", "/acquire", { tz: DANA.tz, client: "tab-1", body: { key: `item:${ID}` } });
-    assert.equal(bare.body.message, "הפריט פתוח כרגע אצל Aa Aa");
+    assert.equal(res.body.message, "הפריט פתוח כרגע אצל Aa Aa");
   } finally { server.close(); }
 });
 
@@ -258,7 +255,7 @@ test("an ObjectId in the key is matched in any letter case (MongoDB reads both a
   const { locks, events } = setup();
   const id = "abcdef123456abcdef123456";
   assert.equal((await locks.acquire(`booking:${id}`, A)).ok, true);
-  assert.deepEqual(await locks.holderOf(`booking:${id.toUpperCase()}`, "tab-b"), { name: "Aa Aa", tz: "t-a" });
+  assert.deepEqual(await locks.holderOf(`booking:${id.toUpperCase()}`, "tab-b"), { name: "Aa Aa" });
   assert.equal((await locks.acquire(`booking:${id.toUpperCase()}`, B)).ok, false);
   assert.equal(await locks.heartbeat(`booking:${id.toUpperCase()}`, "tab-a"), true);
   await locks.release(`booking:${id.toUpperCase()}`, "tab-a");

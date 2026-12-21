@@ -19,7 +19,7 @@ export default function LoginPage() {
   const { t } = useI18n();
   const navigate = useNavigate();
   const location = useLocation();
-  const [tz, setTz] = useState('');
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -27,14 +27,14 @@ export default function LoginPage() {
 
   const submit = async (event) => {
     event.preventDefault();
-    if (!tz.trim() || !password) {
+    if (!identifier.trim() || !password) {
       setError(t('auth.login.missing'));
       return;
     }
     setBusy(true);
     setError('');
     try {
-      await login(tz.trim(), password);
+      await login(identifier.trim(), password);
       const back = location.state?.from?.pathname;
       navigate(back && back !== '/login' ? back : '/', { replace: true });
     } catch (err) {
@@ -48,9 +48,9 @@ export default function LoginPage() {
       <form className={styles.card} onSubmit={submit} noValidate>
         <h1 className={styles.title}>{t('auth.login.title')}</h1>
 
-        <label htmlFor="login-tz" className={styles.label}>{t('auth.login.tz')}</label>
-        <input id="login-tz" name="tz" className={styles.input} inputMode="numeric" autoComplete="username"
-          dir="ltr" value={tz} onChange={(e) => setTz(e.target.value)} disabled={busy} />
+        <label htmlFor="login-identifier" className={styles.label}>{t('auth.login.identifier')}</label>
+        <input id="login-identifier" name="identifier" className={styles.input} inputMode="tel" autoComplete="username"
+          dir="ltr" value={identifier} onChange={(e) => setIdentifier(e.target.value)} disabled={busy} />
 
         <label htmlFor="login-password" className={styles.label}>{t('auth.login.password')}</label>
         <div className={styles.passwordRow}>

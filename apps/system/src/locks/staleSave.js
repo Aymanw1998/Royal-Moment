@@ -50,7 +50,7 @@ export function handleSaveError(err, { draft = "", setNotice, onReload } = {}) {
   if (status === 423) {
     const holder = data.holder;
     const message = holder?.name
-      ? t("locks.lockedBy", { name: `${holder.name}${holder.tz ? ` (${holder.tz})` : ""}` })
+      ? t("locks.lockedBy", { name: holder.name })
       : t("locks.lockedByUnknown");
     setNotice?.(message);
     return true;

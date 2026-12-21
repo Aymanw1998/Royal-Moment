@@ -5,27 +5,29 @@ const bcrypt = require("bcryptjs");
 const { createAdminUser } = require("../scripts/createAdminUser");
 const { memoryUsers } = require("./helpers/memoryUsers");
 
-const good = { firstName: " דנה ", lastName: "כהן", tz: "12345678-2", email: " Dana@Example.com ", password: "Correct-Horse-1", confirm: "Correct-Horse-1" };
+const good = { firstName: " דנה ", lastName: "כהן", phone: "050-123-4567", tz: "", email: "", password: "Correct-Horse-1", confirm: "Correct-Horse-1" };
 
-test("creates an active user with a bcrypt password, a 9-digit ID number and a lower-case email", async () => {
+test("name, phone and password are enough: an active user with a bcrypt password and no ID number", async () => {
   const users = memoryUsers();
   const result = await createAdminUser({ users, input: good });
   assert.equal(result.ok, true);
   const [row] = users.docs;
-  assert.equal(row.tz, "123456782");
+  assert.equal(row.phone, "0501234567");
   assert.equal(row.firstName, "דנה");
-  assert.equal(row.email, "dana@example.com");
+  assert.equal("tz" in row, false, "no ID number field when none was given");
+  assert.equal(row.email, "");
   assert.equal(row.active, true);
   assert.equal(row.credentialVersion, 0);
+  assert.deepEqual(row.notify, { push: true, email: false });
   assert.notEqual(row.password, good.password);
   assert.equal(await bcrypt.compare(good.password, row.password), true);
 });
 
-test("an ID number without its leading zeros is stored padded to 9 digits", async () => {
+test("an ID number and an email may be given; they are normalized", async () => {
   const users = memoryUsers();
-  assert.equal((await createAdminUser({ users, input: { ...good, tz: "18" } })).ok, false, "too short");
-  assert.equal((await createAdminUser({ users, input: { ...good, tz: "00000018" } })).ok, true);
+  assert.equal((await createAdminUser({ users, input: { ...good, tz: "00000018", email: " Dana@Example.com " } })).ok, true);
   assert.equal(users.docs[0].tz, "000000018");
+  assert.equal(users.docs[0].email, "dana@example.com");
 });
 
 test("refuses bad input with a Hebrew message and creates nothing", async () => {
@@ -33,6 +35,8 @@ test("refuses bad input with a Hebrew message and creates nothing", async () => 
   const cases = [
     [{ firstName: "" }, /שם פרטי/],
     [{ lastName: "" }, /שם משפחה/],
+    [{ phone: "" }, /טלפון/],
+    [{ phone: "0401234567" }, /טלפון/],
     [{ tz: "123456789" }, /תעודת זהות/],
     [{ email: "not-an-email" }, /אימייל/],
     [{ password: "short", confirm: "short" }, /8 תווים/],
@@ -46,18 +50,14 @@ test("refuses bad input with a Hebrew message and creates nothing", async () => 
   assert.equal(users.docs.length, 0);
 });
 
-test("email is optional", async () => {
-  const users = memoryUsers();
-  assert.equal((await createAdminUser({ users, input: { ...good, email: "" } })).ok, true);
-  assert.equal(users.docs[0].email, "");
-});
-
-test("an ID number that already exists is refused", async () => {
-  const users = memoryUsers([{ tz: "123456782", active: true }]);
-  const result = await createAdminUser({ users, input: good });
-  assert.equal(result.ok, false);
-  assert.equal(result.code, "EXISTS");
-  assert.match(result.message, /כבר קיים/);
+test("a phone, ID number or email that already exists is refused", async () => {
+  const users = memoryUsers([{ phone: "0501234567", tz: "123456782", email: "d@example.com", active: true }]);
+  for (const [patch, code] of [[{}, "PHONE_TAKEN"], [{ phone: "0521111111", tz: "12345678-2" }, "TZ_TAKEN"], [{ phone: "0521111111", email: "D@example.com" }, "EMAIL_TAKEN"]]) {
+    const result = await createAdminUser({ users, input: { ...good, ...patch } });
+    assert.equal(result.ok, false);
+    assert.equal(result.code, code);
+    assert.match(result.message, /כבר רשו/);
+  }
   assert.equal(users.docs.length, 1);
 });
 

@@ -38,9 +38,9 @@ function eventStore() {
     docs,
     async create(doc) { const saved = { _id: String(next++).padStart(6, "0"), ...doc }; docs.push(saved); return { success: true, result: saved }; },
     // Like the model: rows with at >= from, in (at, _id) order.
-    async since(recipientTz, from, limit) {
+    async since(recipientId, from, limit) {
       return docs
-        .filter((d) => d.recipientTz === recipientTz && new Date(d.at).getTime() >= new Date(from).getTime())
+        .filter((d) => d.recipientId === recipientId && new Date(d.at).getTime() >= new Date(from).getTime())
         .sort((a, b) => new Date(a.at) - new Date(b.at) || (a._id < b._id ? -1 : 1))
         .slice(0, limit);
     },
@@ -111,7 +111,7 @@ test("a signed-in user gets a ticket; only its hash is stored", async () => {
     assert.equal(body.ok, true);
     assert.ok(typeof body.ticket === "string" && body.ticket.length >= 32);
     assert.equal(tickets.docs.length, 1);
-    assert.equal(tickets.docs[0].tz, userA.tz);
+    assert.equal("tz" in tickets.docs[0], false, "events go by user id, not ID number");
     assert.equal(tickets.docs[0].userId, userA._id);
     assert.equal(tickets.docs[0].cv, 0);
     assert.ok(!JSON.stringify(tickets.docs).includes(body.ticket), "raw ticket stored");
@@ -122,7 +122,7 @@ test("a signed-in user gets a ticket; only its hash is stored", async () => {
 test("a ticket works once; the second use is 401", async () => {
   const { server, base, bus } = await startApp({ users: { [userA.tz]: { ...userA } } });
   try {
-    await bus.publish(userA.tz, "change", { action: "file_renamed" });
+    await bus.publish(userA._id, "change", { action: "file_renamed" });
     const { body } = await getTicket(base, userA.tz);
     const first = await readStream(base, body.ticket);
     assert.equal(first.status, 200);
@@ -158,8 +158,8 @@ test("user A's ticket never yields user B's events", async () => {
   const users = { [userA.tz]: { ...userA }, [userB.tz]: { ...userB } };
   const { server, base, bus } = await startApp({ users });
   try {
-    await bus.publish(userB.tz, "change", { action: "secret-b" });
-    await bus.publish(userA.tz, "change", { action: "mine-a" });
+    await bus.publish(userB._id, "change", { action: "secret-b" });
+    await bus.publish(userA._id, "change", { action: "mine-a" });
     const { body } = await getTicket(base, userA.tz);
     const res = await readStream(base, body.ticket, 350);
     assert.equal(res.status, 200);
@@ -172,7 +172,7 @@ test("events published while connected arrive, and a ping comment keeps the stre
   const { server, base, bus } = await startApp({ users: { [userA.tz]: { ...userA } } });
   try {
     const { body } = await getTicket(base, userA.tz);
-    setTimeout(() => bus.publish(userA.tz, "change", { action: "later" }), 40);
+    setTimeout(() => bus.publish(userA._id, "change", { action: "later" }), 40);
     const res = await readStream(base, body.ticket, 350);
     assert.deepEqual(parseEvents(res.text).map((e) => e.data.action), ["later"]);
     assert.match(res.text, /^: ping$/m);
@@ -208,12 +208,12 @@ test("events whose ids arrive out of order are each delivered exactly once", asy
   const clock = { now: Date.UTC(2026, 9, 20, 10, 0, 0) };
   const { server, base, bus, events } = await startApp({ users: { [userA.tz]: { ...userA } }, clock });
   try {
-    await bus.publish(userA.tz, "change", { action: "second" }); // _id 000001
+    await bus.publish(userA._id, "change", { action: "second" }); // _id 000001
     const { body } = await getTicket(base, userA.tz);
     // Another process commits a row with a smaller _id and an earlier "at"
     // after this stream has already polled past it.
     setTimeout(() => {
-      events.docs.push({ _id: "000000", recipientTz: userA.tz, type: "change", payload: { action: "first" }, at: new Date(clock.now - 5000) });
+      events.docs.push({ _id: "000000", recipientId: userA._id, type: "change", payload: { action: "first" }, at: new Date(clock.now - 5000) });
       clock.now += 5000;
     }, 60);
     const res = await readStream(base, body.ticket, 300);
@@ -316,9 +316,9 @@ test("liveBus writes one LiveEvent per distinct recipient", async () => {
   await bus.publish("t1", "change", { action: "x" });
   await bus.publishToMany(["t2", "t3", "t2", "", null], "change", { action: "y" });
   assert.deepEqual(events.docs.map(({ _id, ...d }) => d), [
-    { recipientTz: "t1", type: "change", payload: { action: "x" }, at },
-    { recipientTz: "t2", type: "change", payload: { action: "y" }, at },
-    { recipientTz: "t3", type: "change", payload: { action: "y" }, at },
+    { recipientId: "t1", type: "change", payload: { action: "x" }, at },
+    { recipientId: "t2", type: "change", payload: { action: "y" }, at },
+    { recipientId: "t3", type: "change", payload: { action: "y" }, at },
   ]);
   await bus.publish("", "change", {});
   assert.equal(events.docs.length, 3);
@@ -334,7 +334,7 @@ test("ensureIndexes passes index options (TTL) through, and the live collections
   const ttl = (list) => list.find((i) => i.options?.expireAfterSeconds)?.options.expireAfterSeconds;
   assert.equal(ttl(LIVE_TICKET_INDEXES), 60);
   assert.equal(ttl(LIVE_EVENT_INDEXES), 600);
-  assert.ok(LIVE_EVENT_INDEXES.some((i) => i.key.recipientTz === 1 && i.key.at === 1));
+  assert.ok(LIVE_EVENT_INDEXES.some((i) => i.key.recipientId === 1 && i.key.at === 1));
 });
 
 /* ---------------- shutdown, payloads, reads (final-review fixes) ---------------- */
@@ -406,7 +406,7 @@ test("LiveEvent.since reads with readSorted (no count on every poll)", async () 
   try {
     const from = new Date(5000);
     assert.deepEqual(await LiveEventModelDef.since("t-1", from, 7), [{ _id: "x" }]);
-    assert.deepEqual(calls[0].filter, { recipientTz: "t-1", at: { $gte: from } });
+    assert.deepEqual(calls[0].filter, { recipientId: "t-1", at: { $gte: from } });
     assert.deepEqual(calls[0].sort, { at: 1, _id: 1 });
     assert.equal(calls[0].limit, 7);
   } finally { Object.assign(api, original); }

@@ -70,7 +70,7 @@ test("the staff stream registers with the hub and writes change events at once",
   try {
     const res = await fetch(`http://127.0.0.1:${server.address().port}/api/live/stream?ticket=abc`, { signal: controller.signal });
     assert.equal(res.status, 200);
-    assert.deepEqual(subscribed, [{ kind: "staff", id: "t-a" }]);
+    assert.deepEqual(subscribed, [{ kind: "staff", id: "u-a" }], "by user id, not ID number");
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
     let text = "";

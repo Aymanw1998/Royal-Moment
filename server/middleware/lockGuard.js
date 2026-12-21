@@ -1,5 +1,5 @@
 // Server-side enforcement of item locks and versions on write routes.
-//   requireFreeOrMine(keyOf): 423 { ok:false, code:"LOCKED", holder:{name,tz} }
+//   requireFreeOrMine(keyOf): 423 { ok:false, code:"LOCKED", holder:{name} }
 //     when another browser tab (X-Client-Id) holds the item's lock.
 //   checkVersion(current, req): null, or the 409 STALE body when the save is
 //     based on an older `updatedAt` than the stored one.
@@ -8,12 +8,11 @@
 const { actorRef, lockOwner, SYSTEM_ACTOR, SYSTEM_ACTOR_NAME } = require("../utils/actor");
 const LOCKED_MESSAGE = "הפריט פתוח כרגע אצל משתמש אחר";
 
-// "<the holder's full name> (<ID number>)", without "()" when tz is empty.
+// "<the holder's full name>".
 function lockedMessage(holder) {
   const name = String(holder?.name || "").trim();
   if (!name) return LOCKED_MESSAGE;
-  const tz = String(holder?.tz || "").trim();
-  return `הפריט פתוח כרגע אצל ${name}${tz ? ` (${tz})` : ""}`;
+  return `הפריט פתוח כרגע אצל ${name}`;
 }
 
 // Who changed the item while this tab was away.

@@ -19,5 +19,6 @@ test("actorDisplayName is the full name, or the system name without an actor", (
 });
 
 test("lockOwner names the user to others", () => {
-  assert.deepEqual(lockOwner(dana), { name: "דנה כהן", tz: "123456782" });
+  assert.deepEqual(lockOwner(dana), { name: "דנה כהן" }, "the name only: the ID number is optional and private");
+  assert.deepEqual(lockOwner(null), { name: SYSTEM_ACTOR_NAME });
 });

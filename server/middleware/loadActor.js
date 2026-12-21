@@ -14,12 +14,15 @@ const toActor = (user) => {
   const lastName = String(user.lastName || "");
   return {
     id: String(user._id),
+    phone: String(user.phone || ""),
     tz: String(user.tz || ""),
     firstName,
     lastName,
     name: `${firstName} ${lastName}`.trim(),
     email: String(user.email || ""),
     credentialVersion: Number(user.credentialVersion || 0),
+    notify: user.notify || {},
+    preferences: user.preferences || {},
   };
 };
 

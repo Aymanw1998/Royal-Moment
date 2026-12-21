@@ -1,5 +1,5 @@
 // Signing in, staying signed in, signing out and the password.
-//   login           { tz, password } -> { accessToken, accessExpMs, user } + refresh cookie
+//   login           { identifier (phone or ID number), password } -> { accessToken, accessExpMs, user } + refresh cookie
 //   refresh         refresh cookie   -> the same, with a new refresh cookie (rotation)
 //   logout          ends this device's session
 //   me              the signed-in user
@@ -18,7 +18,8 @@ const {
 const { LOCKED_MESSAGE, isLocked, afterFailureCount, afterSuccess } = require("../../utils/loginLockout");
 const { sessionMatches, startSession, rotateSession, endSession, endAllSessions } = require("../../utils/refreshSessions");
 const { generateOtp6 } = require("../../utils/otp");
-const { normalizeTz } = require("../../utils/tz");
+const { classifyIdentifier } = require("../../utils/phone");
+const { normalizePreferences } = require("../../utils/preferences");
 const { logWithSource } = require("../../middleware/logger");
 
 const BCRYPT_COST = 10;
@@ -42,12 +43,17 @@ const normalizeEmail = (value) => text(value).trim().toLowerCase();
 const strongEnough = (password) => text(password).length >= MIN_PASSWORD;
 const resetHash = (userId, code) => sha256(`${userId}:${code}`);
 
+// What the client may know about a user. notify: push on unless turned off,
+// email only when turned on (it also needs an address).
 const publicUser = (user) => ({
   id: String(user._id ?? user.id),
+  phone: String(user.phone || ""),
   tz: String(user.tz || ""),
   firstName: String(user.firstName || ""),
   lastName: String(user.lastName || ""),
   email: String(user.email || ""),
+  notify: { push: user.notify?.push !== false, email: user.notify?.email === true },
+  preferences: normalizePreferences(user.preferences),
 });
 
 function createAuthController({ users = UserModelDef, mailer = require("../../utils/sendEmail"), now = () => new Date() } = {}) {
@@ -71,9 +77,10 @@ function createAuthController({ users = UserModelDef, mailer = require("../../ut
   }
 
   const login = guard("login", async (req, res) => {
-    const tz = normalizeTz(req.body?.tz);
+    // One field, "phone or ID number": the server tells them apart by their form.
+    const who = classifyIdentifier(req.body?.identifier);
     const password = text(req.body?.password);
-    const user = tz && password ? await users.findOne({ tz }) : null;
+    const user = who && password ? await users.findOne(who) : null;
     if (!user || user.active !== true) {
       await bcrypt.compare(password || "x", DUMMY_HASH);
       return res.status(401).json(BAD_CREDENTIALS);

@@ -11,7 +11,10 @@ function memoryUsers(rows = []) {
     async findOne(filter) { return copy(docs.find((d) => matches(d, filter)) || null); },
     async findById(id) { return copy(byId(id)); },
     async create(data) {
-      if (data.tz && docs.some((d) => d.tz === data.tz)) throw Object.assign(new Error("E11000 duplicate key"), { code: 11000 });
+      // Like the unique indexes: phone always, tz and email when present.
+      for (const key of ["phone", "tz", "email"]) {
+        if (data[key] && docs.some((d) => d[key] === data[key])) throw Object.assign(new Error("E11000 duplicate key"), { code: 11000, keyPattern: { [key]: 1 } });
+      }
       const doc = { _id: `u${next++}`, ...copy(data) };
       docs.push(doc);
       return copy(doc);

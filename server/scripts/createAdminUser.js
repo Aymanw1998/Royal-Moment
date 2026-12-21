@@ -1,37 +1,32 @@
 // Creates a user from the command line: the first manager, or another one.
 //   npm run admin:create
-// Asks for first name, last name, ID number, email (optional) and the password
-// twice. The password is never echoed, logged or passed as an argument.
+// Asks for first name, last name, phone, ID number (optional), email (optional)
+// and the password twice. The password is never echoed, logged or passed as an argument.
 const bcrypt = require("bcryptjs");
-const { validTz } = require("../utils/tz");
+const { validateUser, validatePassword, findConflict, conflictFromDuplicate } = require("../Entities/Users/userInput");
 
 const BCRYPT_COST = 10;
-const MIN_PASSWORD = 8;
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const fail = (message, code = "INVALID") => ({ ok: false, code, message });
+const fail = ({ message, code = "INVALID" }) => ({ ok: false, code, message });
 
 async function createAdminUser({ users, input }) {
-  const firstName = String(input.firstName || "").trim();
-  const lastName = String(input.lastName || "").trim();
-  const tz = validTz(input.tz);
-  const email = String(input.email || "").trim().toLowerCase();
-  const password = String(input.password || "");
-  if (!firstName) return fail("חסר שם פרטי");
-  if (!lastName) return fail("חסר שם משפחה");
-  if (!tz) return fail("מספר תעודת זהות לא תקין");
-  if (email && !EMAIL.test(email)) return fail("כתובת אימייל לא תקינה");
-  if (password.length < MIN_PASSWORD) return fail(`הסיסמה צריכה להכיל לפחות ${MIN_PASSWORD} תווים`);
-  if (password !== String(input.confirm || "")) return fail("הסיסמאות אינן תואמות");
-  if (await users.findOne({ tz })) return fail("משתמש עם תעודת הזהות הזאת כבר קיים", "EXISTS");
+  const checked = validateUser(input);
+  if (!checked.ok) return fail(checked);
+  const weak = validatePassword(input.password);
+  if (weak) return fail(weak);
+  if (String(input.password) !== String(input.confirm || "")) return fail({ message: "הסיסמאות אינן תואמות" });
+  const conflict = await findConflict(users, checked.value);
+  if (conflict) return fail(conflict);
   try {
     const user = await users.create({
-      tz, firstName, lastName, email,
-      password: await bcrypt.hash(password, BCRYPT_COST),
+      email: "", ...checked.value,
+      password: await bcrypt.hash(String(input.password), BCRYPT_COST),
       active: true, credentialVersion: 0, passwordChangedAt: new Date(),
+      notify: { push: true, email: false },
     });
     return { ok: true, user };
   } catch (err) {
-    if (err?.code === 11000) return fail("משתמש עם תעודת הזהות הזאת כבר קיים", "EXISTS");
+    const duplicate = conflictFromDuplicate(err);
+    if (duplicate) return fail(duplicate);
     throw err;
   }
 }
@@ -62,7 +57,8 @@ async function main() {
     const input = {
       firstName: await ask("שם פרטי: "),
       lastName: await ask("שם משפחה: "),
-      tz: await ask("תעודת זהות: "),
+      phone: await ask("טלפון נייד: "),
+      tz: await ask("תעודת זהות (לא חובה): "),
       email: await ask("אימייל (לא חובה, לאיפוס סיסמה): "),
       password: await askHidden(rl, "סיסמה: "),
       confirm: await askHidden(rl, "סיסמה שוב: "),

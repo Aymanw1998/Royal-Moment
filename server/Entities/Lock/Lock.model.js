@@ -13,7 +13,6 @@ const LockModelDef = {
         key: { type: "string", required: true },
         clientId: { type: "string", required: true },
         userId: { type: "string", required: true },
-        tz: { type: "string", required: true },
         name: { type: "string", required: true },
         acquiredAt: { type: "date", required: true },
         heartbeatAt: { type: "date", required: true },

@@ -2,12 +2,12 @@
 const auth = {
   login: {
     title: "כניסה ל-ROYAL MOMENT",
-    tz: "תעודת זהות",
+    identifier: "טלפון או ת.ז",
     password: "סיסמה",
     submit: "כניסה",
     submitting: "נכנסים...",
     forgot: "שכחתי סיסמה",
-    missing: "יש למלא תעודת זהות וסיסמה",
+    missing: "יש למלא טלפון או ת.ז וסיסמה",
   },
   logout: "התנתקות",
   forgot: {

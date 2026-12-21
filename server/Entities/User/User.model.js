@@ -1,6 +1,8 @@
-// Users of the system. Every user is a manager. Stage 0 fields:
-//   tz (ID number, unique; the sign-in name until stage 1 adds the phone),
-//   firstName, lastName, email (for the password reset), password (bcrypt),
+// Users of the system. Every user is a manager. Fields:
+//   phone (05XXXXXXXX, required, unique; signs in), tz (ID number, optional,
+//   unique when present; signs in too), firstName, lastName, email (optional,
+//   unique when present; password reset and email notifications), password (bcrypt),
+//   notify ({ push, email }), preferences (appearance, utils/preferences),
 //   active, credentialVersion (bumped by a password change or reset: tokens
 //   carry it as cv, and older ones are refused), passwordChangedAt,
 //   failedLoginCount, lockedAt, passwordReset ({ codeHash, expiresAt, attempts }),
@@ -51,9 +53,11 @@ UserModelDef.dropRefreshHash = async function (id, hash) {
   if (filter) await api.pull({ ...where(this), filter, field: "refreshHashes", item: hash });
 };
 
+// tz and email are optional: unique only among the users that have one.
 const USER_INDEXES = [
-  { key: { tz: 1 }, options: { unique: true } },
-  { key: { email: 1 } },
+  { key: { phone: 1 }, options: { unique: true } },
+  { key: { tz: 1 }, options: { unique: true, partialFilterExpression: { tz: { $type: "string", $gt: "" } } } },
+  { key: { email: 1 }, options: { unique: true, partialFilterExpression: { email: { $type: "string", $gt: "" } } } },
 ];
 const ensureUserIndexes = (collection) => ensureIndexes(collection || collectionOf(UserModelDef), USER_INDEXES);
 

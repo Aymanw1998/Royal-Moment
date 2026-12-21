@@ -4,15 +4,16 @@
 function createLiveBus({ model, now = () => new Date() } = {}) {
   const getModel = () => model || require("../Entities/Live/LiveEvent.model").LiveEventModelDef;
 
-  async function publish(recipientTz, type, payload = {}) {
-    const tz = String(recipientTz ?? "").trim();
-    if (!tz) return;
-    await getModel().create({ recipientTz: tz, type, payload, at: now() });
+  // recipientId: the user id (every user has one; the ID number is optional).
+  async function publish(recipientId, type, payload = {}) {
+    const id = String(recipientId ?? "").trim();
+    if (!id) return;
+    await getModel().create({ recipientId: id, type, payload, at: now() });
   }
 
-  async function publishToMany(recipientTzs, type, payload = {}) {
-    const unique = [...new Set((recipientTzs || []).map((tz) => String(tz ?? "").trim()).filter(Boolean))];
-    for (const tz of unique) await publish(tz, type, payload);
+  async function publishToMany(recipientIds, type, payload = {}) {
+    const unique = [...new Set((recipientIds || []).map((id) => String(id ?? "").trim()).filter(Boolean))];
+    for (const id of unique) await publish(id, type, payload);
   }
 
   return { publish, publishToMany };
