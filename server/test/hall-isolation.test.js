@@ -33,6 +33,11 @@ const PEOPLE = {
 async function startApp() {
   const db = memoryApi({ unique: { bookings: [["bookingNumber"], ["hallId", "requestId"]], food_items: [["hallId", "descriptionKey"]], tables: [["hallId", "descriptionKey"]] } });
   const kinds = {};
+  const alerted = [];
+  const alerts = {
+    bookingCreated: async (hallId, b, actorId) => { alerted.push(["event", hallId, b.customer.fullName, actorId]); },
+    paymentAdded: async (hallId, b, p, actorId) => { alerted.push(["payment", hallId, b.customer.fullName, p.amount, actorId]); },
+  };
   const deps = {
     protect: [(req, res, next) => { const p = PEOPLE[req.get("x-as")]; req.actor = p.actor; req.hallId = p.hallId; next(); }, requireHall],
     bin: createRecycleBin({ model: createTrashModel(db), hooks: kinds, now: () => NOW }),
@@ -44,7 +49,7 @@ async function startApp() {
   let n = 100000;
   const app = express();
   app.use(express.json());
-  app.use("/api/bookings", mountBookings({ ...deps, bookings: createBookingModel(db), payments: createPaymentModel(db), settings: createSettingsModel(db), slots: memorySlots(), random: () => ++n }));
+  app.use("/api/bookings", mountBookings({ ...deps, alerts, bookings: createBookingModel(db), payments: createPaymentModel(db), settings: createSettingsModel(db), slots: memorySlots(), random: () => ++n }));
   app.use("/api/food-items", mountCatalog("food-item", createCatalogModel("food_items", db), deps));
   app.use("/api/settings", mountSettings({ ...deps, settings: createSettingsModel(db) }));
   app.use("/api/dashboard", mountDashboard({ ...deps, bookings: createBookingModel(db), payments: createPaymentModel(db) }));
@@ -56,7 +61,7 @@ async function startApp() {
     const res = await fetch(base + path, { method, headers: { "content-type": "application/json", "x-as": as, "x-client-id": "t" }, body: body ? JSON.stringify(body) : undefined });
     return { status: res.status, body: res.headers.get("content-type")?.includes("json") ? await res.json() : null };
   };
-  return { server, call };
+  return { server, call, alerted };
 }
 
 const booking = (name) => ({ requestId: "req-" + name, customer: { fullName: name, phone: "050-1234567" },
@@ -130,4 +135,17 @@ test("root works in the hall it named, and in none without one", async (t) => {
     const r = await call("root", "GET", path);
     assert.deepEqual([r.status, r.body.code], [409, "NO_HALL"], path);
   }
+});
+
+test("phone notifications: a new approved event, a draft approved, a new payment - each in its own hall, with who saved it", async (t) => {
+  const { server, call, alerted } = await startApp();
+  t.after(() => server.close());
+  const a = (await call("a", "POST", "/bookings", booking("אלון"))).body.booking;
+  const draft = (await call("b", "POST", "/bookings", { ...booking("ברק"), draft: true })).body.booking;
+  assert.deepEqual(alerted, [["event", A, "אלון", "ua"]], "a draft is not an event yet");
+  assert.equal((await call("b", "PUT", `/bookings/${draft.id}/status`, { status: "approved" })).status, 200);
+  await call("a", "POST", `/bookings/${a.id}/payments`, payment);
+  assert.deepEqual(alerted.slice(1), [["event", B, "ברק", "ub"], ["payment", A, "אלון", 1000, "ua"]]);
+  await call("a", "PUT", `/bookings/${a.id}`, { notes: "x" });
+  assert.equal(alerted.length, 3, "an edit sends nothing");
 });

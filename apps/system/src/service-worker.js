@@ -56,7 +56,7 @@ self.addEventListener("push", (event) => {
     self.registration.showNotification(String(payload.title), {
       body: typeof payload.body === "string" ? payload.body : "",
       dir: "rtl",
-      lang: "ar",
+      lang: "he",
       icon: ICON,
       badge: ICON,
       data: { url: typeof payload.url === "string" ? payload.url : "/" },

@@ -80,11 +80,15 @@ function alertsOf(rows, all, now) {
 function createBookingsRouter(deps) {
   const { model, settings, payments, protect, bin, random = () => randomInt(100000, 1000000),
     renderPdf = renderReportPdf, logo = logoDataUrl, hall = async () => null, addFields = addSignatureFields } = deps;
+  // Phone notifications of this hall (services/hallAlerts): sent after the
+  // save, never waited for, and never failing it.
+  const alertOf = (name) => (...args) => { try { Promise.resolve(deps.alert?.[name]?.(...args)).catch(() => {}); } catch { /* best effort */ } };
+  const alert = { bookingCreated: alertOf("bookingCreated"), paymentAdded: alertOf("paymentAdded") };
   const router = express.Router();
   if (protect.length) router.use(...protect);
   const operations = bookingWrites(deps);
   const { load, write, save, view, underLock, tell, now } = operations;
-  mountPayments(router, payments, operations);
+  mountPayments(router, payments, { ...operations, alert });
 
   async function checkOverlap(doc) {
     const candidates = await model.takingTime(neighbourDays(doc.event), doc._id);
@@ -111,6 +115,7 @@ function createBookingsRouter(deps) {
       try {
         const saved = await model.create({ ...value, bookingNumber: random() });
         tell(saved._id);
+        if (saved.status === "approved") alert.bookingCreated(saved, req.actor.id);
         return res.status(201).json({ ok: true, booking: view(saved) });
       } catch (err) {
         if (err.code !== 11000) throw err;
@@ -183,7 +188,9 @@ function createBookingsRouter(deps) {
     if (changing && current.status === "cancelled") Object.assign(patch, { cancellation: null, cancelReason: null, cancelledAt: null });
     if (current.signature && signedView(current) !== signedView({ ...current, ...patch })) patch.signature = null;
     await reserve({ ...patch, _id: current._id }, async () => {
-      res.json({ ok: true, booking: await save(req, current, patch, rows) });
+      const booking = await save(req, current, patch, rows);
+      if (current.status === "draft" && status === "approved") alert.bookingCreated({ ...current, ...patch }, req.actor.id);
+      res.json({ ok: true, booking });
     });
   });
   router.put("/:id", edit(false));
@@ -280,7 +287,8 @@ function mountBookings(deps = {}) {
     protect = require("../../middleware/loadActor").protectHall, bookings = BookingModelDef, payments = PaymentModelDef,
     settings = SettingsModelDef, slots = createSlots(), holderOf: holder = holderOf, notify = notifyChange,
     bin = recycleBin, register = registerTrashKind, halls = require("../Halls/Hall.model").HallModelDef,
-    logos = require("../../services/hallLogo").hallLogo, ...rest
+    logos = require("../../services/hallLogo").hallLogo,
+    alerts = require("../../services/hallAlerts").hallAlerts(), ...rest
   } = deps;
   // The PDF shows the hall's own logo; the first hall (made from the data before
   // halls) keeps the bundled logo until it has one of its own.
@@ -296,6 +304,10 @@ function mountBookings(deps = {}) {
     protect: [], notify: (entity, id) => notify(entity, id, hallId), bin: bin.forHall(hallId),
     settings: { get: async () => normalizeSettings(await settings.forHall(hallId).get()).value },
     logo: () => hallLogoOf(hallId), hall: () => halls.findById(hallId),
+    alert: {
+      bookingCreated: (b, actorId) => alerts.bookingCreated(hallId, b, actorId),
+      paymentAdded: (b, p, actorId) => alerts.paymentAdded(hallId, b, p, actorId),
+    },
   }));
   register("booking", trashHooksPerHall(routers));
   const router = express.Router();

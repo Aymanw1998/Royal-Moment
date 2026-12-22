@@ -18,7 +18,7 @@ function paymentInput(body, booking, old) {
 const paymentView = ({ _id, ...rest }) => ({ ...rest, id: String(_id) });
 const paymentList = (rows) => rows.map(paymentView).sort((a, b) => a.paymentNumber - b.paymentNumber);
 
-function mountPayments(router, payments, { write, load, save, tell, now }) {
+function mountPayments(router, payments, { write, load, save, tell, now, alert = { paymentAdded: () => {} } }) {
   const path = "/:id/payments";
   router.get(path, route(async (req, res) => {
     const booking = await load(req.params.id);
@@ -55,6 +55,7 @@ function mountPayments(router, payments, { write, load, save, tell, now }) {
       throw error;
     }
     tell(bookingId, "payment");
+    if (adding) alert.paymentAdded(current, payment, req.actor.id);
     res.status(adding ? 201 : 200).json({ ok: true, booking, payment: payment && paymentView(payment) });
   });
   router.post(path, change);

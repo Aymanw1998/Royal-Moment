@@ -178,6 +178,8 @@ async function start() {
   for (const [name, ensure] of INDEXES) {
     await ensure().catch((err) => console.error(`${name} index:`, err.message));
   }
+  // Phone reminders before events, daily at 09:00 Israel time.
+  await require('./services/hallAlerts').startReminderJob().catch((err) => console.error('Reminders:', err.message));
   // The recycle bin: what was deleted 30 days ago goes for good, daily.
   require('./services/recycleBin').startRecycleBinJob();
 
