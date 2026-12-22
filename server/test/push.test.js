@@ -7,8 +7,8 @@ process.env.JWT_ACCESS_SECRET = "test-access-secret";
 process.env.JWT_REFRESH_SECRET = "test-refresh-secret";
 
 const { createPush } = require("../utils/push");
-const { createPushRouter } = require("../Entities/Push/Push.route");
-const { PushSubscriptionModelDef, PUSH_SUBSCRIPTION_INDEXES } = require("../Entities/Push/PushSubscription.model");
+const { createPushRouter } = require("../Entities/Push/push.route");
+const { PUSH_SUBSCRIPTION_INDEXES } = require("../Entities/Push/push.model");
 
 const ENV = { VAPID_PUBLIC_KEY: "pub-key", VAPID_PRIVATE_KEY: "priv-key", VAPID_SUBJECT: "mailto:ops@example.com" };
 const sub = (n, extra) => ({ endpoint: `https://fcm.googleapis.com/fcm/send/${n}`, keys: { p256dh: `p${n}`, auth: `a${n}` }, ...extra });
@@ -94,7 +94,7 @@ test("with no VAPID keys every send is a no-op and webpush is never called", asy
 
 test("the model is unique by endpoint", () => {
   assert.deepEqual(PUSH_SUBSCRIPTION_INDEXES, [{ key: { endpoint: 1 }, options: { unique: true } }]);
-  assert.equal(PushSubscriptionModelDef.collections.active, "PushSubscriptions");
+  assert.equal(require("../Entities/Push/push.model").PushSubscription.collection.collectionName, "PushSubscriptions");
 });
 
 async function serve(app) {

@@ -130,8 +130,8 @@ const push = createPush({
     sendNotification: (...args) => require("web-push").sendNotification(...args),
     generateVAPIDKeys: () => require("web-push").generateVAPIDKeys(),
   },
-  subscriptions: require("../Entities/Push/PushSubscription.model").PushSubscriptionModelDef,
-  settings: require("../Entities/Push/PushSettings.model").PushSettingsModelDef,
+  subscriptions: require("../Entities/Push/push.model").PushSubscriptionModelDef,
+  settings: require("../Entities/Push/push.model").PushSettingsModelDef,
   env: process.env,
 });
 

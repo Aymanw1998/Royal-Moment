@@ -44,7 +44,7 @@ test("the 15-minute job: a lock and a change are those of the event's own hall",
 test("push: root's subscribe is ignored; a hall user's subscription carries their hall", async () => {
   const express = require("express");
   const http = require("node:http");
-  const { createPushRouter } = require("../Entities/Push/Push.route");
+  const { createPushRouter } = require("../Entities/Push/push.route");
   const saved = [];
   const store = { upsert: async (doc) => saved.push(doc), trimOwner: async () => {}, remove: async () => {} };
   const app = express();
