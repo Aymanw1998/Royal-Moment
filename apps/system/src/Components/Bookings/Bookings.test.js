@@ -10,8 +10,8 @@ jest.mock("../../WebServer/services/settings", () => ({ getSettings: async () =>
   vat: { rate: 18, included: true }, hallPrice: 500000, eventTypes: [{ id: "brit", name: "ברית" }],
 }) }));
 jest.mock("../../WebServer/services/catalog", () => ({ catalogApi: () => ({ list: async () => [] }) }));
-jest.mock("../../WebServer/services/bookings", () => ({ saveBooking: jest.fn(), getBooking: jest.fn(), bookingAction: jest.fn(), getBookingDocument: jest.fn() }));
-const { saveBooking, getBooking, bookingAction, getBookingDocument } = require("../../WebServer/services/bookings");
+jest.mock("../../WebServer/services/bookings", () => ({ saveBooking: jest.fn(), getBooking: jest.fn(), bookingAction: jest.fn(), getBookingDocument: jest.fn(), getSignedPdf: jest.fn(), uploadSignedPdf: jest.fn() }));
+const { saveBooking, getBooking, bookingAction, getBookingDocument, getSignedPdf, uploadSignedPdf } = require("../../WebServer/services/bookings");
 const BookingForm = require("./BookingForm").default;
 const BookingView = require("./BookingView").default;
 const BookingEditRoute = require("./BookingEditRoute").default;
@@ -207,4 +207,49 @@ test("a signed event says when it was signed", async () => {
   await open("/bookings/346880");
   await press("מסמך (לחתימת לקוח)");
   expect(view.container.textContent).toContain("נחתם במסך ב-21.12.2026 18:42");
+});
+
+test("the PDF the customer signed comes back: only a PDF up to 10MB is uploaded, then the panel closes", async () => {
+  getBooking.mockResolvedValue(stored());
+  uploadSignedPdf.mockResolvedValue({ ok: true });
+  await open("/bookings/346880");
+  await press("מסמך (לחתימת לקוח)");
+  expect(view.container.textContent).toContain("העלאת PDF חתום");
+  const input = q('input[type="file"]');
+  expect(input.getAttribute("accept")).toContain("application/pdf");
+  const { act } = require("react");
+  const choose = async (file) => {
+    Object.defineProperty(input, "files", { value: [file], configurable: true });
+    await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); });
+    await settle();
+  };
+  await choose(new File(["x"], "photo.png", { type: "image/png" }));
+  expect(q('[role="alert"]').textContent).toBe("יש לבחור קובץ PDF");
+  const big = new File(["%PDF"], "big.pdf", { type: "application/pdf" });
+  Object.defineProperty(big, "size", { value: 10 * 1024 * 1024 + 1 });
+  await choose(big);
+  expect(q('[role="alert"]').textContent).toBe("הקובץ גדול מדי. אפשר להעלות PDF עד 10MB");
+  expect(uploadSignedPdf).not.toHaveBeenCalled();
+  const good = new File(["%PDF-1.7"], "signed.pdf", { type: "application/pdf" });
+  await choose(good);
+  expect(uploadSignedPdf).toHaveBeenCalledWith("a".repeat(24), good);
+  expect(view.container.textContent).not.toContain("העלאת PDF חתום");
+});
+
+test("an uploaded signed PDF: when, a digital signature, signed on earlier details; it opens", async () => {
+  getBooking.mockResolvedValue(stored({ signedPdf: { uploadedAt: "2026-12-21T16:42:00Z", size: 2048, digital: true, current: false } }));
+  await open("/bookings/346880");
+  await press("מסמך (לחתימת לקוח)");
+  const text = view.container.textContent;
+  expect(text).toContain("PDF חתום הועלה ב-21.12.2026 18:42");
+  expect(text).toContain("כולל חתימה דיגיטלית");
+  expect(text).toContain("נחתם על פרטים קודמים של האירוע");
+  const tab = { location: null, close: jest.fn() };
+  const opened = jest.spyOn(window, "open").mockReturnValue(tab);
+  global.URL.createObjectURL = jest.fn(() => "blob:signed");
+  getSignedPdf.mockResolvedValue(new Blob(["%PDF"], { type: "application/pdf" }));
+  await press("פתיחת ה-PDF החתום");
+  expect(getSignedPdf).toHaveBeenCalledWith("a".repeat(24));
+  expect(tab.location).toBe("blob:signed");
+  opened.mockRestore();
 });

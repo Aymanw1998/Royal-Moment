@@ -6,6 +6,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { computeBooking } = require("../../shared/bookingMath");
+const { SIGNATURE_MARK, DATE_MARK } = require("./signatureFields");
 
 const TYPES = { deposit: "מקדמה", partial: "חלקי", final: "סופי", refund: "החזר" };
 const METHODS = { credit: "אשראי", cash: "מזומן", transfer: "העברה בנקאית", bit: "ביט", check: "המחאה", other: "אחר" };
@@ -44,7 +45,8 @@ th,td{border:1px solid #CDBB9C;padding:5px 8px;text-align:right;font-weight:400;
 th{background:#F3E8D5}caption{text-align:right;font-weight:500;color:#96702F;padding:0 0 4px}
 .n{text-align:left;white-space:nowrap;direction:ltr}.total td{background:#F3E8D5;font-weight:500}.due{color:#96702F}
 .mut{color:#756B60}.notes{white-space:pre-wrap}.sign td{height:70px;vertical-align:bottom;width:50%}
-.signature{max-height:60px;max-width:100%;display:block}`;
+.signature{max-height:60px;max-width:100%;display:block}
+.field{display:block;color:transparent;text-decoration:none;height:48px}.field.date{height:24px}`;
 
 function lineTable(title, lines) {
   if (!lines.length) return "";
@@ -68,8 +70,8 @@ function documentHtml(booking, payments = [], { logo = "", now = new Date() } = 
   const signed = b.signature?.image && b.signature.signedAt ? israel(b.signature.signedAt) : null;
   const signCell = signed
     ? `<img class="signature" src="${esc(b.signature.image)}" alt=""><span class="mut">חתימת הלקוח (נחתם במסך)</span>`
-    : `<span class="mut">חתימת הלקוח</span>`;
-  const dateCell = signed ? `${signed.date} ${signed.time}<br><span class="mut">תאריך</span>` : `<span class="mut">תאריך</span>`;
+    : `<a class="field" href="${SIGNATURE_MARK}">&#8203;</a><span class="mut">חתימת הלקוח</span>`;
+  const dateCell = signed ? `${signed.date} ${signed.time}<br><span class="mut">תאריך</span>` : `<a class="field date" href="${DATE_MARK}">&#8203;</a><span class="mut">תאריך</span>`;
   return `<!DOCTYPE html><html lang="he" dir="rtl"><head><meta charset="utf-8"><title>אירוע ${esc(b.bookingNumber)}</title>
 <style>${fontFaces()}${CSS}</style></head><body>
 <div class="head">${logo ? `<img class="logo" src="${esc(logo)}" alt="ROYAL MOMENT">` : ""}

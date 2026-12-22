@@ -1,12 +1,15 @@
 // The event's document for the customer to sign: open it as a PDF (to print
-// and sign by pen), or have the customer sign on screen; the signature is kept
-// with the event and printed in the document.
+// and sign by pen, or to sign in the PDF itself and send back - then upload it
+// here), or have the customer sign on screen; that signature is kept with the
+// event and printed in the document.
 import { useRef, useState } from "react";
-import { getBookingDocument } from "../../WebServer/services/bookings";
+import { getBookingDocument, getSignedPdf, uploadSignedPdf } from "../../WebServer/services/bookings";
 import { Notice } from "./BookingParts";
 import s from "./Bookings.module.css";
 
 const WIDTH = 600, HEIGHT = 200;
+const MAX_PDF = 10 * 1024 * 1024;
+const isPdf = (file) => file.type === "application/pdf" || /\.pdf$/i.test(file.name || "");
 const israel = (iso) => {
   const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Jerusalem", year: "numeric", month: "2-digit", day: "2-digit",
     hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(iso)).map((x) => [x.type, x.value]));
@@ -66,18 +69,21 @@ export default function BookingDocument({ booking, run, busy, close, error, relo
   const [signing, setSigning] = useState(false);
   const [problem, setProblem] = useState(null);
   const [opening, setOpening] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [badFile, setBadFile] = useState(null);
   const signedAt = booking.signature?.signedAt;
-  const openPdf = async () => {
+  const pdf = booking.signedPdf;
+  const openPdf = async (get, name) => {
     setProblem(null);
     setOpening(true);
     const tab = window.open("", "_blank"); // opened now, while the click still counts
     try {
-      const url = URL.createObjectURL(await getBookingDocument(booking.id));
+      const url = URL.createObjectURL(await get(booking.id));
       if (tab) tab.location = url;
       else {
         const link = document.createElement("a");
         link.href = url;
-        link.download = `event-${booking.bookingNumber}.pdf`;
+        link.download = name;
         link.click();
       }
     } catch (err) {
@@ -85,16 +91,40 @@ export default function BookingDocument({ booking, run, busy, close, error, relo
       setProblem(err);
     } finally { setOpening(false); }
   };
+  const upload = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setProblem(null);
+    if (!isPdf(file)) return setBadFile("יש לבחור קובץ PDF");
+    if (file.size > MAX_PDF) return setBadFile("הקובץ גדול מדי. אפשר להעלות PDF עד 10MB");
+    setBadFile(null);
+    setUploading(true);
+    try {
+      await uploadSignedPdf(booking.id, file);
+      close();
+    } catch (err) { setProblem(err); }
+    finally { setUploading(false); }
+  };
+  const status = [
+    signedAt && "נחתם במסך ב-" + israel(signedAt),
+    pdf && ["PDF חתום הועלה ב-" + israel(pdf.uploadedAt), pdf.digital && "כולל חתימה דיגיטלית", !pdf.current && "נחתם על פרטים קודמים של האירוע"].filter(Boolean).join(" · "),
+  ].filter(Boolean);
   return <section className={s.card}>
     <h2>מסמך לחתימת הלקוח</h2>
-    <p>{signedAt ? "נחתם במסך ב-" + israel(signedAt) : "טרם נחתם. אפשר להדפיס ולחתום בעט, או לחתום כאן במסך"}</p>
+    {status.length ? status.map((line) => <p key={line}>{line}</p>)
+      : <p>טרם נחתם. אפשר להדפיס ולחתום בעט, לשלוח ללקוח את ה-PDF כדי שיחתום בתוכו ויחזיר אותו, או לחתום כאן במסך</p>}
     {signing
       ? <SignaturePad busy={busy} cancel={() => setSigning(false)} save={(image) => run("post", "/signature", { image })} />
       : <div className={s.actions}>
-        <button type="button" className={s.primary} disabled={opening} onClick={openPdf}>{opening ? "מכין את המסמך…" : "פתיחת PDF"}</button>
+        <button type="button" className={s.primary} disabled={opening} onClick={() => openPdf(getBookingDocument, `event-${booking.bookingNumber}.pdf`)}>{opening ? "מכין את המסמך…" : "פתיחת PDF"}</button>
+        <label className={s.secondary} aria-disabled={uploading}>{uploading ? "מעלה…" : "העלאת PDF חתום"}
+          <input type="file" accept="application/pdf,.pdf" className={s.hiddenFile} disabled={uploading} onChange={upload} /></label>
+        {pdf && <button type="button" className={s.secondary} disabled={opening} onClick={() => openPdf(getSignedPdf, `event-${booking.bookingNumber}-signed.pdf`)}>פתיחת ה-PDF החתום</button>}
         <button type="button" className={s.secondary} onClick={() => setSigning(true)}>{signedAt ? "חתימה מחדש במסך" : "חתימה במסך"}</button>
         <button type="button" className={s.secondary} onClick={close}>סגירה</button>
       </div>}
+    {badFile && <p role="alert" className={s.fieldError}>{badFile}</p>}
     <Notice error={problem || error} reload={reload} />
   </section>;
 }

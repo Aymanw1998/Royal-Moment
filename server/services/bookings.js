@@ -163,6 +163,8 @@ const signedView = (b) => JSON.stringify([
   [b.pricing?.hallPrice || 0, b.pricing?.discountType, b.pricing?.discountValue || 0, b.pricing?.vatIncluded, b.pricing?.vatRate],
   b.terms?.customerNotes || "",
 ]);
+// Which details a signed PDF was signed on, kept with the upload.
+const signedHash = (b) => require("node:crypto").createHash("sha256").update(signedView(b)).digest("hex");
 const lockedView = (b) => JSON.stringify({
   lines: LINE_KINDS.map((k) => (b[k] || []).map((l) => [l.description, l.quantity, l.unitPrice])),
   pricing: [b.pricing?.discountType, b.pricing?.discountValue, b.pricing?.vatIncluded, b.pricing?.vatRate],
@@ -197,6 +199,10 @@ function toClient(doc, now = new Date()) {
   // The signature image stays on the server (it goes into the document only).
   if (rest.signature?.signedAt) rest.signature = { signedAt: rest.signature.signedAt, signedBy: rest.signature.signedBy || "" };
   else delete rest.signature;
+  if (rest.signedPdf?.uploadedAt) {
+    const { uploadedAt, uploadedBy = "", size = 0, digital = false, view } = rest.signedPdf;
+    rest.signedPdf = { uploadedAt, uploadedBy, size, digital, current: view === signedHash(doc) };
+  } else delete rest.signedPdf;
   return { id: String(_id), ...rest, pastDate: ["draft", "pending"].includes(doc.status) && hasEnded(doc.event, now) };
 }
 
@@ -214,6 +220,6 @@ async function completeFinished({ model, now = () => new Date(), holderOf = asyn
 
 module.exports = {
   withPayments,
-  normalizeBooking, overlaps, daysOf, neighbourDays, canTransition, lockedView, signedView, hasEnded, withTotals, toClient, completeFinished,
+  normalizeBooking, overlaps, daysOf, neighbourDays, canTransition, lockedView, signedView, signedHash, hasEnded, withTotals, toClient, completeFinished,
   TAKES_TIME, STATUSES, LINE_KINDS, isDate,
 };
