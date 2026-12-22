@@ -2,7 +2,7 @@ const express = require("express");
 const { protect } = require("../../middleware/loadActor");
 const { logWithSource } = require("../../middleware/logger");
 const { normalizePreferences } = require("../../utils/preferences");
-const { validateUser, findConflict, conflictFromDuplicate } = require("../Users/userInput");
+const { validateUser, findConflict, conflictFromDuplicate } = require("../Users/user.controller");
 
 // /api/me, signed in: the user's own choices.
 //   GET /preferences -> { ok, preferences }
@@ -75,5 +75,5 @@ function createMeRouter({ users, protect: signedIn }) {
   return router;
 }
 
-module.exports = createMeRouter({ users: require("../User/User.model").UserModelDef, protect });
+module.exports = createMeRouter({ users: require("../Users/user.model").UserModelDef, protect });
 module.exports.createMeRouter = createMeRouter;

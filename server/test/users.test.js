@@ -9,7 +9,7 @@ const bcrypt = require("bcryptjs");
 process.env.JWT_ACCESS_SECRET = "test-access-secret";
 process.env.JWT_REFRESH_SECRET = "test-refresh-secret";
 
-const { createUsersRouter } = require("../Entities/Users/Users.route");
+const { createUsersRouter } = require("../Entities/Users/users.route");
 const { requireAuth } = require("../middleware/authMiddleware");
 const { createLoadActor } = require("../middleware/loadActor");
 const { testHalls, TEST_HALL } = require("./helpers/testHall");

@@ -2,7 +2,7 @@ const express = require("express");
 const { requireAuth } = require("../../middleware/authMiddleware");
 const { loadActor } = require("../../middleware/loadActor");
 const { rateLimit } = require("../../middleware/rateLimit");
-const { createAuthController } = require("./Auth.controller");
+const { createAuthController } = require("./auth.controller");
 
 // /api/auth. Sign-in, the reset code and its use are rate limited per address
 // (the account lock and the code's attempt count limit them per account too).

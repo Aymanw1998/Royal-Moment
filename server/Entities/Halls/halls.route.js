@@ -47,7 +47,7 @@ function createHallRouter({ halls, logos, protect, notify }) {
 function mountHalls(deps = {}) {
   const loadActor = require("../../middleware/loadActor");
   const {
-    halls = require("./hall.model").HallModelDef, users = require("../User/User.model").UserModelDef,
+    halls = require("./hall.model").HallModelDef, users = require("../Users/user.model").UserModelDef,
     bookings = require("../Bookings/Booking.model").BookingModelDef, protect = loadActor.protect,
     requireRoot = loadActor.requireRoot, notify = require("../../services/liveHub").notifyChange,
   } = deps;

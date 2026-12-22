@@ -90,7 +90,7 @@ function hallAlerts() {
     const { SettingsModelDef } = require("../Entities/Settings/Settings.model");
     instance = createHallAlerts({
       push: require("../utils/push").push,
-      users: require("../Entities/User/User.model").UserModelDef,
+      users: require("../Entities/Users/user.model").UserModelDef,
       halls: require("../Entities/Halls/hall.model").HallModelDef,
       bookings: require("../Entities/Bookings/Booking.model").BookingModelDef,
       payments: require("../Entities/Payments/Payment.model").PaymentModelDef,

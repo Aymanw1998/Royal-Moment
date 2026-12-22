@@ -1,6 +1,6 @@
 const express = require("express");
 const { protectHall, requireManager } = require("../../middleware/loadActor");
-const { createUsersController } = require("./Users.controller");
+const { createUsersController } = require("./user.controller");
 
 // /api/users: the users of the hall in effect, for its manager (and root);
 // an employee gets 403.
@@ -22,7 +22,7 @@ function createUsersRouter({ users, protect: signedIn, notify, now }) {
 }
 
 module.exports = createUsersRouter({
-  users: require("../User/User.model").UserModelDef,
+  users: require("./user.model").UserModelDef,
   protect: protectHall,
   notify: require("../../services/liveHub").notifyChange,
 });

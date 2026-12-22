@@ -11,7 +11,7 @@
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 
-const { UserModelDef } = require("./User.model");
+const { UserModelDef } = require("../Users/user.model");
 const {
   signAccessToken, signRefreshToken, setRefreshCookie, clearRefreshCookie, sha256, computeAccessExpMsFromNow,
 } = require("../../utils/jwt");

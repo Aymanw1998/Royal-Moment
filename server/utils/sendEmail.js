@@ -19,7 +19,7 @@ const sendEmail = async (to, { subject, html, text }) => {
   await delivery.sendMail({ from: process.env.SMTP_FROM, to, subject, html, text });
 };
 
-// The password reset code (Entities/User/Auth.controller.js). Valid for minutes.
+// The password reset code (Entities/Auth/auth.controller.js). Valid for minutes.
 const sendResetPasswordEmail = async (to, code, minutes = 15) => {
   const html = `<div dir="rtl" lang="he" style="font-family:Arial,sans-serif;line-height:1.6">
                   <h2>איפוס סיסמה – ROYAL MOMENT</h2>

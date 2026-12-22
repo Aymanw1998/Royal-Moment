@@ -131,12 +131,12 @@ function createApp() {
   if (process.env.NODE_ENV === 'development') app.use(morgan('dev'));
 
   app.get('/api/health', (req, res) => res.json({ ok: true, ts: Date.now() }));
-  app.use('/api/auth', require('./Entities/User/Auth.route'));
+  app.use('/api/auth', require('./Entities/Auth/auth.route'));
   app.use('/api/live', require('./Entities/Live/Live.route'));
   app.use('/api/locks', require('./Entities/Lock/Lock.route'));
   app.use('/api/trash', require('./Entities/Trash/Trash.route').mountTrash());
   app.use('/api/push', require('./Entities/Push/Push.route'));
-  app.use('/api/users', require('./Entities/Users/Users.route'));
+  app.use('/api/users', require('./Entities/Users/users.route'));
   app.use('/api/settings', require('./Entities/Settings/Settings.route').mountSettings());
   app.use('/api/dashboard', require('./Entities/Dashboard/Dashboard.route').mountDashboard());
   const { mountCatalog } = require('./Entities/Catalog/Catalog.route');
@@ -172,7 +172,7 @@ async function start() {
   const connectDB = require('./config/db');
   const { createFatalShutdown } = require('./utils/fatalShutdown');
   await connectDB();
-  const { UserModelDef, ensureUserIndexes } = require('./Entities/User/User.model');
+  const { UserModelDef, ensureUserIndexes } = require('./Entities/Users/user.model');
   await ensureUserIndexes();
   await require('./services/systemAdmin').bootstrapSystemAdmin(UserModelDef);
   // The data from before halls becomes the first hall's (once; then it does nothing).

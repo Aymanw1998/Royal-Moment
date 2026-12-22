@@ -1,4 +1,4 @@
-// Test helper: an in-memory stand-in for Entities/User/User.model's UserModelDef,
+// Test helper: an in-memory stand-in for Entities/Users/user.model's UserModelDef,
 // with the same methods and the same atomic semantics (one write per call).
 // Rows given here (not root) work in the test hall (testHall.js) as managers.
 const { TEST_HALL } = require("./testHall");

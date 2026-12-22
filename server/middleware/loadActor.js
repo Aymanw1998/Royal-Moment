@@ -80,7 +80,7 @@ const requireRoot = (req, res, next) => (req.actor?.root ? next() : res.status(4
 
 // Read lazily, so a test can load this file without the database.
 const loadActor = (req, res, next) => createLoadActor({
-  users: require("../Entities/User/User.model").UserModelDef,
+  users: require("../Entities/Users/user.model").UserModelDef,
   halls: require("../Entities/Halls/hall.model").HallModelDef,
 })(req, res, next);
 

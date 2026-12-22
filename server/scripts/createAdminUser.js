@@ -3,7 +3,7 @@
 // Asks for first name, last name, phone (optional), ID number, email (optional)
 // and the password twice. The password is never echoed, logged or passed as an argument.
 const bcrypt = require("bcryptjs");
-const { validateUser, validatePassword, findConflict, conflictFromDuplicate } = require("../Entities/Users/userInput");
+const { validateUser, validatePassword, findConflict, conflictFromDuplicate } = require("../Entities/Users/user.controller");
 
 const BCRYPT_COST = 10;
 const fail = ({ message, code = "INVALID", field, status }) => ({ ok: false, code, message, ...(field ? { field } : {}), ...(status ? { status } : {}) });
@@ -50,7 +50,7 @@ async function main() {
   require("dotenv").config({ path: require("path").join(__dirname, "..", "config", ".env") });
   const readline = require("readline");
   const mongoose = require("mongoose");
-  const { UserModelDef, ensureUserIndexes } = require("../Entities/User/User.model");
+  const { UserModelDef, ensureUserIndexes } = require("../Entities/Users/user.model");
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: true });
   const ask = (q) => new Promise((resolve) => rl.question(q, resolve));
   let exitCode = 0;
