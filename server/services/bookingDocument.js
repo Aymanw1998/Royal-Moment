@@ -1,5 +1,6 @@
 // The event's document for the customer to sign: the logo at the top, then
-// everything in one table (design A inside C, chosen by the owner 2026-12-22):
+// everything in one table (design A inside C, chosen by the owner 2026-12-22; colours: style 2,
+// minimal - lines across only, a gold bar beside each part's heading):
 // a gold heading row per part, each list of items with its own total, and the
 // signature and date in a table of their own, at the bottom of the last page
 // (the PDF worker sizes data-pin-spacer for that, down to the 16mm bottom
@@ -46,10 +47,10 @@ const CSS = `@page{size:A4;margin:14mm 12mm 16mm}
 .head{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #D5B36D;padding-bottom:8px;margin-bottom:12px}
 .logo{height:60px}.head .meta{text-align:left;color:#756B60;font-size:10pt}.head h1{margin:0;font-size:15pt;font-weight:500;color:#302820}
 table{width:100%;border-collapse:collapse;table-layout:fixed}tr{break-inside:avoid}
-th,td{border:1px solid #CDBB9C;padding:3px 8px;text-align:right;font-weight:400;vertical-align:top;overflow-wrap:anywhere}
-th{background:#F3E8D5}.band td{background:#96702F;color:#fff;font-weight:500;break-after:avoid}.sub td{background:#FAF6EF;font-weight:500}
-.n{text-align:left;white-space:nowrap;direction:ltr}.total td{background:#F3E8D5;font-weight:500}.due{color:#96702F}
-.mut{color:#756B60}.notes{white-space:pre-wrap}.sign{table-layout:auto;margin-top:12px}.sign td{height:64px;vertical-align:bottom;width:50%}
+th,td{border:0;border-bottom:1px solid #EFE6D8;padding:3px 8px;text-align:right;font-weight:400;vertical-align:top;overflow-wrap:anywhere}
+th{background:#fff;color:#756B60;font-size:9.5pt}.band td{background:#FAF6EF;color:#302820;font-weight:500;border-bottom:0;border-right:4px solid #D5B36D;break-after:avoid}.sub td{color:#96702F;font-weight:500}
+.n{text-align:left;white-space:nowrap;direction:ltr}.total td{font-weight:500;font-size:12pt;border-top:2px solid #302820}.due{color:#96702F}
+.mut{color:#756B60}.notes{white-space:pre-wrap}.sign{table-layout:auto;margin-top:12px}.sign td{border:1px solid #E6D9C5}.sign td{height:64px;vertical-align:bottom;width:50%}
 .signature{max-height:60px;max-width:100%;display:block}
 .hand{font-weight:600}
 .field{display:block;color:transparent;text-decoration:none;height:48px}.blank{display:block;height:24px}.pin{display:block;height:1px;font-size:1px;line-height:1px;color:transparent;text-decoration:none}`;
