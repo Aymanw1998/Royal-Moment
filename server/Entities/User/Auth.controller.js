@@ -61,7 +61,7 @@ const publicUser = (user) => ({
   preferences: normalizePreferences(user.preferences),
 });
 
-function createAuthController({ users = UserModelDef, halls = require("../Halls/Hall.model").HallModelDef, mailer = require("../../utils/sendEmail"), now = () => new Date() } = {}) {
+function createAuthController({ users = UserModelDef, halls = require("../Halls/hall.model").HallModelDef, mailer = require("../../utils/sendEmail"), now = () => new Date() } = {}) {
   const guard = (name, fn) => async (req, res) => {
     try {
       return await fn(req, res);

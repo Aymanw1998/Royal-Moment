@@ -1,4 +1,4 @@
-// Test helper: an in-memory stand-in for Entities/Halls/Hall.model's HallModelDef.
+// Test helper: an in-memory stand-in for Entities/Halls/hall.model's HallModelDef.
 function memoryHalls(rows = []) {
   const docs = rows.map((r, i) => ({ _id: r._id || String(i + 1).padStart(24, "a"), active: true, ...r }));
   let next = docs.length + 1;

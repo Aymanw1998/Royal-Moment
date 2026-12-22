@@ -145,8 +145,8 @@ function createApp() {
   app.use('/api/bookings', require('./Entities/Bookings/Bookings.route').mountBookings());
   app.use('/api/tables', mountCatalog('table', TableModel));
   app.use('/api/me', require('./Entities/Me/Me.route'));
-  app.use('/api/hall', require('./Entities/Halls/Hall.route').mountHall());
-  app.use('/api/halls', require('./Entities/Halls/Halls.route').mountHalls());
+  app.use('/api/hall', require('./Entities/Halls/halls.route').mountHall());
+  app.use('/api/halls', require('./Entities/Halls/halls.route').mountHalls());
   app.use('/api', (req, res) => res.status(404).json({ ok: false, code: 'NOT_FOUND', message: 'הכתובת לא נמצאה' }));
 
   // errorPublisher (logs server errors) runs before errorHandler, which sends
@@ -179,7 +179,7 @@ async function start() {
   {
     const { migrateHalls, dropOldIndex } = require('./services/migrateHalls');
     await migrateHalls({
-      halls: require('./Entities/Halls/Hall.model').HallModelDef, users: UserModelDef,
+      halls: require('./Entities/Halls/hall.model').HallModelDef, users: UserModelDef,
       db: require('./Entities/api'), dropIndex: (collection, name) => dropOldIndex(collection, name),
       log: ({ created, stamped, users }) => {
         const moved = Object.values(stamped).reduce((a, b) => a + b, 0) + users;

@@ -18,8 +18,8 @@ const { signAccessToken } = require("../utils/jwt");
 const { memoryUsers } = require("./helpers/memoryUsers");
 const { memoryHalls } = require("./helpers/memoryHalls");
 const { createUsersRouter } = require("../Entities/Users/Users.route");
-const { createHallsRouter } = require("../Entities/Halls/Halls.route");
-const { createHallRouter } = require("../Entities/Halls/Hall.route");
+const { createHallsRouter } = require("../Entities/Halls/halls.route");
+const { createHallRouter } = require("../Entities/Halls/halls.route");
 const { createHallLogo } = require("../services/hallLogo");
 const { documentHtml } = require("../services/bookingDocument");
 

@@ -91,7 +91,7 @@ function hallAlerts() {
     instance = createHallAlerts({
       push: require("../utils/push").push,
       users: require("../Entities/User/User.model").UserModelDef,
-      halls: require("../Entities/Halls/Hall.model").HallModelDef,
+      halls: require("../Entities/Halls/hall.model").HallModelDef,
       bookings: require("../Entities/Bookings/Booking.model").BookingModelDef,
       payments: require("../Entities/Payments/Payment.model").PaymentModelDef,
       settings: async (hallId) => normalizeSettings(await SettingsModelDef.forHall(hallId).get()).value,

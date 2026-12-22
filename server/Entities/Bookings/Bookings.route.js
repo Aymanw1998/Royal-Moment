@@ -127,7 +127,7 @@ function createBookingsRouter(deps) {
     }
     refuse(409, "NUMBER_TAKEN", "לא ניתן להקצות מספר אירוע, נסו שוב");
   }
-
+  
   router.get("/", route(async (req, res) => {
     const [rows, all] = await Promise.all([model.list(), payments.listActive()]);
     const byBooking = new Map();
@@ -296,7 +296,7 @@ function mountBookings(deps = {}) {
   const {
     protect = require("../../middleware/loadActor").protectHall, bookings = BookingModelDef, payments = PaymentModelDef,
     settings = SettingsModelDef, slots = createSlots(), holderOf: holder = holderOf, notify = notifyChange,
-    bin = recycleBin, register = registerTrashKind, halls = require("../Halls/Hall.model").HallModelDef,
+    bin = recycleBin, register = registerTrashKind, halls = require("../Halls/hall.model").HallModelDef,
     logos = require("../../services/hallLogo").hallLogo,
     alerts = require("../../services/hallAlerts").hallAlerts(), ...rest
   } = deps;
