@@ -10,7 +10,10 @@ const { logWithSource } = require("../../middleware/logger");
 //   DELETE /subscribe   signed in: remove the caller's own subscription
 //   GET    /settings    signed in: { ok, enabled, keysFrom } (never the keys)
 //   PUT    /settings    signed in: { enabled: boolean }
-// Every user is a manager, so every signed-in user may switch.
+// The switch is the whole system's (the keys are the server's): only root
+// may change it; to anyone else PUT /settings does not exist (404). Root
+// gets no phone notifications, so its subscribe is accepted and ignored.
+// A subscription carries the hall of its user.
 const SERVER_ERROR = "אירעה שגיאה בלתי צפויה. נסו שוב";
 const BAD_SUBSCRIPTION = { ok: false, code: "BAD_SUBSCRIPTION", message: "המינוי להתראות אינו תקין" };
 const NO_OWNER = { ok: false, code: "NO_OWNER" };
@@ -70,7 +73,8 @@ function createPushRouter({ requireAuth, loadActor, store, push }) {
     if (!sub) return res.status(400).json(BAD_SUBSCRIPTION);
     const userId = ownerOf(req);
     if (!userId) return res.status(401).json(NO_OWNER);
-    await store.upsert({ userId, ...sub, createdAt: new Date() });
+    if (req.actor?.root) return res.status(200).json({ ok: true });
+    await store.upsert({ userId, hallId: String(req.hallId || ""), ...sub, createdAt: new Date() });
     await store.trimOwner(userId, MAX_PER_OWNER);
     return res.status(200).json({ ok: true });
   }));
@@ -89,6 +93,7 @@ function createPushRouter({ requireAuth, loadActor, store, push }) {
   )));
 
   router.put("/settings", requireAuth, loadActor, guard("settings", async (req, res) => {
+    if (!req.actor?.root) return res.status(404).json({ ok: false, code: "NOT_FOUND", message: "הכתובת לא נמצאה" });
     const enabled = req.body?.enabled;
     if (typeof enabled !== "boolean") return res.status(400).json({ ok: false, code: "BAD_SETTING" });
     const state = await push.setEnabled(enabled, { subject: contactFor(req), by: req.actor?.id });

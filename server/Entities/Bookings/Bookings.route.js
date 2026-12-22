@@ -283,7 +283,8 @@ function mountBookings(deps = {}) {
   } = deps;
   const routers = perHall((hallId) => createBookingsRouter({
     ...rest,
-    model: bookings.forHall(hallId), payments: payments.forHall(hallId), slots: slotsOf(slots, hallId), holderOf: holder,
+    model: bookings.forHall(hallId), payments: payments.forHall(hallId), slots: slotsOf(slots, hallId),
+    holderOf: (key, clientId) => holder(`${hallId}:${key}`, clientId),
     protect: [], notify: (entity, id) => notify(entity, id, hallId), bin: bin.forHall(hallId),
     settings: { get: async () => normalizeSettings(await settings.forHall(hallId).get()).value },
   }));

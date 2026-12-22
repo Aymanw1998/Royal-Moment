@@ -21,8 +21,11 @@ const SERVER_ERROR = "אירעה שגיאה בלתי צפויה. נסו שוב";
 const BAD_KEY = { ok: false, code: "BAD_KEY", message: "מפתח הנעילה אינו תקין" };
 const NO_CLIENT = { ok: false, code: "NO_CLIENT", message: "מזהה הדפדפן חסר" };
 
-function createLockRouter({ requireAuth, loadActor, locks }) {
+// Locks are those of the hall in effect (locks.forHall), so a screen never
+// sees who holds an item of another hall.
+function createLockRouter({ requireAuth, loadActor, locks, requireHall = (req, res, next) => next() }) {
   const router = express.Router();
+  const hallLocks = (req) => (req.hallId && locks.forHall ? locks.forHall(req.hallId) : locks);
 
   // Validates the key and the client id; sets req.lockKey / req.clientId.
   const readInput = (keyOf) => (req, res, next) => {
@@ -54,7 +57,7 @@ function createLockRouter({ requireAuth, loadActor, locks }) {
   };
 
   const acquire = guard("acquire", async (req, res) => {
-    const result = await locks.acquire(req.lockKey, {
+    const result = await hallLocks(req).acquire(req.lockKey, {
       clientId: req.clientId,
       userId: req.actor.id,
       ...lockOwner(req.actor),
@@ -64,29 +67,29 @@ function createLockRouter({ requireAuth, loadActor, locks }) {
   });
 
   const heartbeat = guard("heartbeat", async (req, res) => {
-    if (await locks.heartbeat(req.lockKey, req.clientId)) return res.status(200).json({ ok: true });
+    if (await hallLocks(req).heartbeat(req.lockKey, req.clientId)) return res.status(200).json({ ok: true });
     return res.status(410).json({ ok: false, code: "LOST" });
   });
 
   const release = guard("release", async (req, res) => {
-    await locks.release(req.lockKey, req.clientId);
+    await hallLocks(req).release(req.lockKey, req.clientId);
     return res.status(200).json({ ok: true });
   });
 
   const holder = guard("holder", async (req, res) => (
-    res.status(200).json({ ok: true, holder: await locks.holderOf(req.lockKey, req.clientId) })
+    res.status(200).json({ ok: true, holder: await hallLocks(req).holderOf(req.lockKey, req.clientId) })
   ));
 
-  router.post("/acquire", requireAuth, loadActor, fromBody, acquire);
-  router.post("/heartbeat", requireAuth, loadActor, fromBody, heartbeat);
-  router.post("/release", beaconHeaders, requireAuth, loadActor, fromBody, release);
-  router.get("/:key", requireAuth, loadActor, fromParam, holder);
+  router.post("/acquire", requireAuth, loadActor, requireHall, fromBody, acquire);
+  router.post("/heartbeat", requireAuth, loadActor, requireHall, fromBody, heartbeat);
+  router.post("/release", beaconHeaders, requireAuth, loadActor, requireHall, fromBody, release);
+  router.get("/:key", requireAuth, loadActor, requireHall, fromParam, holder);
 
   return router;
 }
 
 const locks = createLocks({ model: require("./Lock.model").LockModelDef, hub: liveHub });
-const router = createLockRouter({ requireAuth, loadActor, locks });
+const router = createLockRouter({ requireAuth, loadActor, locks, requireHall: require("../../middleware/loadActor").requireHall });
 
 module.exports = router;
 module.exports.locks = locks;

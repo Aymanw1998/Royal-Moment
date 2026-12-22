@@ -48,12 +48,12 @@ function eventStore() {
   };
 }
 
-async function startApp({ users, clock = { now: Date.now() }, options = {} }) {
+async function startApp({ users, clock = { now: Date.now() }, options = {}, halls = testHalls() }) {
   const tickets = ticketStore();
   const events = eventStore();
   const bus = createLiveBus({ model: events, now: () => new Date(clock.now) });
   const findById = async (id) => { const u = Object.values(users).find((x) => x._id === id); return u ? { hallId: TEST_HALL, role: "manager", ...u } : null; };
-  const loadActor = createLoadActor({ users: { findById }, halls: testHalls() });
+  const loadActor = createLoadActor({ users: { findById }, halls });
   const requireAuth = (req, res, next) => {
     const tz = req.headers["x-tz"];
     if (!tz) return res.status(401).json({ code: "NO_TOKEN" });
@@ -230,6 +230,16 @@ test("the stream re-checks the user and ends once they are disabled", async () =
     setTimeout(() => { users[userA.tz].active = false; }, 40);
     const res = await readStream(base, body.ticket, 1000);
     assert.equal(res.ended, true, "stream still open after the user was disabled");
+  } finally { server.close(); }
+});
+
+test("the stream re-checks the user and ends once their hall is deactivated", async () => {
+  const halls = testHalls();
+  const { server, base } = await startApp({ users: { [userA.tz]: { ...userA } }, options: { recheckEveryPolls: 2 }, halls });
+  try {
+    const { body } = await getTicket(base, userA.tz);
+    setTimeout(() => { halls.docs[0].active = false; }, 40);
+    assert.equal((await readStream(base, body.ticket, 1000)).ended, true, "stream still open after the hall was deactivated");
   } finally { server.close(); }
 });
 

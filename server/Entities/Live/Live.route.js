@@ -59,6 +59,8 @@ function createLiveRouter({
       await tickets.create({
         ticketHash: hashTicket(ticket),
         userId: req.actor.id,
+        // The hall the screen works in (root names it; for a hall user it is their own).
+        hallId: req.hallId || "",
         cv: typeof req.user?.cv === "number" ? req.user.cv : null,
         createdAt: new Date(now()),
       });
@@ -81,6 +83,8 @@ function createLiveRouter({
         return res.status(401).json(TICKET_INVALID);
       }
       req.user = { id: ticket.userId, ...(typeof ticket.cv === "number" ? { cv: ticket.cv } : {}) };
+      // loadActor then checks the hall as for any request (root: the hall it named).
+      req.headers["x-hall-id"] = String(ticket.hallId || "");
       return next();
     } catch (error) {
       logWithSource("Live.stream", error);
@@ -91,8 +95,8 @@ function createLiveRouter({
   // Runs loadActor's checks again for an open stream -> { ok, actor }. ok is
   // false only when the user was refused; actor is their fresh actor, or null
   // after a lookup error (which keeps the stream: the next re-check tries again).
-  const recheck = (user) => new Promise((resolve) => {
-    const req = { user: { ...user } };
+  const recheck = (user, hallId) => new Promise((resolve) => {
+    const req = { user: { ...user }, headers: { "x-hall-id": hallId } };
     const refused = {
       statusCode: 200,
       status(code) { this.statusCode = code; return this; },
@@ -107,6 +111,7 @@ function createLiveRouter({
   function stream(req, res) {
     const userId = req.actor.id;
     const user = req.user;
+    const hallId = req.hallId || "";
     let actor = req.actor;
     res.status(200).set({
       "Content-Type": "text/event-stream",
@@ -148,7 +153,7 @@ function createLiveRouter({
       try {
         polls += 1;
         if (polls % recheckEveryPolls === 0) {
-          const checked = await recheck(user);
+          const checked = await recheck(user, hallId);
           if (!checked.ok) return finish();
           if (checked.actor) actor = checked.actor;
         }
@@ -171,7 +176,7 @@ function createLiveRouter({
       if (closed) throw new Error("stream closed");
       if (!mayReceive(actor, type, payload)) return;
       res.write(`event: ${type}\ndata: ${JSON.stringify(payload ?? {})}\n\n`);
-    });
+    }, hallId);
     openStreams.add(finish);
     pollTimer = setInterval(poll, pollMs);
     pingTimer = setInterval(() => { if (!closed) res.write(": ping\n\n"); }, pingMs);

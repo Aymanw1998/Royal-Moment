@@ -212,9 +212,11 @@ async function completeFinished({ model, now = () => new Date(), holderOf = asyn
     // A pending one (no longer a status) becomes approved, or completed if it has ended.
     const ended = hasEnded(b.event, now());
     if (!(b.status === "pending" || (b.status === "approved" && ended))) continue;
-    if (await holderOf(`booking:${b._id}`, null)) continue; // someone is editing it: next run
+    // The lock key and the live change are those of the event's own hall.
+    const hall = b.hallId ? String(b.hallId) : "";
+    if (await holderOf(`${hall ? hall + ":" : ""}booking:${b._id}`, null)) continue; // someone is editing it: next run
     const saved = await model.replace(b._id, b, { ...(ended ? { status: "completed", completedAt: now() } : { status: "approved" }), updatedAt: new Date(Math.max(now().getTime(), new Date(b.updatedAt || 0).getTime() + 1)) });
-    if (saved) { done += 1; try { notify("booking", String(b._id)); } catch { /* best effort */ } }
+    if (saved) { done += 1; try { notify("booking", String(b._id), hall); } catch { /* best effort */ } }
   }
   return done;
 }

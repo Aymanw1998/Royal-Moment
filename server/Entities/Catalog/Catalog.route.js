@@ -123,7 +123,8 @@ function mountCatalog(kind, model, deps = {}) {
     holderOf = require("../../middleware/lockGuard").holderOf, notify = require("../../services/liveHub").notifyChange, now,
   } = deps;
   const routers = perHall((hallId) => createCatalogRouter({
-    kind, model: model.forHall(hallId), protect: [], bin: bin.forHall(hallId), holderOf,
+    kind, model: model.forHall(hallId), protect: [], bin: bin.forHall(hallId),
+    holderOf: (key, clientId) => holderOf(`${hallId}:${key}`, clientId),
     notify: (entity, id) => notify(entity, id, hallId), ...(now ? { now } : {}),
   }));
   register(kind, trashHooksPerHall(routers));

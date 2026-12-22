@@ -116,7 +116,7 @@ function pushApp(store, push) {
     req.user = { id };
     return next();
   };
-  const loadActor = (req, res, next) => { req.actor = { id: req.user.id, tz: "t-" + req.user.id }; next(); };
+  const loadActor = (req, res, next) => { req.actor = { id: req.user.id, tz: "t-" + req.user.id, ...(req.get("x-root") ? { root: true } : {}) }; next(); };
   const app = express();
   app.use(express.json());
   app.use("/api/push", createPushRouter({ requireAuth, loadActor, store, push }));
@@ -308,13 +308,14 @@ test("another process's switch is read again after 30 seconds; a failed read mea
   assert.equal(await broken.publicKey(), null);
 });
 
-test("GET/PUT /api/push/settings: signed in only, a boolean only, never the keys", async () => {
+test("GET/PUT /api/push/settings: signed in only, only root switches, a boolean only, never the keys", async () => {
   const settings = memorySettings();
   const push = createPush({ webpush: keyMaker(), subscriptions: memoryStore(), settings, env: {} });
   const { server, base } = await serve(pushApp(memoryStore(), push));
   const put = (body, headers) => fetch(`${base}/api/push/settings`, { method: "PUT", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
-  const admin = { "x-user": "900" };
+  const admin = { "x-user": "900", "x-root": "1" };
   try {
+    assert.equal((await put({ enabled: true }, { "x-user": "901" })).status, 404, "a hall's user cannot switch the whole system");
     assert.equal((await fetch(`${base}/api/push/settings`)).status, 401);
     assert.equal((await put({ enabled: true }, {})).status, 401);
     assert.equal(settings.row, null);
