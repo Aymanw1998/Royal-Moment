@@ -71,6 +71,12 @@ function useApp(test, { createApp } = {}) {
     await ensureAllIndexes();
   });
   test.afterEach(async () => {
+    // A booking's leases are released just after its answer: wait for that
+    // before the next test (and before the database closes after the last).
+    if (db.ready()) {
+      const slots = require("mongoose").connection.collection("date_slots");
+      for (let i = 0; i < 100 && await slots.countDocuments({}); i += 1) await new Promise((resolve) => setTimeout(resolve, 20));
+    }
     while (undo.length) undo.pop()();
   });
   test.after(async () => {

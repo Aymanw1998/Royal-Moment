@@ -1,10 +1,8 @@
 // Server-side enforcement of item locks and versions on write routes.
-//   requireFreeOrMine(keyOf): 423 { ok:false, code:"LOCKED", holder:{name} }
-//     when another browser tab (X-Client-Id) holds the item's lock.
+//   holderOf(key, clientId): who holds the item's lock (the key carries the
+//     hall: "<hallId>:<kind>:<id>"), unless it is free or this tab's own.
 //   checkVersion(current, req): null, or the 409 STALE body when the save is
 //     based on an older `updatedAt` than the stored one.
-//   assertFree(key): for callers without a tab (a job): throws an Error with
-//     status 423 and `holder` when anyone holds the key.
 const { actorRef, lockOwner, shownName, SYSTEM_ACTOR, SYSTEM_ACTOR_NAME } = require("../utils/actor");
 const LOCKED_MESSAGE = "הפריט פתוח כרגע אצל משתמש אחר";
 
@@ -19,34 +17,6 @@ function lockedMessage(holder) {
 function staleMessage(current) {
   const name = String(current?.updatedByName || "").trim() || "משתמש אחר";
   return `הפריט נערך על ידי ${name} בזמן שלא היית כאן.`;
-}
-
-function createLockGuard({ locks, logError = () => {} }) {
-  const lockedBody = (holder) => ({ ok: false, code: "LOCKED", holder, message: lockedMessage(holder) });
-
-  const requireFreeOrMine = (keyOf) => async (req, res, next) => {
-    try {
-      const key = await keyOf(req);
-      if (!key) return next(); // nothing to lock (the controller answers 404)
-      const holder = await locks().holderOf(key, req.get("X-Client-Id"));
-      if (holder) return res.status(423).json(lockedBody(holder));
-      return next();
-    } catch (error) {
-      logError("lockGuard.requireFreeOrMine", error);
-      return res.status(500).json({ ok: false, message: "אירעה שגיאה בלתי צפויה. נסו שוב" });
-    }
-  };
-
-  async function assertFree(key) {
-    const holder = await locks().holderOf(key, null);
-    if (!holder) return;
-    const error = new Error(lockedMessage(holder));
-    error.status = 423;
-    error.holder = holder;
-    throw error;
-  }
-
-  return { requireFreeOrMine, assertFree };
 }
 
 // Who made a form save: stored next to updatedAt so a STALE answer can say
@@ -115,11 +85,6 @@ const lazyLocks = () => {
   return defaultLocks;
 };
 
-const guard = createLockGuard({
-  locks: lazyLocks,
-  logError: (source, error) => require("./logger").logWithSource(source, error),
-});
-
 // locks(): the system's one lock service (services/locks).
 // Who holds `key`, unless it is free or held by this tab (clientId): for a
 // controller that also writes items other than its route's own.
@@ -127,23 +92,4 @@ const guard = createLockGuard({
 const holderOf = (key, clientId) => lazyLocks().holderOf(key, clientId ?? null);
 const lockedAnswer = (holder) => ({ ok: false, code: "LOCKED", holder, message: lockedMessage(holder) });
 
-// Hold several items for one write. Sorting avoids lock-order inversions; preserve a lock already held by this tab.
-async function holdItemLocks(locks, keys, req) {
-  const clientId = req.get?.("X-Client-Id") || require("crypto").randomUUID();
-  const release = [];
-  const owner = { clientId, userId: req.actor?.id, ...lockOwner(req.actor) };
-  const done = async () => {
-    for (const key of release.reverse()) await locks.release(key, clientId).catch(() => {});
-  };
-  try {
-    for (const key of [...new Set(keys)].sort()) {
-      const result = await locks.acquire(key, owner);
-      if (!result.ok) throw Object.assign(new Error(lockedMessage(result.holder)), { status: 423, holder: result.holder });
-      if (result.created !== false) release.push(key);
-    }
-    return done;
-  } catch (error) { await done(); throw error; }
-}
-const acquireItemLocks = (keys, req) => holdItemLocks(lazyLocks(), keys, req);
-
-module.exports = { ...guard, locks: lazyLocks, lockOwner, holderOf, lockedAnswer, holdItemLocks, acquireItemLocks, checkVersion, sameVersion, nextStamp, raceLost, staleAnswer, editorStamp, createLockGuard, LOCKED_MESSAGE, lockedMessage, staleMessage };
+module.exports = { locks: lazyLocks, lockOwner, holderOf, lockedAnswer, checkVersion, sameVersion, nextStamp, raceLost, staleAnswer, editorStamp, LOCKED_MESSAGE, lockedMessage, staleMessage };

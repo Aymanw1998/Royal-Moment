@@ -12,6 +12,9 @@ function refuse(status, code, message, details) {
 const invalid = (field, message) => refuse(400, "INVALID", message, { field });
 const route = (fn) => async (req, res) => {
   try { await fn(req, res); } catch (error) {
+    // Already answered (e.g. a lease released after the save failed): log only.
+    // A second answer would throw, and an unhandled rejection stops the server.
+    if (res.headersSent) return logWithSource("Bookings after the answer", error);
     if (error instanceof Refusal) return res.status(error.status).json(error.body);
     if (error.code === "BUSY") return res.status(409).json({ ok: false, code: "BUSY", message: error.message });
     logWithSource("Bookings", error);
