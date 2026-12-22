@@ -231,12 +231,6 @@ function createBookingsRouter(deps) {
     res.json({ ok: true, booking: await save(req, current, { signature }, rows) });
   }));
 
-  router.post("/:id/duplicate", route(async (req, res) => {
-    const { customer, event, foodItems, tables, extras, pricing, terms } = await load(req.params.id);
-    await insert(req, res, { customer, event: { ...event, date: "", startTime: "", endTime: "" },
-      foodItems, tables, extras, pricing, terms, status: "draft" });
-  }));
-
   router.delete("/:id", write(async (req, res, current, rows) => {
     if (rows.length) refuse(409, "HAS_PAYMENTS", "לאירוע יש תשלומים. אפשר לבטל אותו, אך אי אפשר למחוק אותו");
     const label = current.bookingNumber + " · " + current.customer.fullName;

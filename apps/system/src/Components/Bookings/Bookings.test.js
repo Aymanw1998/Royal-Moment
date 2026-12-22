@@ -279,3 +279,30 @@ test("a document that came without its sign fields says so", async () => {
   expect(view.container.textContent).toContain("במסמך הזה אין שדות חתימה. אפשר להדפיס ולחתום בעט, או לחתום כאן");
   jest.restoreAllMocks();
 });
+
+test("the event page: every detail as in the form, large and not editable; no duplicating", async () => {
+  getBooking.mockResolvedValue(stored({
+    customer: { fullName: "משפחת קודקס", phone: "0501234567", phone2: "0529876543", email: "a@b.co", address: "חיפה", notes: "לקוח קבוע" },
+    event: { typeName: "חתונה", date: "2027-01-14", startTime: "19:00", endTime: "01:00", specialNotes: "כניסה מהצד" },
+    foodItems: [{ description: "מנה עיקרית", quantity: 300, unitPrice: 15000, lineTotal: 4500000 }],
+    pricing: { hallPrice: 1500000, vatRate: 18, vatIncluded: true, discountType: "percent", discountValue: 10 }, terms: {},
+  }));
+  await open("/bookings/346880");
+  expect(byText(view.container, "שכפול")).toBeNull();
+  for (const h of ["פרטי הלקוח", "פרטי האירוע", "תפריט אוכל", "מחיר ומע״מ", "הערות"]) expect(byText(view.container, h)).toBeTruthy();
+  const value = (label) => byText(view.container, label).nextElementSibling.textContent;
+  expect(value("שם מלא")).toBe("משפחת קודקס");
+  expect(value("טלפון נוסף")).toBe("0529876543");
+  expect(value("כתובת")).toBe("חיפה");
+  expect(value("סוג אירוע")).toBe("חתונה");
+  expect(value("תאריך")).toBe("14.01.2027");
+  expect(value("שעת התחלה")).toBe("19:00");
+  expect(value("שעת סיום")).toBe("01:00");
+  expect(value("הערות מיוחדות")).toBe("כניסה מהצד");
+  expect(value("סוג הנחה")).toBe("אחוזים");
+  expect(value("שיעור מע״מ")).toBe("18%");
+  expect(value("המחיר כולל מע״מ")).toBe("כן");
+  expect(value("כמות")).toBe("300");
+  expect(value("הערות")).toBe("אין");
+  expect(view.container.querySelectorAll("input, textarea").length).toBe(0);
+});

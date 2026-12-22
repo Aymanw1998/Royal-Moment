@@ -11,13 +11,12 @@ import LockedScreen from "../../locks/LockedScreen";
 import LockLostBanner from "../../locks/LockLostBanner";
 import useReloadOnUnblock from "../../locks/useReloadOnUnblock";
 import ReadOnlyArea from "../../locks/ReadOnlyArea";
-import { Field, Notice, Summary, sections, terms } from "./BookingParts";
+import { Field, Notice, Summary, sections, terms, discounts } from "./BookingParts";
 import { bookingPath } from "../../utils/bookingPath";
 import s from "./Bookings.module.css";
 import { todayIL } from "../../utils/dates";
 
 const kinds = Object.keys(sections);
-const discounts = { none: "ללא הנחה", amount: "סכום בש״ח", percent: "אחוזים", agreed: "מחיר מוסכם" };
 // "HH:mm" an hour after `time`, at most 23:59 (an event ends on its own day).
 export const hourAfter = (time) => {
   const [h, m] = String(time).split(":").map(Number);

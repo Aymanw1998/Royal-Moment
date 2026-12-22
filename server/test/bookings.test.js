@@ -232,21 +232,14 @@ test("cancel: reason, the kept amount (default what was paid), date freed; resto
   } finally { server.close(); }
 });
 
-test("duplicate: a new draft with the same customer, items, prices and terms; no date, times, payments or signature", async () => {
-  const { server, call } = await startApp();
+test("no duplicating: there is no duplicate route", async () => {
+  const { server, call, bookings } = await startApp();
   try {
     const b = (await create(call, full())).body.booking;
-    const res = await call("POST", `/${b.id}/duplicate`);
-    assert.equal(res.status, 201);
-    const d = res.body.booking;
-    assert.notEqual(d.id, b.id);
-    assert.notEqual(d.bookingNumber, b.bookingNumber);
-    assert.equal(d.status, "draft");
-    assert.deepEqual([d.event.date, d.event.startTime, d.event.endTime], ["", "", ""]);
-    assert.equal(d.customer.fullName, "משפחת כהן");
-    assert.deepEqual(d.foodItems, b.foodItems);
-    assert.equal(d.summary.paidNet, 0);
-    assert.equal(d.signature, undefined);
+    const before = bookings.docs.length;
+    const res = await fetch(`http://127.0.0.1:${server.address().port}/api/bookings/${b.id}/duplicate`, { method: "POST" });
+    assert.equal(res.status, 404);
+    assert.equal(bookings.docs.length, before, "no new event");
   } finally { server.close(); }
 });
 

@@ -13,6 +13,12 @@ export const methods = { credit: "אשראי", cash: "מזומן", transfer: "ה
 export const oldMethods = { check: "המחאה", other: "אחר" };
 export const sections = { foodItems: "תפריט אוכל", tables: "שולחנות", extras: "תוספות" };
 export const terms = { notes: "הערות" };
+export const discounts = { none: "ללא הנחה", amount: "סכום בש״ח", percent: "אחוזים", agreed: "מחיר מוסכם" };
+
+// A detail shown as in the form, large and not editable.
+export function Detail({ label, children }) {
+  return <div className={s.field}><span>{label}</span><div className={s.value}>{children === undefined || children === null || children === "" ? "—" : children}</div></div>;
+}
 
 export function Field({ label, options, multiline, error, ...props }) {
   return <label className={s.field}>{label}

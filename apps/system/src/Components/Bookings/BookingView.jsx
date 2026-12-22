@@ -5,7 +5,7 @@ import { formatShortDate, todayIL } from "../../utils/dates";
 import { formatMoney, moneyInput, parseMoney } from "../../utils/money";
 import useLiveRefresh from "../../locks/useLiveRefresh";
 import { ask } from "../Provides/confirmBus";
-import { Field, Notice, Summary, methods, oldMethods, types, paid, sections, statuses, terms } from "./BookingParts";
+import { Detail, Field, Notice, Summary, discounts, methods, oldMethods, types, paid, sections, statuses } from "./BookingParts";
 import { bookingPath, isBookingId } from "../../utils/bookingPath";
 import BookingStatus from "./BookingStatus";
 import BookingDocument from "./BookingDocument";
@@ -89,9 +89,8 @@ export default function BookingView() {
     fail(null);
     setBusy(true);
     try {
-      const answer = await bookingAction(id, method, path, { ...body, baseVersion: b.updatedAt });
-      if (path === "/duplicate") navigate(bookingPath(answer.booking, "/edit"));
-      else if (!path) navigate("/bookings");
+      await bookingAction(id, method, path, { ...body, baseVersion: b.updatedAt });
+      if (!path) navigate("/bookings");
       else { open(null); await load(); }
     } catch (err) { fail(err); }
     finally { setBusy(false); }
@@ -115,7 +114,6 @@ export default function BookingView() {
           <option value="">{cancelled ? "שחזור ביטול" : "שינוי סטטוס"}</option>
           {["draft","pending","approved"].filter((status) => status !== b.status).map((status) => <option key={status} value={status}>{statuses[status]}</option>)}
         </select>}
-        <button className={s.secondary} disabled={busy} onClick={() => run("post", "/duplicate")}>שכפול</button>
         <button className={s.secondary} onClick={() => start({ document: true })}>מסמך (לחתימת לקוח)</button>
         {!cancelled && b.status !== "completed" && <button className={s.secondary} onClick={() => start({ cancel: true })}>ביטול אירוע</button>}
         <button className={s.danger} disabled={busy} onClick={remove}>מחיקה</button>
@@ -137,13 +135,40 @@ export default function BookingView() {
           }}>מחיקת תשלום</button></div>}
       </div>)}
     </section>
-    <div className={s.grid}>
-      <section className={s.card}><h2>לקוח ואירוע</h2><p>{[customer.fullName, customer.phone, customer.phone2, customer.email, customer.address].filter(Boolean).join(" · ")}</p>
-        <p className={s.details}>{customer.notes}</p><p className={s.details}>{event.specialNotes}</p></section>
-      <section className={s.card}><h2>פירוט המחיר</h2>{pricing.vatRate !== undefined && <p>מע״מ {pricing.vatRate}% · {pricing.vatIncluded ? "כלול במחיר" : "נוסף למחיר"}</p>}<Summary summary={b.summary} /></section>
+    {/* The details as in the form, large and not editable. */}
+    <div className={s.editor}>
+      <div className={s.stack}>
+        <section className={s.card}><h2>פרטי הלקוח</h2><div className={s.grid}>
+          <Detail label="שם מלא">{customer.fullName}</Detail>
+          <Detail label="טלפון"><bdi>{customer.phone}</bdi></Detail>
+          <Detail label="טלפון נוסף"><bdi>{customer.phone2}</bdi></Detail>
+          <Detail label="כתובת">{customer.address}</Detail>
+          <Detail label="אימייל"><bdi>{customer.email}</bdi></Detail>
+          <Detail label="הערות ללקוח במערכת">{customer.notes}</Detail>
+        </div></section>
+        <section className={s.card}><h2>פרטי האירוע</h2><div className={s.grid}>
+          <Detail label="סוג אירוע">{event.typeName}</Detail>
+          <Detail label="תאריך">{event.date && formatShortDate(event.date)}</Detail>
+          <Detail label="שעת התחלה"><bdi>{event.startTime}</bdi></Detail>
+          <Detail label="שעת סיום"><bdi>{event.endTime}</bdi></Detail>
+          <Detail label="הערות מיוחדות">{event.specialNotes}</Detail>
+        </div></section>
+        {Object.entries(sections).map(([k, title]) => b[k]?.length ? <section key={k} className={s.card}><h2>{title}</h2>
+          {b[k].map((l, i) => <div key={i} className={s.viewLine}>
+            <Detail label="תיאור">{l.description}</Detail><Detail label="כמות">{l.quantity}</Detail>
+            <Detail label="מחיר ליחידה"><bdi>{formatMoney(l.unitPrice)}</bdi></Detail><Detail label="סה״כ"><bdi>{formatMoney(l.lineTotal)}</bdi></Detail>
+          </div>)}</section> : null)}
+        <section className={s.card}><h2>מחיר ומע״מ</h2><div className={s.grid}>
+          <Detail label="מחיר אולם"><bdi>{formatMoney(pricing.hallPrice || 0)}</bdi></Detail>
+          <Detail label="סוג הנחה">{discounts[pricing.discountType || "none"]}</Detail>
+          {pricing.discountType && pricing.discountType !== "none" && <Detail label={discounts[pricing.discountType]}>
+            <bdi>{pricing.discountType === "percent" ? pricing.discountValue + "%" : formatMoney(pricing.discountValue)}</bdi></Detail>}
+          <Detail label="שיעור מע״מ"><bdi>{pricing.vatRate !== undefined ? pricing.vatRate + "%" : ""}</bdi></Detail>
+          <Detail label="המחיר כולל מע״מ">{pricing.vatIncluded ? "כן" : "לא"}</Detail>
+        </div></section>
+        <section className={s.card}><h2>הערות</h2><div className={s.value}>{b.terms?.notes?.trim() || "אין"}</div></section>
+      </div>
+      <aside className={s.card}><h2>סיכום כספי</h2><Summary summary={b.summary} /></aside>
     </div>
-    {Object.entries(sections).map(([k, title]) => b[k]?.length ? <section key={k} className={s.card}><h2>{title}</h2>
-      {b[k].map((l, i) => <div key={i} className={s.head}><span>{l.description}</span><bdi>{l.quantity} × {formatMoney(l.unitPrice)} = {formatMoney(l.lineTotal)}</bdi></div>)}</section> : null)}
-    {Object.entries(terms).map(([key, label]) => b.terms?.[key] && <section key={key} className={s.card}><h2>{label}</h2><p className={s.details}>{b.terms[key]}</p></section>)}
   </div>;
 }
