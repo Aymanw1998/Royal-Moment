@@ -1,11 +1,13 @@
-// A catalog's list: search by description, each item with its unit price,
-// "add". Re-read when someone changes the catalog (live updates).
+// A catalog's list: a free search by description, price and order in the
+// «סינון» window, each item with its unit price, "add". Re-read when someone changes the catalog (live updates).
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useI18n } from "../../i18n/I18nContext";
 import { catalogApi } from "../../WebServer/services/catalog";
 import useLiveRefresh from "../../locks/useLiveRefresh";
-import { formatMoney } from "../../utils/money";
+import { formatMoney, parseMoney } from "../../utils/money";
+import FilterDialog from "../UI/FilterDialog";
+import { SearchField, SortField } from "../UI/ListTools";
 import EmptyState from "../UI/EmptyState";
 import Icon from "../UI/Icon";
 import styles from "./Catalog.module.css";
@@ -21,6 +23,9 @@ export default function CatalogList({ catalog }) {
   const [items, setItems] = useState(null);
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
+  const NO_FILTER = { sort: "name", minPrice: "", maxPrice: "" };
+  const [filters, setFilters] = useState(NO_FILTER);
+  const setFilter = (name) => (e) => setFilters({ ...filters, [name]: e.target.value });
 
   const load = useCallback(async () => {
     try {
@@ -33,7 +38,12 @@ export default function CatalogList({ catalog }) {
   useEffect(() => { load(); }, [load]);
   useLiveRefresh([catalog.lockKind], load);
 
-  const shown = (items || []).filter((item) => fold(item.description).includes(fold(query)));
+  const min = parseMoney(filters.minPrice), max = parseMoney(filters.maxPrice);
+  const shown = (items || []).filter((item) => fold(item.description).includes(fold(query))
+      && (filters.minPrice === "" || min === null || item.unitPrice >= min) && (filters.maxPrice === "" || max === null || item.unitPrice <= max))
+    .sort((a, b) => (filters.sort === "price" ? a.unitPrice - b.unitPrice : filters.sort === "-price" ? b.unitPrice - a.unitPrice
+      : String(a.description).localeCompare(String(b.description), "he")));
+  const chosen = (filters.minPrice ? 1 : 0) + (filters.maxPrice ? 1 : 0);
   const add = (
     <button type="button" className={styles.primary} onClick={() => navigate(`${catalog.path}/new`)}>
       <Icon name="plus" size={18} /><span>{w("add")}</span>
@@ -65,11 +75,15 @@ export default function CatalogList({ catalog }) {
 
       {items && items.length > 0 && (
         <section className={`${styles.card} ${table.host}`}>
-          <label className={styles.search}>
-            <Icon name="search" size={18} />
-            <input type="search" value={query} placeholder={t("catalog.search")} aria-label={t("catalog.search")}
-              onChange={(e) => setQuery(e.target.value)} />
-          </label>
+          <div className={styles.tools}>
+            <SearchField label={t("catalog.search")} placeholder={t("catalog.search")} value={query} onChange={setQuery} />
+            <SortField label={t("common.list.sort")} value={filters.sort} onChange={(sort) => setFilters({ ...filters, sort })}
+              options={Object.fromEntries(["name", "price", "-price"].map((k) => [k, t(`common.list.sorts.${k}`)]))} />
+            <FilterDialog count={chosen} onClear={() => setFilters({ ...NO_FILTER, sort: filters.sort })}>
+              <label className={styles.filterField}>{t("common.list.minPrice")}<input name="minPrice" inputMode="decimal" dir="ltr" value={filters.minPrice} onChange={setFilter("minPrice")} /></label>
+              <label className={styles.filterField}>{t("common.list.maxPrice")}<input name="maxPrice" inputMode="decimal" dir="ltr" value={filters.maxPrice} onChange={setFilter("maxPrice")} /></label>
+            </FilterDialog>
+          </div>
           {shown.length === 0
             ? <p className={styles.muted}>{t("catalog.noResults")}</p>
             : (

@@ -1,0 +1,15 @@
+/* Tabs as in Tamheed, in the gold palette; the search box beside them. */
+.tabs { display: flex; gap: 4px; padding: 4px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-bg); width: 100%; }
+.tab { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 8px 14px;
+  border: 1px solid transparent; border-radius: 10px; background: transparent; font: inherit; font-weight: 600; color: var(--color-text-secondary); cursor: pointer; }
+.tab:hover { background: var(--color-surface); }
+.tab:focus-visible { outline: 2px solid var(--color-gold); outline-offset: 1px; }
+.chosen { background: var(--color-surface); border-color: var(--color-border); color: var(--color-text); box-shadow: var(--shadow-sm); }
+.count { display: inline-flex; min-width: 24px; height: 24px; align-items: center; justify-content: center; padding: 0 8px; border-radius: 999px;
+  background: var(--color-hover); color: var(--color-gold-dark); font-size: 0.75rem; }
+.search { display: flex; align-items: center; gap: 8px; min-height: 42px; padding: 0 12px; border: 1px solid var(--color-border);
+  border-radius: var(--radius-md); background: var(--color-surface); color: var(--color-text-secondary); flex: 1 1 260px; min-width: 0; }
+.search:focus-within { border-color: var(--color-gold); }
+.search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: inherit; color: var(--color-text); padding: 8px 0; }
+.sort { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; color: var(--color-text-secondary); white-space: nowrap; }
+.sort select { min-height: 42px; }

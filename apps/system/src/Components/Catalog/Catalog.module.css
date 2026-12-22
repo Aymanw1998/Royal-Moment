@@ -72,3 +72,7 @@
   .formActions > * { flex: 1; }
 }
 .fields { display: flex; flex-direction: column; gap: var(--space-4); }
+/* The free search and the «סינון» button, side by side; a field in the filter window. */
+.tools { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; margin-bottom: var(--space-3); }
+.filterField { display: grid; gap: 6px; font-size: var(--fs-sm); font-weight: 600; }
+.filterField :is(input, select) { width: 100%; }

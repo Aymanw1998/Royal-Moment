@@ -7,6 +7,7 @@ import { useI18n } from "../../i18n/I18nContext";
 import { getSettings, saveSettings } from "../../WebServer/services/settings";
 import { moneyInput, parseMoney } from "../../utils/money";
 import styles from "./SettingsForm.module.css";
+import { SearchField, matches } from "../UI/ListTools";
 
 const KEYS = {
   money: ["hallPrice", "vat"],
@@ -36,6 +37,7 @@ export default function BusinessSettings({ section, onDirty = () => {} }) {
   const { t } = useI18n();
   const keys = KEYS[section];
   const [draft, setDraft] = useState(null);
+  const [typeQuery, setTypeQuery] = useState(""); // event types: a free search
   const [baseline, setBaseline] = useState("");
   const [loadError, setLoadError] = useState("");
   const [error, setError] = useState(null);
@@ -122,8 +124,9 @@ export default function BusinessSettings({ section, onDirty = () => {} }) {
 
       {section === "eventTypes" && (
         <div className={styles.field}>
+          <SearchField label={t("common.search")} placeholder={t("settings.business.types.search")} value={typeQuery} onChange={setTypeQuery} />
           <ul className={styles.list}>
-            {draft.eventTypes.map((type, i) => (
+            {draft.eventTypes.map((type, i) => !matches(typeQuery, type.name) ? null : (
               <li key={type.id || `new-${i}`} className={styles.inlineRow}>
                 <input name={`type-${i}`} aria-label={t("settings.business.types.name")} value={type.name} className={styles.grow}
                   onChange={(e) => update({ eventTypes: draft.eventTypes.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) })} />

@@ -10,11 +10,12 @@ jest.mock("../../WebServer/services/settings", () => ({ getSettings: async () =>
   vat: { rate: 18, included: true }, hallPrice: 500000, eventTypes: [{ id: "brit", name: "ברית" }],
 }) }));
 jest.mock("../../WebServer/services/catalog", () => ({ catalogApi: () => ({ list: async () => [] }) }));
-jest.mock("../../WebServer/services/bookings", () => ({ saveBooking: jest.fn(), getBooking: jest.fn(), bookingAction: jest.fn(), getBookingDocument: jest.fn() }));
-const { saveBooking, getBooking, bookingAction, getBookingDocument } = require("../../WebServer/services/bookings");
+jest.mock("../../WebServer/services/bookings", () => ({ saveBooking: jest.fn(), getBooking: jest.fn(), bookingAction: jest.fn(), getBookingDocument: jest.fn(), listBookings: jest.fn() }));
+const { saveBooking, getBooking, bookingAction, getBookingDocument, listBookings } = require("../../WebServer/services/bookings");
 const BookingForm = require("./BookingForm").default;
 const BookingView = require("./BookingView").default;
 const BookingEditRoute = require("./BookingEditRoute").default;
+const BookingsList = require("./BookingsList").default;
 const BookingStatus = require("./BookingStatus").default;
 let view;
 let location;
@@ -23,6 +24,7 @@ const q = (sel) => view.container.querySelector(sel);
 const press = async (text) => { await click(byText(view.container, text)); await settle(); };
 const open = async (path) => {
   view = await render(<MemoryRouter initialEntries={[path]}><Routes>
+    <Route path="/bookings" element={<BookingsList />} />
     <Route path="/bookings/new" element={<BookingForm />} />
     <Route path="/bookings/:id" element={<BookingView />} />
     <Route path="/bookings/:id/edit" element={<BookingEditRoute />} />
@@ -317,4 +319,41 @@ test("a draft is approved with one button; there is no pending", async () => {
   expect(bookingAction).toHaveBeenCalledWith("a".repeat(24), "put", "/status", expect.objectContaining({ status: "approved" }));
   const { statuses } = require("./BookingParts");
   expect(Object.keys(statuses)).toEqual(["draft", "approved", "completed", "cancelled"]);
+});
+
+test("the events list: upcoming and history as tabs, free search always shown, the filters in a window behind «סינון»", async () => {
+  const tick = async () => { await new Promise((r) => setTimeout(r, 250)); await settle(); }; // the list loads after a short pause while searching
+  listBookings.mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 20, counts: { upcoming: 7, approved: 5, drafts: 2, notPaid: 3 } });
+  await open("/bookings");
+  await tick();
+  const summary = q('[aria-label="סיכום אירועים"]').textContent;
+  expect(summary).toContain("אירועים עתידיים7");
+  expect(summary).toContain("5 מאושרים · 2 טיוטות");
+  expect(summary).toContain("לא שולמו במלואם3");
+  // The order is its own choice beside the search, not in the window.
+  expect(q('select[name="sort"]').closest('[role="dialog"]')).toBeNull();
+  const tabs = () => [...view.container.querySelectorAll('[role="tab"]')];
+  expect(tabs().map((t) => t.textContent)).toEqual(["עתידיות", "היסטוריה"]);
+  expect(tabs()[0].getAttribute("aria-selected")).toBe("true");
+  expect(q('input[type="search"]')).toBeTruthy();
+  expect(q('input[type="date"]')).toBeNull();
+  expect(q('[role="dialog"]')).toBeNull();
+  await click(tabs()[1]); await tick();
+  expect(listBookings).toHaveBeenLastCalledWith(expect.objectContaining({ tab: "history", sort: "-date" }));
+  await typeInto(q('input[type="search"]'), "כהן");
+  await new Promise((r) => setTimeout(r, 250)); await settle();
+  expect(listBookings).toHaveBeenLastCalledWith(expect.objectContaining({ tab: "history", q: "כהן" }));
+  await press("סינון");
+  const dialog = q('[role="dialog"]');
+  expect(dialog.querySelectorAll('input[type="date"]').length).toBe(2);
+  expect(dialog.querySelector('select[name="sort"]')).toBeNull();
+  expect(dialog.querySelector('select[name="paymentStatus"]')).toBeTruthy();
+  const status = dialog.querySelector('select[name="status"]');
+  const { act } = require("react");
+  await act(async () => { status.value = "approved"; status.dispatchEvent(new Event("change", { bubbles: true })); });
+  await tick();
+  expect(listBookings).toHaveBeenLastCalledWith(expect.objectContaining({ status: "approved", q: "כהן" }));
+  expect([...view.container.querySelectorAll("button")].find((b) => b.textContent.startsWith("סינון")).textContent).toBe("סינון1");
+  await press("ניקוי הסינון"); await tick();
+  expect(listBookings).toHaveBeenLastCalledWith(expect.objectContaining({ status: "", q: "כהן", tab: "history" }));
 });

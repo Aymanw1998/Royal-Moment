@@ -48,7 +48,8 @@ const settings = {
       hallPriceInvalid: "יש להזין סכום תקין, למשל 15000",
       included: "המחירים כוללים מע\"מ",
     },
-    types: { name: "שם סוג האירוע", new: "סוג אירוע חדש" },
+    types: {
+      search: "חיפוש סוג אירוע", name: "שם סוג האירוע", new: "סוג אירוע חדש" },
     reminders: {
       intro: "מתי לקבל תזכורת לפני כל אירוע (אפשר לסמן כמה)",
       day: { 30: "חודש לפני", 14: "שבועיים לפני", 7: "שבוע לפני", 3: "3 ימים לפני", 1: "יום לפני" },
@@ -64,6 +65,9 @@ const settings = {
     count: "{count} משתמשים",
     countOne: "משתמש אחד",
     you: "אני",
+    tabs: { active: "פעילים", inactive: "מושבתים" },
+    search: "שם, טלפון, תעודת זהות או אימייל",
+    sort: { label: "מיון", name: "שם (א–ת)", "-name": "שם (ת–א)", newest: "נוספו לאחרונה" },
     fields: { birth_date: "תאריך לידה", gender: "מגדר", city: "עיר", street: "רחוב", firstName: "שם פרטי", lastName: "שם משפחה", phone: "טלפון נייד", tz: "תעודת זהות", email: "אימייל", password: "סיסמה" },
     columns: { name: "שם", status: "מצב", actions: "פעולות" },
     active: "פעיל",

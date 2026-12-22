@@ -9,6 +9,8 @@ import table from "../UI/DataTable.module.css";
 import s from "./Bookings.module.css";
 import { bookingPath } from "../../utils/bookingPath";
 import BookingStatus from "./BookingStatus";
+import FilterDialog from "../UI/FilterDialog";
+import { ListTabs, SearchField, SortField } from "../UI/ListTools";
 
 const initial = { tab: "upcoming", q: "", from: "", to: "", status: "", paymentStatus: "", sort: "date", page: 1 };
 const headings = ["מס׳", "לקוח", "מועד", "סוג אירוע", "סטטוס", "סכום", "שולם", "יתרה", "מצב תשלום"];
@@ -32,23 +34,28 @@ export default function BookingsList() {
     return () => { clearTimeout(timer); sequence.current++; };
   }, [query, load]);
   useLiveRefresh(["booking", "payment"], load);
-  const [filtersOpen, setFiltersOpen] = useState(false);
-  const chosen = ["from", "to", "status", "paymentStatus"].filter((k) => query[k]).length + (query.sort !== (query.tab === "history" ? "-date" : "date") ? 1 : 0);
+  const chosen = ["from", "to", "status", "paymentStatus"].filter((k) => query[k]).length;
+  const counts = page?.counts;
   const filter = (name) => ({ name, value: query[name], onChange: (e) => set({ ...query, [name]: e.target.value, page: 1 }) });
   return <div className={s.page}>
     <div className={s.head}><h1>אירועים</h1><Link className={s.primary} to="/bookings/new">＋ אירוע חדש</Link></div>
+    {counts && <section className={s.summary} aria-label="סיכום אירועים">
+      <div className={s.stat}><span>אירועים עתידיים</span><strong>{counts.upcoming}</strong><small>{counts.approved} מאושרים · {counts.drafts} טיוטות</small></div>
+      <div className={`${s.stat} ${s.statDue}`}>
+        <span>לא שולמו במלואם</span><strong>{counts.notPaid}</strong><small>אירועים עם יתרה לתשלום</small></div>
+    </section>}
     <section className={s.card}>
-      <div className={s.actions}>{["upcoming", "history"].map((tab) => <button key={tab} aria-pressed={tab === query.tab}
-        className={tab === query.tab ? s.primary : s.secondary} onClick={() => set({ ...initial, tab, sort: tab === "history" ? "-date" : "date" })}>
-        {tab === "history" ? "היסטוריה" : "עתידיות"}</button>)}</div>
-      <button type="button" className={s.filtersToggle} aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}>
-        {filtersOpen ? "הסתרת סינון ומיון" : "סינון ומיון" + (chosen ? ` (${chosen})` : "")}</button>
-      <div className={`${s.grid} ${s.filters} ${filtersOpen ? s.open : ""}`}>
-        <Field label="חיפוש" type="search" placeholder="שם, טלפון או מספר אירוע" {...filter("q")} />
-        <Field label="מתאריך" type="date" {...filter("from")} /><Field label="עד תאריך" type="date" {...filter("to")} />
-        <Field label="סטטוס" options={{ "": "כל האירועים", ...statuses }} {...filter("status")} />
-        <Field label="מצב תשלום" options={{ "": "הכול", ...paid }} {...filter("paymentStatus")} />
-        <Field label="מיון" options={{ date: "מועד עולה", "-date": "מועד יורד", number: "מספר עולה", "-number": "מספר יורד" }} {...filter("sort")} />
+      <ListTabs label="אירועים" value={query.tab} tabs={[{ key: "upcoming", label: "עתידיות" }, { key: "history", label: "היסטוריה" }]}
+        onChange={(tab) => set({ ...initial, q: query.q, tab, sort: tab === "history" ? "-date" : "date" })} />
+      <div className={s.tools}>
+        <SearchField label="חיפוש" placeholder="שם, טלפון או מספר אירוע" value={query.q} onChange={(q) => set({ ...query, q, page: 1 })} />
+        <SortField label="מיון" value={query.sort} onChange={(sort) => set({ ...query, sort, page: 1 })}
+          options={{ date: "מועד עולה", "-date": "מועד יורד", number: "מספר עולה", "-number": "מספר יורד" }} />
+        <FilterDialog count={chosen} onClear={() => set({ ...initial, tab: query.tab, q: query.q, sort: query.sort })}>
+          <Field label="מתאריך" type="date" {...filter("from")} /><Field label="עד תאריך" type="date" {...filter("to")} />
+          <Field label="סטטוס" options={{ "": "כל האירועים", ...statuses }} {...filter("status")} />
+          <Field label="מצב תשלום" options={{ "": "הכול", ...paid }} {...filter("paymentStatus")} />
+        </FilterDialog>
       </div>
     </section>
     <Notice error={error} reload={load} />

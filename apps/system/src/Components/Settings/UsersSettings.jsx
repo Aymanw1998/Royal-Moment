@@ -7,6 +7,7 @@ import { listUsers, createUser, updateUser, setUserPassword } from "../../WebSer
 import { ask } from "../Provides/confirmBus";
 import { getStoredUserId } from "../../utils/session";
 import styles from "./SettingsForm.module.css";
+import { ListTabs, SearchField, SortField, matches } from "../UI/ListTools";
 import table from "../UI/DataTable.module.css";
 
 const EMPTY = { birth_date: "", gender: "", city: "", street: "", firstName: "", lastName: "", phone: "", tz: "", email: "", password: "" };
@@ -127,6 +128,9 @@ export default function UsersSettings({ onDirty = () => {} }) {
   const { t } = useI18n();
   const me = getStoredUserId();
   const [users, setUsers] = useState(null);
+  const [tab, setTab] = useState("active");
+  const [query, setQuery] = useState("");
+  const [sort, setSort] = useState("name");
   const [loadError, setLoadError] = useState("");
   const [open, setOpen] = useState(null); // null | { kind: "new" | "edit" | "password", user }
   const [notice, setNotice] = useState("");
@@ -171,6 +175,11 @@ export default function UsersSettings({ onDirty = () => {} }) {
 
   if (loadError) return <p role="alert" className={styles.alert}>{loadError}</p>;
   if (!users) return <p>{t("common.loading")}</p>;
+  // Tabs: active or inactive; a free search; the order in the «סינון» window.
+  const name = (u) => `${u.firstName} ${u.lastName}`;
+  const inTab = users.filter((u) => (tab === "active") === (u.active === true));
+  const shown = inTab.filter((u) => matches(query, name(u), u.phone, showPhone(u.phone), u.tz, u.email))
+    .sort((a, b) => (sort === "newest" ? String(b.createdAt || "").localeCompare(String(a.createdAt || "")) : name(a).localeCompare(name(b), "he") * (sort === "-name" ? -1 : 1)));
 
   return (
     <div>
@@ -179,6 +188,14 @@ export default function UsersSettings({ onDirty = () => {} }) {
         <button type="button" className={styles.primary} onClick={() => { setOpen({ kind: "new" }); setNotice(""); }}>
           {t("settings.users.new")}
         </button>
+      </div>
+      <ListTabs label={t("app.nav.users")} value={tab} onChange={setTab}
+        tabs={[{ key: "active", label: t("settings.users.tabs.active"), count: users.filter((u) => u.active === true).length },
+          { key: "inactive", label: t("settings.users.tabs.inactive"), count: users.filter((u) => u.active !== true).length }]} />
+      <div className={styles.toolbar}>
+        <SearchField label={t("common.search")} placeholder={t("settings.users.search")} value={query} onChange={setQuery} />
+        <SortField label={t("settings.users.sort.label")} value={sort} onChange={setSort}
+          options={Object.fromEntries(["name", "-name", "newest"].map((k) => [k, t(`settings.users.sort.${k}`)]))} />
       </div>
       {rowError && <p role="alert" className={styles.alert}>{rowError}</p>}
       {notice && <p className={styles.notice} role="status">{notice}</p>}
@@ -195,7 +212,8 @@ export default function UsersSettings({ onDirty = () => {} }) {
             </tr>
           </thead>
           <tbody>
-            {users.map((user) => (
+            {!shown.length && <tr><td colSpan={6} className={table.muted}>{t("common.noResults")}</td></tr>}
+            {shown.map((user) => (
               <tr key={user.id}>
                 <td data-label={t("settings.users.columns.name")}><span className={`${table.strong} ${table.nowrap}`}>{user.firstName} {user.lastName}</span>{user.id === me && <span className={table.sub}>{t("settings.users.you")}</span>}</td>
                 <td data-label={t("settings.users.fields.phone")}><span className={table.ltr}>{showPhone(user.phone) || "—"}</span></td>

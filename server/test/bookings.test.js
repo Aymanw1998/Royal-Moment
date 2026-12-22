@@ -296,6 +296,21 @@ test("list: upcoming vs history, search, filters, sort, pages; past drafts marke
   } finally { server.close(); }
 });
 
+test("list: the counts for the whole system, whatever the tab or filters: future events (approved, drafts) and events not paid in full", async () => {
+  const { server, call, bookings } = await startApp();
+  try {
+    const mk = (n, date, status) => bookings.docs.push({
+      _id: String(n).padStart(24, "0"), bookingNumber: 100000 + n, status, customer: { fullName: "x" + n, phone: "0501111111" },
+      event: { date, startTime: "19:00", endTime: "23:00", typeName: "חתונה", guests: 100 }, summary: { total: 100000 }, createdAt: new Date(1), updatedAt: new Date(1),
+    });
+    mk(1, "2026-12-24", "approved"); mk(2, "2026-12-30", "pending"); mk(3, "2026-12-28", "draft");
+    mk(4, "2026-12-10", "completed"); mk(5, "2026-12-26", "cancelled"); mk(6, "2026-12-15", "draft");
+    const want = { upcoming: 3, approved: 2, drafts: 1, notPaid: 3 };
+    assert.deepEqual((await call("GET", "?tab=upcoming")).body.counts, want);
+    assert.deepEqual((await call("GET", "?tab=history&status=cancelled&q=zzz")).body.counts, want);
+  } finally { server.close(); }
+});
+
 test("get: the booking with its payments; unknown → 404", async () => {
   const { server, call, payments } = await startApp();
   try {

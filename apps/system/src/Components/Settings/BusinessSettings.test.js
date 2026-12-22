@@ -88,3 +88,11 @@ test("reminders: a list of fixed choices, any of them", async () => {
   await save();
   expect(saveSettings).toHaveBeenCalledWith({ reminders: { daysBefore: [30, 7, 3] } });
 });
+
+test("event types: a free search shows only the matching types", async () => {
+  const q = await open("eventTypes");
+  const names = () => [...view.container.querySelectorAll('input[name^="type-"]')].map((i) => i.value);
+  expect(names()).toEqual(["חתונה", "אחר"]);
+  await typeInto(q('input[type="search"]'), "חתו");
+  expect(names()).toEqual(["חתונה"]);
+});

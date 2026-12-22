@@ -19,6 +19,12 @@ const common = {
   search: "חיפוש",
   filter: "סינון",
   clearFilter: "ניקוי הסינון",
+  list: {
+    sort: "מיון",
+    sorts: { name: "שם (א–ת)", price: "מחיר עולה", "-price": "מחיר יורד" },
+    minPrice: "מחיר מ- (₪)",
+    maxPrice: "מחיר עד (₪)",
+  },
   apply: "החלה",
   noResults: "לא נמצאו תוצאות",
   empty: "אין עדיין פריטים",

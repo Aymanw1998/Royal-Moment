@@ -100,6 +100,7 @@ test("deactivate asks first; a refusal from the server is shown", async () => {
 test("an inactive user can be activated again", async () => {
   listUsers.mockResolvedValue([ME, { ...OTHER, active: false }]);
   await open();
+  await click([...view.container.querySelectorAll('[role="tab"]')][1]); // the inactive ones
   expect(rowOf("יוסי לוי").textContent).toContain("מושבת");
   updateUser.mockResolvedValue({ ...OTHER, active: true });
   await click(buttonIn(rowOf("יוסי לוי"), "הפעלה"));
@@ -128,4 +129,25 @@ test("an open form with typing reports unsaved edits; closing it clears them", a
   expect(onDirty).toHaveBeenLastCalledWith(true);
   await click(byText(view.container, "ביטול"));
   expect(onDirty).toHaveBeenLastCalledWith(false);
+});
+
+test("users: active and inactive as tabs, free search, and an order beside it", async () => {
+  const OFF = { id: "u3", firstName: "אבי", lastName: "מזרחי", phone: "0531112222", tz: "", email: "", active: false };
+  listUsers.mockResolvedValue([ME, OTHER, OFF]);
+  const q = await open();
+  const tabs = () => [...view.container.querySelectorAll('[role="tab"]')];
+  expect(tabs().map((t) => t.textContent)).toEqual(["פעילים2", "מושבתים1"]);
+  expect(rowOf("אבי מזרחי")).toBeUndefined();
+  await click(tabs()[1]);
+  expect(rowOf("אבי מזרחי")).toBeTruthy();
+  expect(rowOf("יוסי לוי")).toBeUndefined();
+  await click(tabs()[0]);
+  await typeInto(q('input[type="search"]'), "0527");
+  expect(rowOf("יוסי לוי")).toBeTruthy();
+  expect(rowOf("דנה כהן")).toBeUndefined();
+  await typeInto(q('input[type="search"]'), "");
+  const sort = q('select[name="sort"]');
+  const { act } = require("react");
+  await act(async () => { sort.value = "-name"; sort.dispatchEvent(new Event("change", { bubbles: true })); });
+  expect([...view.container.querySelectorAll("tbody tr")].map((tr) => tr.querySelector("td span").textContent)).toEqual(["יוסי לוי", "דנה כהן"]);
 });

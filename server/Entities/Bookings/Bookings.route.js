@@ -35,7 +35,17 @@ function pageOf(rows, query, now, view) {
   });
   const key = (b) => sort.endsWith("number") ? String(b.bookingNumber) : b.event.date + b.event.startTime;
   items.sort((a, b) => (key(a).localeCompare(key(b)) || a.bookingNumber - b.bookingNumber) * (sort.startsWith("-") ? -1 : 1));
-  return { ok: true, page, pageSize, total: items.length, items: items.slice((page - 1) * pageSize, page * pageSize).map(view) };
+  return { ok: true, page, pageSize, total: items.length, items: items.slice((page - 1) * pageSize, page * pageSize).map(view), counts: countsOf(rows, now) };
+}
+
+// The events page's summary, for the whole system (no tab or filter): future
+// events (approved and drafts) and events not paid in full (any that are not
+// drafts or cancelled, with money still owed).
+function countsOf(rows, now) {
+  const future = rows.filter((b) => TAKES_TIME.includes(b.status) && !hasEnded(b.event, now));
+  const approved = future.filter((b) => b.status !== "draft").length;
+  const notPaid = rows.filter((b) => !["draft", "cancelled"].includes(b.status) && ["unpaid", "partial"].includes(b.paymentStatus) && b.summary?.total > 0).length;
+  return { upcoming: future.length, approved, drafts: future.length - approved, notPaid };
 }
 
 // A real PNG: its signature, its header chunk first and its end chunk last.
