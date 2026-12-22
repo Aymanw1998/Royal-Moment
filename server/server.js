@@ -137,7 +137,7 @@ function createApp() {
   app.use('/api/trash', require('./Entities/Trash/Trash.route').mountTrash());
   app.use('/api/push', require('./Entities/Push/Push.route'));
   app.use('/api/users', require('./Entities/Users/users.route'));
-  app.use('/api/settings', require('./Entities/Settings/Settings.route').mountSettings());
+  app.use('/api/settings', require('./Entities/Settings/settings.route').mountSettings());
   app.use('/api/dashboard', require('./Entities/Dashboard/Dashboard.route').mountDashboard());
   const { mountCatalog } = require('./Entities/Catalog/Catalog.route');
   const { FoodItemModel, TableModel } = require('./Entities/Catalog/Catalog.model');

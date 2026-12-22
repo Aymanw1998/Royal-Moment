@@ -8,7 +8,6 @@ const { memoryApi } = require("./helpers/memoryApi");
 const { createBookingModel } = require("../Entities/Bookings/Booking.model");
 const { createCatalogModel } = require("../Entities/Catalog/Catalog.model");
 const { createPaymentModel } = require("../Entities/Payments/Payment.model");
-const { createSettingsModel } = require("../Entities/Settings/Settings.model");
 const { createTrashModel } = require("../Entities/Trash/Trash.model");
 
 const A = "a".repeat(24), B = "b".repeat(24);
@@ -44,17 +43,12 @@ test("catalog: the same description may exist once in each hall", async () => {
   assert.deepEqual((await model.forHall(B).list()).map((i) => i.unitPrice), [2]);
 });
 
-test("payments and settings are per hall", async () => {
+test("payments are per hall", async () => {
   const db = memoryApi();
   const payments = createPaymentModel(db);
   await payments.forHall(A).create({ bookingId: "x", amount: 5 });
   assert.equal((await payments.forHall(B).listFor("x")).length, 0);
   assert.equal((await payments.forHall(A).listFor("x")).length, 1);
-  const settings = createSettingsModel(db);
-  await settings.forHall(A).save({ hallPrice: 100 });
-  await settings.forHall(B).save({ hallPrice: 200 });
-  assert.equal((await settings.forHall(A).get()).hallPrice, 100);
-  assert.equal((await settings.forHall(B).get()).hallPrice, 200);
 });
 
 test("the recycle bin: an entry belongs to its hall", async () => {

@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const http = require("node:http");
 const test = require("node:test");
 const express = require("express");
-const { createSettingsRouter } = require("../Entities/Settings/Settings.route");
+const { createSettingsRouter } = require("../Entities/Settings/settings.route");
 const { DEFAULT_SETTINGS, normalizeSettings } = require("../services/businessSettings");
 
 function memorySettings(initial = null) {

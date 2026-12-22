@@ -87,7 +87,7 @@ let instance;
 function hallAlerts() {
   if (!instance) {
     const { normalizeSettings } = require("./businessSettings");
-    const { SettingsModelDef } = require("../Entities/Settings/Settings.model");
+    const { SettingsModelDef } = require("../Entities/Settings/settings.model");
     instance = createHallAlerts({
       push: require("../utils/push").push,
       users: require("../Entities/Users/user.model").UserModelDef,

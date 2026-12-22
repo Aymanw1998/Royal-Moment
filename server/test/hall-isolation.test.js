@@ -12,12 +12,13 @@ const { requireHall } = require("../middleware/loadActor");
 const { createBookingModel } = require("../Entities/Bookings/Booking.model");
 const { createPaymentModel } = require("../Entities/Payments/Payment.model");
 const { createCatalogModel } = require("../Entities/Catalog/Catalog.model");
-const { createSettingsModel } = require("../Entities/Settings/Settings.model");
+const { SettingsModelDef } = require("../Entities/Settings/settings.model");
+const { useTestDb } = require("./helpers/testDb");
 const { createTrashModel } = require("../Entities/Trash/Trash.model");
 const { createRecycleBin } = require("../services/recycleBin");
 const { mountBookings } = require("../Entities/Bookings/Bookings.route");
 const { mountCatalog } = require("../Entities/Catalog/Catalog.route");
-const { mountSettings } = require("../Entities/Settings/Settings.route");
+const { mountSettings } = require("../Entities/Settings/settings.route");
 const { mountDashboard } = require("../Entities/Dashboard/Dashboard.route");
 const { mountTrash } = require("../Entities/Trash/Trash.route");
 
@@ -30,7 +31,10 @@ const PEOPLE = {
   root: { actor: { id: "r", name: "", hidden: true, root: true }, hallId: "" },
 };
 
+const realDb = useTestDb(test);
+
 async function startApp() {
+  await realDb.clear();
   const db = memoryApi({ unique: { bookings: [["bookingNumber"], ["hallId", "requestId"]], food_items: [["hallId", "descriptionKey"]], tables: [["hallId", "descriptionKey"]] } });
   const kinds = {};
   const alerted = [];
@@ -49,9 +53,9 @@ async function startApp() {
   let n = 100000;
   const app = express();
   app.use(express.json());
-  app.use("/api/bookings", mountBookings({ ...deps, alerts, bookings: createBookingModel(db), payments: createPaymentModel(db), settings: createSettingsModel(db), slots: memorySlots(), random: () => ++n }));
+  app.use("/api/bookings", mountBookings({ ...deps, alerts, bookings: createBookingModel(db), payments: createPaymentModel(db), settings: SettingsModelDef, slots: memorySlots(), random: () => ++n }));
   app.use("/api/food-items", mountCatalog("food-item", createCatalogModel("food_items", db), deps));
-  app.use("/api/settings", mountSettings({ ...deps, settings: createSettingsModel(db) }));
+  app.use("/api/settings", mountSettings({ ...deps, settings: SettingsModelDef }));
   app.use("/api/dashboard", mountDashboard({ ...deps, bookings: createBookingModel(db), payments: createPaymentModel(db) }));
   app.use("/api/trash", mountTrash(deps));
   const server = http.createServer(app);
@@ -70,6 +74,7 @@ const booking = (name) => ({ requestId: "req-" + name, customer: { fullName: nam
 const payment = { paymentDate: "2026-12-01", amount: 1000, method: "cash", type: "deposit" };
 
 test("a hall user sees only their hall, and the other hall's ids answer 404", async (t) => {
+  if (!realDb.available(t)) return;
   const { server, call } = await startApp();
   t.after(() => server.close());
   // The same date and time in both halls: each hall checks overlaps in itself only.
@@ -103,6 +108,7 @@ test("a hall user sees only their hall, and the other hall's ids answer 404", as
 });
 
 test("the same request id in two halls makes two bookings", async (t) => {
+  if (!realDb.available(t)) return;
   const { server, call } = await startApp();
   t.after(() => server.close());
   const a = await call("a", "POST", "/bookings", { ...booking("אלון"), requestId: "same" });
@@ -113,6 +119,7 @@ test("the same request id in two halls makes two bookings", async (t) => {
 });
 
 test("the recycle bin: each hall sees its own, and an entry goes back to its own hall", async (t) => {
+  if (!realDb.available(t)) return;
   const { server, call } = await startApp();
   t.after(() => server.close());
   const food = (await call("a", "POST", "/food-items", { description: "אורז", unitPrice: 100 })).body.item;
@@ -127,6 +134,7 @@ test("the recycle bin: each hall sees its own, and an entry goes back to its own
 });
 
 test("root works in the hall it named, and in none without one", async (t) => {
+  if (!realDb.available(t)) return;
   const { server, call } = await startApp();
   t.after(() => server.close());
   await call("a", "POST", "/bookings", booking("אלון"));
@@ -138,6 +146,7 @@ test("root works in the hall it named, and in none without one", async (t) => {
 });
 
 test("phone notifications: a new approved event, a draft approved, a new payment - each in its own hall, with who saved it", async (t) => {
+  if (!realDb.available(t)) return;
   const { server, call, alerted } = await startApp();
   t.after(() => server.close());
   const a = (await call("a", "POST", "/bookings", booking("אלון"))).body.booking;

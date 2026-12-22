@@ -290,7 +290,7 @@ function hallLogoFor({ halls, logos, systemLogo = logoDataUrl }) {
 
 function mountBookings(deps = {}) {
   const { recycleBin, registerTrashKind } = require("../../services/recycleBin");
-  const { SettingsModelDef } = require("../Settings/Settings.model");
+  const { SettingsModelDef } = require("../Settings/settings.model");
   const { normalizeSettings } = require("../../services/businessSettings");
   const { perHall, trashHooksPerHall, slotsOf } = require("../perHall");
   const {
