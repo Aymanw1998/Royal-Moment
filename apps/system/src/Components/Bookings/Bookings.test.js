@@ -46,7 +46,9 @@ test("prefills a calendar date, updates totals in agorot, links to a conflict an
   saveBooking.mockRejectedValue({ code: "OVERLAP", message: "חופף", conflict: { id: "abc", bookingNumber: 111111 } });
   await press("שמירת טיוטה");
   expect(q('[role="alert"] a').getAttribute("href")).toBe("/bookings/111111");
-  await press("שמירת אירוע");
+  expect(byText(view.container, "שמירת אירוע")).toBeNull();
+  expect(q('[name="event.specialNotes"]')).toBeNull();
+  await press("אישור הזמנה");
   const [draft, full] = saveBooking.mock.calls.map((args) => args[1]);
   expect(draft.draft).toBe(true);
   expect(full.draft).toBe(false);
@@ -77,11 +79,10 @@ test("a booking's address is its number: the view reads it by number and acts on
   expect(getBooking).toHaveBeenCalledWith("346880");
   expect(view.container.textContent).toContain("אירוע 346880");
   expect(byText(view.container, "עריכה").getAttribute("href")).toBe("/bookings/346880/edit");
-  const select = q('select[aria-label="שינוי סטטוס"]');
-  const { act } = require("react");
-  await act(async () => { select.value = "pending"; select.dispatchEvent(new Event("change", { bubbles: true })); });
-  await settle();
-  expect(bookingAction).toHaveBeenCalledWith("a".repeat(24), "put", "/status", expect.objectContaining({ status: "pending" }));
+  expect(q('select[aria-label="שינוי סטטוס"]')).toBeNull();
+  expect(byText(view.container, "אישור הזמנה")).toBeNull();
+  await press("העברה לטיוטה");
+  expect(bookingAction).toHaveBeenCalledWith("a".repeat(24), "put", "/status", expect.objectContaining({ status: "draft" }));
 });
 
 test("an old address with the booking's id moves to its number", async () => {
@@ -107,14 +108,14 @@ test("editing by number opens the form for that booking and locks it by its id",
 
 test("each status has its own colour mark", async () => {
   const marks = {};
-  for (const status of ["draft", "pending", "approved", "completed", "cancelled"]) {
+  for (const status of ["draft", "approved", "completed", "cancelled"]) {
     view = await render(<BookingStatus status={status}>x</BookingStatus>);
     const el = q("[data-status]");
     expect(el.getAttribute("data-status")).toBe(status);
     marks[status] = el.className;
     await view.unmount();
   }
-  expect(new Set(Object.values(marks)).size).toBe(5);
+  expect(new Set(Object.values(marks)).size).toBe(4);
   view = await render(<span />);
 });
 
@@ -283,7 +284,7 @@ test("a document that came without its sign fields says so", async () => {
 test("the event page: every detail as in the form, large and not editable; no duplicating", async () => {
   getBooking.mockResolvedValue(stored({
     customer: { fullName: "משפחת קודקס", phone: "0501234567", phone2: "0529876543", email: "a@b.co", address: "חיפה", notes: "לקוח קבוע" },
-    event: { typeName: "חתונה", date: "2027-01-14", startTime: "19:00", endTime: "01:00", specialNotes: "כניסה מהצד" },
+    event: { typeName: "חתונה", date: "2027-01-14", startTime: "19:00", endTime: "01:00" },
     foodItems: [{ description: "מנה עיקרית", quantity: 300, unitPrice: 15000, lineTotal: 4500000 }],
     pricing: { hallPrice: 1500000, vatRate: 18, vatIncluded: true, discountType: "percent", discountValue: 10 }, terms: {},
   }));
@@ -298,11 +299,22 @@ test("the event page: every detail as in the form, large and not editable; no du
   expect(value("תאריך")).toBe("14.01.2027");
   expect(value("שעת התחלה")).toBe("19:00");
   expect(value("שעת סיום")).toBe("01:00");
-  expect(value("הערות מיוחדות")).toBe("כניסה מהצד");
+  expect(byText(view.container, "הערות מיוחדות")).toBeNull();
   expect(value("סוג הנחה")).toBe("אחוזים");
   expect(value("שיעור מע״מ")).toBe("18%");
   expect(value("המחיר כולל מע״מ")).toBe("כן");
   expect(value("כמות")).toBe("300");
   expect(value("הערות")).toBe("אין");
   expect(view.container.querySelectorAll("input, textarea").length).toBe(0);
+});
+
+test("a draft is approved with one button; there is no pending", async () => {
+  getBooking.mockResolvedValue(stored({ status: "draft" }));
+  bookingAction.mockResolvedValue({ ok: true });
+  await open("/bookings/346880");
+  expect(byText(view.container, "העברה לטיוטה")).toBeNull();
+  await press("אישור הזמנה");
+  expect(bookingAction).toHaveBeenCalledWith("a".repeat(24), "put", "/status", expect.objectContaining({ status: "approved" }));
+  const { statuses } = require("./BookingParts");
+  expect(Object.keys(statuses)).toEqual(["draft", "approved", "completed", "cancelled"]);
 });

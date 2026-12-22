@@ -8,7 +8,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { computeBooking } = require("../../shared/bookingMath");
-const { SIGNATURE_MARK, DATE_MARK } = require("./signatureFields");
+const { SIGNATURE_MARK } = require("./signatureFields");
 
 const TYPES = { deposit: "מקדמה", partial: "חלקי", final: "סופי", refund: "החזר" };
 const METHODS = { credit: "אשראי", cash: "מזומן", transfer: "העברה בנקאית", bit: "ביט", check: "המחאה", other: "אחר" };
@@ -49,7 +49,7 @@ th{background:#F3E8D5}caption{text-align:right;font-weight:500;color:#96702F;pad
 .mut{color:#756B60}.notes{white-space:pre-wrap}.sign td{height:70px;vertical-align:bottom;width:50%}
 .signature{max-height:60px;max-width:100%;display:block}
 .hand{font-weight:600}
-.field{display:block;color:transparent;text-decoration:none;height:48px}.field.date{height:24px}`;
+.field{display:block;color:transparent;text-decoration:none;height:48px}.blank{display:block;height:24px}`;
 
 function lineTable(title, lines) {
   if (!lines.length) return "";
@@ -77,7 +77,7 @@ function documentHtml(booking, payments = [], { logo = "", now = new Date() } = 
     ? `<img class="signature" src="${esc(sig.image)}" alt=""><span class="mut">חתימת הלקוח (נחתם במסך${sig.signerName ? " על ידי " + esc(sig.signerName) : ""})</span>`
     : sig ? `<span class="hand">נחתם ידנית על מסמך מודפס</span><br><span class="mut">חתימת הלקוח</span>`
     : `<a class="field" href="${SIGNATURE_MARK}">&#8203;</a><span class="mut">חתימת הלקוח</span>`;
-  const dateCell = signed ? `${signed}<br><span class="mut">תאריך</span>` : `<a class="field date" href="${DATE_MARK}">&#8203;</a><span class="mut">תאריך</span>`;
+  const dateCell = signed ? `${signed}<br><span class="mut">תאריך</span>` : `<span class="blank"></span><span class="mut">תאריך</span>`; // empty: to fill by pen
   return `<!DOCTYPE html><html lang="he" dir="rtl"><head><meta charset="utf-8"><title>אירוע ${esc(b.bookingNumber)}</title>
 <style>${fontFaces()}${CSS}</style></head><body>
 <div class="head">${logo ? `<img class="logo" src="${esc(logo)}" alt="ROYAL MOMENT">` : ""}

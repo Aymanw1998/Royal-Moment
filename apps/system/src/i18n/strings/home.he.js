@@ -9,7 +9,7 @@ const home = {
   upcoming: { title: "אירועים קרובים", empty: "אין אירועים קרובים", all: "לכל האירועים" },
   error: "לא הצלחנו לטעון את דף הבית",
   retry: "נסו שוב",
-  status: { draft: "טיוטה", pending: "ממתינה לאישור", approved: "מאושרת", completed: "הושלמה", cancelled: "בוטלה" },
+  status: { draft: "טיוטה", approved: "מאושרת", completed: "הושלמה", cancelled: "בוטלה" },
   calendar: {
     label: "לוח שנה",
     prev: "החודש הקודם",

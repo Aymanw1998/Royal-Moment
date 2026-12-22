@@ -131,7 +131,7 @@ export default function BookingForm({ id = null }) {
     if (input.pricing.hallPrice === null) return fail(Object.assign(new Error("יש להזין מחיר אולם תקין"), { field: "pricing.hallPrice" }));
     setBusy(true);
     try {
-      const status = locked ? booking.status : draft ? "draft" : booking?.status === "approved" ? "approved" : "pending";
+      const status = locked ? booking.status : draft ? "draft" : "approved";
       const result = await saveBooking(id, { ...input, ...(id ? { status, baseVersion: booking.updatedAt } : { draft, requestId }) });
       setUnsavedChanges(false);
       navigate(bookingPath(result.booking), { replace: true });
@@ -160,7 +160,6 @@ export default function BookingForm({ id = null }) {
             onChange={(e) => { const startTime = e.target.value; const { endTime } = values.event;
               update("event", { ...values.event, startTime, endTime: !endTime || endTime <= startTime ? hourAfter(startTime) : endTime }); }} />
           <Field label="שעת סיום *" type="time" disabled={locked} {...field("event", "endTime")} />
-          <Field label="הערות מיוחדות" {...field("event", "specialNotes")} />
         </div></section>
         {kinds.map((k) => <Lines key={k} title={sections[k]} lines={values[k]} catalog={context[k]} locked={locked} change={(rows) => update(k, rows)} />)}
         <fieldset disabled={locked} className={s.card}><h2>מחיר ומע״מ</h2><div className={s.grid}>
@@ -177,7 +176,7 @@ export default function BookingForm({ id = null }) {
       <aside className={s.card}><h2>סיכום כספי</h2>
         {totals && <Summary summary={totals.summary} />}
         <Notice error={mathError || error} reload={load} />
-        <button className={s.primary} type="submit">{busy ? "בשמירה…" : "שמירת אירוע"}</button>
+        <button className={s.primary} type="submit">{busy ? "בשמירה…" : locked ? "שמירת אירוע" : "אישור הזמנה"}</button>
         {!locked && <button className={s.secondary} type="button" onClick={() => submit(true)}>שמירת טיוטה</button>}
       </aside>
     </ReadOnlyArea>

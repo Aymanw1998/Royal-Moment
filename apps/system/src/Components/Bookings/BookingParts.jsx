@@ -4,7 +4,7 @@ import { formatShortDate } from "../../utils/dates";
 import { bookingPath } from "../../utils/bookingPath";
 import s from "./Bookings.module.css";
 
-export const statuses = { draft: "טיוטה", pending: "ממתינה", approved: "מאושרת", completed: "הושלמה", cancelled: "בוטלה" };
+export const statuses = { draft: "טיוטה", approved: "מאושרת", completed: "הושלמה", cancelled: "בוטלה" };
 export const paid = { unpaid: "טרם שולם", partial: "שולם חלקית", paid: "שולם", refund_due: "נדרש החזר" };
 export const types = { deposit: "מקדמה", partial: "חלקי", final: "סופי", refund: "החזר" };
 // The methods offered for a new payment, in this order; older payments may

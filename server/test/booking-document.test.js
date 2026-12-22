@@ -8,7 +8,7 @@ const { documentHtml } = require("../services/bookingDocument");
 const { createBookingsRouter } = require("../Entities/Bookings/Bookings.route");
 const { withTotals } = require("../services/bookings");
 const { memoryBookings, memoryPayments, memorySlots } = require("./helpers/memoryBookings");
-const { SIGNATURE_MARK, DATE_MARK } = require("../services/signatureFields");
+const { SIGNATURE_MARK } = require("../services/signatureFields");
 
 const NOW = new Date("2026-12-21T10:00:00Z");
 const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
@@ -48,12 +48,13 @@ test("document: the sections in order, food and tables in their own tables, the 
 test("document: signed on screen shows the signature and its date; signed by hand says so with its date; unsigned leaves the cells empty, with fields to sign in the PDF", () => {
   const unsigned = documentHtml(booking(), PAYMENTS, { logo: PNG, now: NOW });
   assert.ok(!unsigned.includes('class="signature"') && !unsigned.includes("נחתם"));
-  assert.ok(unsigned.includes(`href="${SIGNATURE_MARK}"`) && unsigned.includes(`href="${DATE_MARK}"`), "marks for the fields signed in the PDF itself");
+  assert.ok(unsigned.includes(`href="${SIGNATURE_MARK}"`), "a mark for the signature field in the PDF itself");
+  assert.ok(!unsigned.includes("field date") && !unsigned.includes("/field/date"), "no date field: the date cell stays empty, to fill by pen");
   const screen = documentHtml(booking({ signature: { method: "screen", image: PNG, signerName: "דנה <לוי>", date: "2026-12-20", signedAt: "2026-12-21T16:42:00Z" } }), PAYMENTS, { logo: PNG, now: NOW });
   assert.ok(screen.includes("נחתם במסך על ידי דנה &lt;לוי&gt;"), "who signed, escaped");
   assert.ok(screen.includes(`<img class="signature" src="${PNG}"`));
   assert.ok(screen.includes("20.12.2026"), "the date chosen when signing");
-  assert.ok(!screen.includes(SIGNATURE_MARK) && !screen.includes(DATE_MARK), "signed: no fields to sign");
+  assert.ok(!screen.includes(SIGNATURE_MARK), "signed: no field to sign");
   const manual = documentHtml(booking({ signature: { method: "manual", date: "2026-12-19", signedAt: "2026-12-21T16:42:00Z" } }), PAYMENTS, { logo: PNG, now: NOW });
   assert.ok(manual.includes("נחתם ידנית על מסמך מודפס") && manual.includes("19.12.2026"));
   assert.ok(!manual.includes('class="signature"') && !manual.includes(SIGNATURE_MARK));
@@ -125,7 +126,7 @@ test("signature: by hand or on screen, with a date (not after today); the image 
     const screen = await call("POST", "/" + b.id + "/signature", { method: "screen", image: PNG, date: "2026-12-21", accepted: true, signerName: " דנה לוי " });
     assert.equal(screen.status, 200);
     assert.deepEqual(screen.body.booking.signature, { method: "screen", date: "2026-12-21", signerName: "דנה לוי", signedAt: NOW.toISOString(), signedBy: "u1" }, "no image");
-    const status = await call("PUT", "/" + b.id + "/status", { status: "approved" });
+    const status = await call("PUT", "/" + b.id + "/status", { status: "draft" });
     assert.ok(status.body.booking.signature, "a status change keeps it");
     const edited = await call("PUT", "/" + b.id, { event: { ...b.event, endTime: "23:30" } });
     assert.equal(edited.status, 200);

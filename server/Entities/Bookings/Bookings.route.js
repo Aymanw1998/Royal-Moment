@@ -142,7 +142,7 @@ function createBookingsRouter(deps) {
       const config = await settings.get();
       const checked = normalizeBooking(req.body, { draft, settings: config, now: now() });
       if (!checked.ok) invalid(checked.field, checked.message);
-      const doc = { ...checked.value, requestId, status: draft ? "draft" : "pending" };
+      const doc = { ...checked.value, requestId, status: draft ? "draft" : "approved" };
       return reserve(doc, () => insert(req, res, doc));
     });
   }));
@@ -274,9 +274,10 @@ function mountBookings() {
 
 async function prepareBookings() {
   await Promise.all([ensureSlotIndexes(), BookingModelDef.ensureIndexes(), PaymentModelDef.ensureIndexes()]);
-  require("node-cron").schedule("*/15 * * * *", () =>
-    completeFinished({ model: BookingModelDef, holderOf, notify: notifyChange })
-      .catch((err) => require("../../middleware/logger").logWithSource("Bookings.complete", err)), { noOverlap: true });
+  const complete = () => completeFinished({ model: BookingModelDef, holderOf, notify: notifyChange })
+    .catch((err) => require("../../middleware/logger").logWithSource("Bookings.complete", err));
+  complete(); // at start too: old pending events become approved at once
+  require("node-cron").schedule("*/15 * * * *", complete, { noOverlap: true });
 }
 
 module.exports = { createBookingsRouter, mountBookings, prepareBookings };

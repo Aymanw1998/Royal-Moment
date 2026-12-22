@@ -110,10 +110,9 @@ export default function BookingView() {
       {!action && <div className={s.actions}>
         <Link className={s.primary} to={bookingPath(b, "/edit")}>עריכה</Link>
         <button className={s.secondary} disabled={busy} onClick={() => start({})}>{cancelled ? "רישום החזר" : "רישום תשלום"}</button>
-        {b.status !== "completed" && <select aria-label="שינוי סטטוס" disabled={busy} value="" onChange={(e) => { if (e.target.value) run("put", "/status", { status: e.target.value }); }}>
-          <option value="">{cancelled ? "שחזור ביטול" : "שינוי סטטוס"}</option>
-          {["draft","pending","approved"].filter((status) => status !== b.status).map((status) => <option key={status} value={status}>{statuses[status]}</option>)}
-        </select>}
+        {/* Only approved or draft: one button to the other (both after a cancellation). */}
+        {b.status !== "completed" && b.status !== "approved" && <button className={s.primary} disabled={busy} onClick={() => run("put", "/status", { status: "approved" })}>אישור הזמנה</button>}
+        {b.status !== "completed" && b.status !== "draft" && <button className={s.secondary} disabled={busy} onClick={() => run("put", "/status", { status: "draft" })}>העברה לטיוטה</button>}
         <button className={s.secondary} onClick={() => start({ document: true })}>מסמך (לחתימת לקוח)</button>
         {!cancelled && b.status !== "completed" && <button className={s.secondary} onClick={() => start({ cancel: true })}>ביטול אירוע</button>}
         <button className={s.danger} disabled={busy} onClick={remove}>מחיקה</button>
@@ -151,7 +150,6 @@ export default function BookingView() {
           <Detail label="תאריך">{event.date && formatShortDate(event.date)}</Detail>
           <Detail label="שעת התחלה"><bdi>{event.startTime}</bdi></Detail>
           <Detail label="שעת סיום"><bdi>{event.endTime}</bdi></Detail>
-          <Detail label="הערות מיוחדות">{event.specialNotes}</Detail>
         </div></section>
         {Object.entries(sections).map(([k, title]) => b[k]?.length ? <section key={k} className={s.card}><h2>{title}</h2>
           {b[k].map((l, i) => <div key={i} className={s.viewLine}>

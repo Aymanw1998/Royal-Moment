@@ -3,8 +3,10 @@
 const { computeBooking, paidOf, paymentStatusOf, DISCOUNT_TYPES } = require("../../shared/bookingMath");
 const { israelNow, addDays, eventStart, eventEnd, stamp } = require("../utils/israelTime");
 
+// "pending" is no longer a status: old ones still hold their time until the
+// completion job turns them into approved (they are shown approved meanwhile).
 const TAKES_TIME = ["draft", "pending", "approved"];
-const STATUSES = ["draft", "pending", "approved", "completed", "cancelled"];
+const STATUSES = ["draft", "approved", "completed", "cancelled"];
 const LINE_KINDS = ["foodItems", "tables", "extras"];
 const MAX_LINES = 200;
 const MAX_SHORT = 200;
@@ -115,7 +117,6 @@ function normalizeBooking(body = {}, { draft = false, settings = {}, now = null,
     const event = {
       typeId: type ? type.id : "", typeName: type ? type.name : "",
       date: e.date, startTime: e.startTime, endTime: e.endTime,
-      specialNotes: text("event.specialNotes", e.specialNotes, { label: "ההערות המיוחדות", max: MAX_TEXT }),
     };
 
     const value = { customer, event, pricing: pricingOf(body.pricing, settings) };
@@ -200,16 +201,19 @@ function toClient(doc, now = new Date()) {
     rest.signature = { method, date: date || israelNow(new Date(signedAt)).date, ...(signerName ? { signerName } : {}), signedAt, signedBy };
   }
   else delete rest.signature;
-  return { id: String(_id), ...rest, pastDate: ["draft", "pending"].includes(doc.status) && hasEnded(doc.event, now) };
+  const status = doc.status === "pending" ? "approved" : doc.status;
+  return { id: String(_id), ...rest, status, pastDate: status === "draft" && hasEnded(doc.event, now) };
 }
 
 // The job: approved bookings whose end passed become completed. Nothing else.
 async function completeFinished({ model, now = () => new Date(), holderOf = async () => null, notify = () => {} }) {
   let done = 0;
   for (const b of await model.list()) {
-    if (b.status !== "approved" || !hasEnded(b.event, now())) continue;
+    // A pending one (no longer a status) becomes approved, or completed if it has ended.
+    const ended = hasEnded(b.event, now());
+    if (!(b.status === "pending" || (b.status === "approved" && ended))) continue;
     if (await holderOf(`booking:${b._id}`, null)) continue; // someone is editing it: next run
-    const saved = await model.replace(b._id, b, { status: "completed", completedAt: now(), updatedAt: new Date(Math.max(now().getTime(), new Date(b.updatedAt || 0).getTime() + 1)) });
+    const saved = await model.replace(b._id, b, { ...(ended ? { status: "completed", completedAt: now() } : { status: "approved" }), updatedAt: new Date(Math.max(now().getTime(), new Date(b.updatedAt || 0).getTime() + 1)) });
     if (saved) { done += 1; try { notify("booking", String(b._id)); } catch { /* best effort */ } }
   }
   return done;

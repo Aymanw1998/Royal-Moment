@@ -60,9 +60,9 @@ test("overlaps: a later end than start on the next day; touching ends do not ove
   assert.equal(overlaps(ev("2026-12-24", "20:00", "23:00"), ev("2026-12-23", "20:00", "23:00")), false);
 });
 
-test("status transitions: draft/pending/approved freely, all to cancelled, cancelled back, never to completed by hand", () => {
+test("status transitions: draft and approved only (no pending), both to cancelled, cancelled back, never to completed by hand", () => {
   for (const [from, to, ok] of [
-    ["draft", "pending", true], ["pending", "approved", true], ["approved", "draft", true],
+    ["draft", "approved", true], ["approved", "draft", true], ["draft", "pending", false], ["approved", "pending", false], ["cancelled", "pending", false],
     ["approved", "cancelled", true], ["cancelled", "approved", true], ["cancelled", "draft", true],
     ["approved", "completed", false], ["completed", "approved", false], ["completed", "cancelled", false],
   ]) assert.equal(canTransition(from, to), ok, `${from}→${to}`);
@@ -75,6 +75,8 @@ test("normalize: a draft needs name, phone, date and times; a booking needs the 
   assert.equal(noGuests.ok, true, "a booking is saved without a guest count");
   const sent = normalizeBooking(full(), { draft: false, settings: SETTINGS });
   assert.equal("guests" in sent.value.event, false, "a guest count sent anyway is not kept");
+  const special = normalizeBooking({ ...full(), event: { ...full().event, specialNotes: "כניסה מהצד" } }, { draft: false, settings: SETTINGS });
+  assert.equal("specialNotes" in special.value.event, false, "no special notes");
   for (const [path, value] of [["customer.fullName", ""], ["customer.phone", "12"], ["event.date", "2026-13-01"], ["event.startTime", "25:00"], ["event.typeId", "nope"]]) {
     const body = JSON.parse(JSON.stringify(full()));
     const [a, b] = path.split(".");
@@ -95,7 +97,7 @@ test("create: number, type name, settings snapshot, computed summary; text store
     assert.equal(res.status, 201);
     const b = res.body.booking;
     assert.equal(b.bookingNumber, 482913);
-    assert.equal(b.status, "pending");
+    assert.equal(b.status, "approved", "not a draft: approved at once");
     assert.equal(b.event.typeName, "חתונה");
     assert.deepEqual(b.pricing, { hallPrice: 0, discountType: "none", discountValue: 0, vatIncluded: true, vatRate: 18 });
     assert.equal(b.terms, undefined, "no fixed texts from the settings");
@@ -193,7 +195,7 @@ test("a completed or cancelled booking: items, prices, date and times are locked
   } finally { server.close(); }
 });
 
-test("status: changes between draft/pending/approved; a draft must be complete to leave draft; never to completed by hand", async () => {
+test("status: changes between draft and approved; a draft must be complete to leave draft; never to completed by hand", async () => {
   const { server, call } = await startApp();
   try {
     const d = (await create(call, { draft: true, customer: { fullName: "דנה", phone: "0501234567" }, event: { date: "2026-12-28", startTime: "19:00", endTime: "23:00" } })).body.booking;
@@ -201,7 +203,9 @@ test("status: changes between draft/pending/approved; a draft must be complete t
     const incomplete = await call("PUT", `/${d.id}/status`, { status: "approved" });
     assert.equal(incomplete.status, 400); assert.equal(incomplete.body.field, "event.typeId");
     const b = (await create(call, full())).body.booking;
+    assert.equal((await call("PUT", `/${b.id}/status`, { status: "draft" })).body.booking.status, "draft");
     assert.equal((await call("PUT", `/${b.id}/status`, { status: "approved" })).body.booking.status, "approved");
+    assert.equal((await call("PUT", `/${b.id}/status`, { status: "pending" })).status, 409, "no pending");
     const done = await call("PUT", `/${b.id}/status`, { status: "completed" });
     assert.equal(done.status, 409); assert.equal(done.body.code, "BAD_STATUS");
   } finally { server.close(); }
@@ -355,17 +359,20 @@ test("get: a booking can also be read by its booking number (the screens' addres
   } finally { server.close(); }
 });
 
-test("the completion job: approved bookings whose end passed become completed; nothing else changes", async () => {
-  const { completeFinished } = require("../services/bookings");
+test("the completion job: a pending booking becomes approved; approved ones whose end passed become completed; nothing else changes", async () => {
+  const { completeFinished, toClient } = require("../services/bookings");
+  assert.equal(toClient({ _id: "x", status: "pending", event: {} }).status, "approved", "an old pending one is shown approved");
   const bookings = memoryBookings([
     { bookingNumber: 1, status: "approved", event: { date: "2026-12-20", startTime: "19:00", endTime: "23:00" } },
     { bookingNumber: 2, status: "approved", event: { date: "2026-12-21", startTime: "08:00", endTime: "02:00" } },
     { bookingNumber: 3, status: "pending", event: { date: "2026-12-19", startTime: "19:00", endTime: "23:00" } },
     { bookingNumber: 4, status: "approved", event: { date: "2026-12-20", startTime: "22:00", endTime: "11:30" } },
+    { bookingNumber: 5, status: "pending", event: { date: "2027-01-10", startTime: "19:00", endTime: "23:00" } },
+    { bookingNumber: 6, status: "draft", event: { date: "2026-12-19", startTime: "19:00", endTime: "23:00" } },
   ]);
   const count = await completeFinished({ model: bookings, now: () => NOW, holderOf: async () => null, notify: () => {} });
-  assert.equal(count, 2);
-  assert.deepEqual(bookings.docs.map((d) => d.status), ["completed", "approved", "pending", "completed"]);
+  assert.equal(count, 4);
+  assert.deepEqual(bookings.docs.map((d) => d.status), ["completed", "approved", "completed", "completed", "approved", "draft"]);
 });
 
 const payment = { paymentDate: "2026-12-20", type: "deposit", method: "cash", amount: 15000 };

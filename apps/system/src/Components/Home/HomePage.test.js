@@ -15,8 +15,8 @@ const DASHBOARD = {
   month: "2026-12",
   today: "2026-12-21",
   cards: { eventsThisMonth: 4, upcomingEvents: 3, incomeThisMonth: 1250000, openBalances: 830050 },
-  calendar: [item("a", "2026-12-21", "19:00", "משפחת כהן"), item("b", "2026-12-24", "18:00", "משפחת לוי", "pending")],
-  upcoming: [item("a", "2026-12-21", "19:00", "משפחת כהן"), item("b", "2026-12-24", "18:00", "משפחת לוי", "pending")],
+  calendar: [item("a", "2026-12-21", "19:00", "משפחת כהן"), item("b", "2026-12-24", "18:00", "משפחת לוי", "draft")],
+  upcoming: [item("a", "2026-12-21", "19:00", "משפחת כהן"), item("b", "2026-12-24", "18:00", "משפחת לוי", "draft")],
 };
 
 let view;
@@ -62,7 +62,8 @@ test("choosing a day replaces the upcoming events with its own; choosing it agai
   await click(q("[data-date='2026-12-24'] button"));
   expect(panel().textContent).toContain("אירועים ב-24.12.2026");
   expect(panel().textContent).toContain("משפחת לוי");
-  expect(panel().textContent).toContain("ממתינה לאישור");
+  expect(panel().textContent).toContain("טיוטה");
+  expect(require("../../i18n/strings/home.he").default.status.pending).toBeUndefined();
   expect(panel().textContent).not.toContain("משפחת כהן");
   await click(q("[data-date='2026-12-24'] button"));
   expect(panel().textContent).toContain("אירועים קרובים");
