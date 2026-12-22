@@ -30,11 +30,11 @@ export default function MonthCalendar({ month, events = [], today, selected, onS
       <header className={styles.top}>
         <div className={styles.nav}>
           <button type="button" className={styles.arrow} aria-label={t("home.calendar.prev")} onClick={() => onMonthChange(shiftMonth(month, -1))}>
-            <span aria-hidden="true">›</span>
+            <span aria-hidden="true">{">"}</span>
           </button>
           <h2 className={styles.title} aria-label={monthTitle(month)}>{title}</h2>
           <button type="button" className={styles.arrow} aria-label={t("home.calendar.next")} onClick={() => onMonthChange(shiftMonth(month, 1))}>
-            <span aria-hidden="true">‹</span>
+            <span aria-hidden="true">{"<"}</span>
           </button>
         </div>
         <div className={styles.tools}>
