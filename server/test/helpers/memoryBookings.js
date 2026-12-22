@@ -1,4 +1,4 @@
-// In-memory stand-ins with the same contracts as Booking.model, Payment.model
+// In-memory stand-ins with the same contracts as booking.model, payment.model
 // and dateSlots: unique bookingNumber/requestId, compare-and-set on updatedAt.
 let seq = 0;
 const oid = () => (++seq).toString(16).padStart(24, "0");

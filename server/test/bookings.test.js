@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const http = require("node:http");
 const test = require("node:test");
 const express = require("express");
-const { createBookingsRouter } = require("../Entities/Bookings/Bookings.route");
+const { createBookingsRouter } = require("../Entities/Bookings/bookings.route");
 const { normalizeBooking, overlaps, canTransition } = require("../services/bookings");
 const { memoryBookings, memoryPayments, memorySlots } = require("./helpers/memoryBookings");
 

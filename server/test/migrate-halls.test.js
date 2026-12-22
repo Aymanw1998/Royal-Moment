@@ -6,7 +6,6 @@ const { migrateHalls, HALL_COLLECTIONS, OLD_INDEXES } = require("../services/mig
 const { memoryApi } = require("./helpers/memoryApi");
 const { memoryHalls } = require("./helpers/memoryHalls");
 const { memoryUsers } = require("./helpers/memoryUsers");
-const { createBookingModel } = require("../Entities/Bookings/Booking.model");
 
 test("the first hall gets every record from before halls, once", async () => {
   const db = memoryApi();
@@ -27,7 +26,7 @@ test("the first hall gets every record from before halls, once", async () => {
   for (const name of HALL_COLLECTIONS) {
     for (const doc of db.collections.get(name) || []) assert.equal(doc.hallId, hallId, `${name} stamped`);
   }
-  assert.equal((await createBookingModel(db).forHall(hallId).list()).length, 2);
+  assert.equal(db.collections.get("bookings").filter((d) => d.hallId === hallId).length, 2);
   assert.equal(db.collections.get("settings").find((d) => d.key === "business").hallPrice, 5000);
   assert.deepEqual(users.docs.find((u) => u._id === "old"), { _id: "old", firstName: "ותיק", active: true, hallId, role: "employee" });
   assert.equal("hallId" in users.docs.find((u) => u._id === "r"), false, "root belongs to no hall");

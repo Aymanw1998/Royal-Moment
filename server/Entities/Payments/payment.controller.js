@@ -1,5 +1,6 @@
+// The payments of a booking: the input check, and list, add, change, delete.
 const { isDate } = require("../../services/bookings");
-const { route, refuse, invalid } = require("../Bookings/bookingWrites");
+const { route, refuse, invalid } = require("../../middleware/refusal");
 const { PAYMENT_METHODS, OLD_PAYMENT_METHODS } = require("../../services/businessSettings");
 
 function paymentInput(body, booking, old) {
@@ -18,12 +19,13 @@ function paymentInput(body, booking, old) {
 const paymentView = ({ _id, ...rest }) => ({ ...rest, id: String(_id) });
 const paymentList = (rows) => rows.map(paymentView).sort((a, b) => a.paymentNumber - b.paymentNumber);
 
-function mountPayments(router, payments, { write, load, save, tell, now, alert = { paymentAdded: () => {} } }) {
-  const path = "/:id/payments";
-  router.get(path, route(async (req, res) => {
+// payments: one hall's payments; the booking controller's operations (its
+// safe writes, so a payment and its booking's totals change together).
+function createPaymentController(payments, { write, load, save, tell, now, alert = { paymentAdded: () => {} } }) {
+  const list = route(async (req, res) => {
     const booking = await load(req.params.id);
     res.json({ ok: true, payments: paymentList(await payments.listFor(booking._id)) });
-  }));
+  });
 
   // The booking lease spans both writes. Undo the payment if the booking version changed.
   const change = write(async (req, res, current, rows) => {
@@ -58,8 +60,7 @@ function mountPayments(router, payments, { write, load, save, tell, now, alert =
     if (adding) alert.paymentAdded(current, payment, req.actor.id);
     res.status(adding ? 201 : 200).json({ ok: true, booking, payment: payment && paymentView(payment) });
   });
-  router.post(path, change);
-  router.put(path + "/:pid", change);
-  router.delete(path + "/:pid", change);
+  // Add (POST), change (PUT) or delete (DELETE) one payment.
+  return { list, add: change, update: change, remove: change };
 }
-module.exports = { mountPayments, paymentList };
+module.exports = { createPaymentController, paymentInput, paymentList, paymentView };

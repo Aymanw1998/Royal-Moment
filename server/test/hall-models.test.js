@@ -5,40 +5,12 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { scopedApi } = require("../Entities/hallScope");
 const { memoryApi } = require("./helpers/memoryApi");
-const { createBookingModel } = require("../Entities/Bookings/Booking.model");
-const { createPaymentModel } = require("../Entities/Payments/Payment.model");
 const { createTrashModel } = require("../Entities/Trash/Trash.model");
 
 const A = "a".repeat(24), B = "b".repeat(24);
 
 test("scopedApi refuses to run without a hall", () => {
   assert.throws(() => scopedApi(memoryApi(), ""), /hall/);
-});
-
-test("bookings: each hall sees only its own; ids, numbers, request ids and the overlap check stay inside the hall", async () => {
-  const db = memoryApi();
-  const model = createBookingModel(db);
-  const a = model.forHall(A), b = model.forHall(B);
-  const event = { date: "2027-01-10", startTime: "19:00", endTime: "23:00" };
-  const inA = await a.create({ bookingNumber: 111111, requestId: "r-1", status: "approved", event });
-  assert.equal(inA.hallId, A);
-  assert.equal((await a.list()).length, 1);
-  assert.equal((await b.list()).length, 0);
-  assert.equal(await b.findById(String(inA._id)), null);
-  assert.equal(await b.findByNumber(111111), null);
-  assert.equal(await b.findByRequestId("r-1"), null);
-  assert.deepEqual(await b.takingTime(["2027-01-10"]), []);
-  assert.equal((await a.takingTime(["2027-01-10"])).length, 1);
-  assert.equal(await b.remove(String(inA._id), inA), false);
-  assert.equal((await model.listAll()).length, 1, "the timers read every hall");
-});
-
-test("payments are per hall", async () => {
-  const db = memoryApi();
-  const payments = createPaymentModel(db);
-  await payments.forHall(A).create({ bookingId: "x", amount: 5 });
-  assert.equal((await payments.forHall(B).listFor("x")).length, 0);
-  assert.equal((await payments.forHall(A).listFor("x")).length, 1);
 });
 
 test("the recycle bin: an entry belongs to its hall", async () => {

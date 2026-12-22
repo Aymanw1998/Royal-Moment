@@ -92,8 +92,8 @@ function hallAlerts() {
       push: require("../utils/push").push,
       users: require("../Entities/Users/user.model").UserModelDef,
       halls: require("../Entities/Halls/hall.model").HallModelDef,
-      bookings: require("../Entities/Bookings/Booking.model").BookingModelDef,
-      payments: require("../Entities/Payments/Payment.model").PaymentModelDef,
+      bookings: require("../Entities/Bookings/booking.model").BookingModelDef,
+      payments: require("../Entities/Payments/payment.model").PaymentModelDef,
       settings: async (hallId) => normalizeSettings(await SettingsModelDef.forHall(hallId).get()).value,
       db: require("../Entities/api"),
     });

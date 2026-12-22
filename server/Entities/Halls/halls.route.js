@@ -48,7 +48,7 @@ function mountHalls(deps = {}) {
   const loadActor = require("../../middleware/loadActor");
   const {
     halls = require("./hall.model").HallModelDef, users = require("../Users/user.model").UserModelDef,
-    bookings = require("../Bookings/Booking.model").BookingModelDef, protect = loadActor.protect,
+    bookings = require("../Bookings/booking.model").BookingModelDef, protect = loadActor.protect,
     requireRoot = loadActor.requireRoot, notify = require("../../services/liveHub").notifyChange,
   } = deps;
   return createHallsRouter({ halls, users, bookings, protect, requireRoot, notify });

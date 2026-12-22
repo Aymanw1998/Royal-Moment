@@ -29,8 +29,8 @@ function createDashboardRouter({ bookings, payments, protect: signedIn, now = ()
 function mountDashboard(deps = {}) {
   const { perHall } = require("../perHall");
   const {
-    protect: signedIn = protectHall, bookings = require("../Bookings/Booking.model").BookingModelDef,
-    payments = require("../Payments/Payment.model").PaymentModelDef, now,
+    protect: signedIn = protectHall, bookings = require("../Bookings/booking.model").BookingModelDef,
+    payments = require("../Payments/payment.model").PaymentModelDef, now,
   } = deps;
   const routers = perHall((hallId) => createDashboardRouter({ bookings: bookings.forHall(hallId), payments: payments.forHall(hallId), protect: [], ...(now ? { now } : {}) }));
   const router = express.Router();

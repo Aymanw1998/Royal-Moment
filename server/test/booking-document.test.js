@@ -5,7 +5,7 @@ const http = require("node:http");
 const test = require("node:test");
 const express = require("express");
 const { documentHtml } = require("../services/bookingDocument");
-const { createBookingsRouter } = require("../Entities/Bookings/Bookings.route");
+const { createBookingsRouter } = require("../Entities/Bookings/bookings.route");
 const { withTotals } = require("../services/bookings");
 const { memoryBookings, memoryPayments, memorySlots } = require("./helpers/memoryBookings");
 const { SIGNATURE_MARK } = require("../services/signatureFields");
@@ -188,7 +188,7 @@ test("signature: a cancelled event is not signed", async () => {
 });
 
 test("the PDF's logo: the hall's own, else the system's - for every hall, not only the first", async () => {
-  const { hallLogoFor } = require("../Entities/Bookings/Bookings.route");
+  const { hallLogoFor } = require("../Entities/Bookings/bookings.route");
   const halls = { findById: async (id) => ({ own: { logoExt: "png" }, plain: { logoExt: "" }, first: { legacyLogo: true } })[id] || null };
   const logos = { dataUrl: async (id, ext) => `data:own-${id}.${ext}` };
   const logoOf = hallLogoFor({ halls, logos, systemLogo: async () => "data:system" });

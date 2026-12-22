@@ -142,7 +142,7 @@ function createApp() {
   const { mountCatalog } = require('./Entities/Catalog/catalog.route');
   const { FoodItemModel, TableModel } = require('./Entities/Catalog/catalog.model');
   app.use('/api/food-items', mountCatalog('food-item', FoodItemModel));
-  app.use('/api/bookings', require('./Entities/Bookings/Bookings.route').mountBookings());
+  app.use('/api/bookings', require('./Entities/Bookings/bookings.route').mountBookings());
   app.use('/api/tables', mountCatalog('table', TableModel));
   app.use('/api/me', require('./Entities/Me/Me.route'));
   app.use('/api/hall', require('./Entities/Halls/halls.route').mountHall());
@@ -187,7 +187,7 @@ async function start() {
       },
     });
   }
-  await require('./Entities/Bookings/Bookings.route').prepareBookings();
+  await require('./Entities/Bookings/bookings.route').prepareBookings();
   const httpServer = http.createServer(createApp());
   const PORT = process.env.PORT || 5001;
   await new Promise((resolve) => httpServer.listen(PORT, '0.0.0.0', resolve));
