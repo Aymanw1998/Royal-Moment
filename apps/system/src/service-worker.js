@@ -4,7 +4,7 @@ import { precacheAndRoute, createHandlerBoundToURL } from "workbox-precaching";
 import { registerRoute, NavigationRoute } from "workbox-routing";
 import { NetworkFirst } from "workbox-strategies";
 import { ExpirationPlugin } from "workbox-expiration";
-import { shouldCache } from "./pwa/shouldCache";
+import { cacheableRequest } from "./pwa/shouldCache";
 import { freshNavigation } from "./pwa/freshNavigation";
 
 const API_CACHE = "royal-moment-api";
@@ -27,7 +27,7 @@ registerRoute(
   ({ url, request }) =>
     url.origin === self.location.origin &&
     !String(request.headers.get("Accept") || "").includes("text/event-stream") &&
-    shouldCache(url.href, request.method),
+    cacheableRequest(request),
   new NetworkFirst({
     cacheName: API_CACHE,
     networkTimeoutSeconds: 4,

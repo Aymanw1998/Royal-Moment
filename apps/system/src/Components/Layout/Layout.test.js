@@ -33,6 +33,12 @@ const open = async (path = "/settings") => {
 beforeEach(() => { window.localStorage.clear(); window.localStorage.setItem("user_name", "דנה כהן"); jest.clearAllMocks(); getAlerts.mockResolvedValue({ upcoming: [], unpaid: [] }); });
 afterEach(async () => { await view.unmount(); });
 
+test("root before choosing a hall gets no bell (the alerts are a hall's)", async () => {
+  window.localStorage.setItem("user_root", "1");
+  await open("/settings");
+  expect(getAlerts).not.toHaveBeenCalled();
+});
+
 test("the menu: the logo and the pages with the current one marked; sign-out is in the top bar, next to the user", async () => {
   const q = await open("/settings");
   const nav = q("nav[aria-label='תפריט ראשי']");

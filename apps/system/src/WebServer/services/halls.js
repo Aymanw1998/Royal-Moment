@@ -25,9 +25,12 @@ export const saveHall = async (details) => (await call(() => api.put("/hall", de
 export const uploadLogo = async (file) => (await call(() => api.put("/hall/logo", file, { headers: { "Content-Type": file.type } }))).hall;
 export const removeLogo = async () => (await call(() => api.delete("/hall/logo"))).hall;
 // The logo for an <img>: it needs the sign-in, so it comes as a blob URL ("" when there is none).
-export async function logoUrl(version) {
+// The address names the hall and the version: two halls' first logos are both
+// version 1, and the browser keeps a logo by its address.
+export async function logoUrl(hall) {
   try {
-    const { data } = await api.get(`/hall/logo?v=${encodeURIComponent(version || 0)}`, { responseType: "blob" });
+    const query = `h=${encodeURIComponent(hall?.id || "")}&v=${encodeURIComponent(hall?.logoVersion || 0)}`;
+    const { data } = await api.get(`/hall/logo?${query}`, { responseType: "blob" });
     return URL.createObjectURL(data);
   } catch {
     return "";

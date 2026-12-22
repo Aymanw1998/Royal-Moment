@@ -7,6 +7,7 @@ import { dropDevicePush, unsubscribeDevice } from "../../../pwa/pushOptIn";
 import { applyAppearance, clearStorageKeepingAppearance } from "../../../appearance/appearance";
 import { isConnectionFailure } from "../../utils/authNetwork";
 import { markSignOutPending, signOutReached } from "../../../utils/pendingSignOut";
+import { hallChoice } from "../../../utils/hallChoice";
 
 function startSession({ accessToken, accessExpMs, user }) {
   // A new session never starts on top of the previous person's cached data.
@@ -71,6 +72,7 @@ export async function logout() {
   clearAccessRefresh();
   setAuthTokens(null);
   clearStorageKeepingAppearance();
+  hallChoice.leave(); // the next one signed in on this tab starts with no hall
   if (!reached) markSignOutPending();
   localStorage.setItem("LOGOUT_BROADCAST", String(Date.now()));
   window.location.assign("/login");

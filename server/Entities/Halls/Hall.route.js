@@ -67,7 +67,7 @@ function createHallRouter({ halls, logos, protect, notify = () => {} }) {
     const hall = await halls.findById(req.hallId);
     const buffer = hall?.logoExt ? await logos.read(req.hallId, hall.logoExt) : null;
     if (!buffer) return res.status(404).json(NO_LOGO);
-    res.set({ "Content-Type": LOGO_TYPES[hall.logoExt], "Cache-Control": "private, max-age=31536000", "X-Content-Type-Options": "nosniff" });
+    res.set({ "Content-Type": LOGO_TYPES[hall.logoExt], "Cache-Control": "private, max-age=31536000", Vary: "X-Hall-Id, Authorization", "X-Content-Type-Options": "nosniff" });
     return res.send(buffer);
   }));
 

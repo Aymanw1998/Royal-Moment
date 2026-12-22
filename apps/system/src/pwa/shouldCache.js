@@ -9,7 +9,17 @@ const NEVER = [
   /^\/api\/locks(\/|$)/i, // a lock's holder must always be read live
   /^\/api\/push(\/|$)/i, // the phone notifications switch must always be read live
   /\/documents\/[^/]+\/download$/i,
+  /^\/api\/hall(\/|$)/i, // the hall's details and logo: always the hall's own, read live
 ];
+
+// The service worker's rule. A request that names a hall (X-Hall-Id: root's)
+// is never kept: the cache is by address only, and root may have two halls
+// open in two tabs. A hall's own users have one hall, and every sign-in and
+// sign-out empties the cache.
+export function cacheableRequest(request) {
+  if (request?.headers?.get?.("X-Hall-Id")) return false;
+  return shouldCache(request?.url, request?.method);
+}
 
 export function shouldCache(url, method) {
   if (String(method || "").toUpperCase() !== "GET") return false;

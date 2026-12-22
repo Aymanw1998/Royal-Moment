@@ -13,7 +13,8 @@ import { hallChoice } from '../../utils/hallChoice';
 
 export const API_BASE_URL = '/api';
 // The server's answers that the session is over: sign in again.
-const SESSION_GONE = ['NO_TOKEN', 'TOKEN_INVALID', 'USER_NOT_FOUND', 'SESSION_ENDED', 'REFRESH_INVALID'];
+// HALL_INACTIVE: root deactivated the user's hall.
+const SESSION_GONE = ['NO_TOKEN', 'TOKEN_INVALID', 'USER_NOT_FOUND', 'SESSION_ENDED', 'REFRESH_INVALID', 'HALL_INACTIVE'];
 
 // Every refresh in the app goes through here, so overlapping callers share one
 // request instead of racing the server's rotating refresh cookie. A sign-out
@@ -134,6 +135,14 @@ api.interceptors.response.use(
       }
     }
 
+    // The hall root chose is gone (removed or a restored database): forget it
+    // and send the request again without it (the halls list still works).
+    if (status === 404 && code === 'HALL_NOT_FOUND' && hallChoice.get() && !original.__hallRetry) {
+      hallChoice.leave();
+      original.__hallRetry = true;
+      if (original.headers) delete original.headers['X-Hall-Id'];
+      return api.request(original);
+    }
     if (status === 401 && SESSION_GONE.includes(code)) hardResetToLogin();
     return Promise.reject(error);
   }

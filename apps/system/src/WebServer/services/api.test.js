@@ -126,3 +126,23 @@ test('concurrent expired requests share refresh and retry with the renewed token
   expect(localStorage.getItem('accessToken')).toBe('renewed-token');
   expect(window.location.assign).not.toHaveBeenCalled();
 });
+
+test('a deactivated hall ends the session (spec: open sessions end on their next request)', async () => {
+  api.defaults.adapter = (config) => rejectRequest(config, 401, 'HALL_INACTIVE');
+  await expect(api.get('/bookings')).rejects.toBeTruthy();
+  expect(window.location.assign).toHaveBeenCalledWith('/login');
+});
+
+test("a hall root chose that no longer exists is forgotten and the request goes again without it", async () => {
+  const { hallChoice } = require('../../utils/hallChoice');
+  hallChoice.enter('a'.repeat(24), 'old');
+  const seen = [];
+  api.defaults.adapter = (config) => {
+    seen.push(config.headers['X-Hall-Id'] || '');
+    if (config.headers['X-Hall-Id']) return rejectRequest(config, 404, 'HALL_NOT_FOUND');
+    return Promise.resolve({ data: { ok: true }, status: 200, statusText: 'OK', headers: {}, config });
+  };
+  await expect(api.get('/halls')).resolves.toMatchObject({ data: { ok: true } });
+  expect(seen).toEqual(['a'.repeat(24), '']);
+  expect(hallChoice.get()).toBe('');
+});

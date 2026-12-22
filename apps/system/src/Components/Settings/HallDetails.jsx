@@ -39,13 +39,14 @@ export default function HallDetails({ onDirty = () => {} }) {
   }, []);
   // The preview follows the hall's logo version; the blob URL is freed when it changes.
   const version = hall?.hasLogo ? hall.logoVersion : null;
+  const hallId = hall?.id || "";
   useEffect(() => {
     let live = true;
     let url = "";
     if (version === null) { setLogo(""); return undefined; }
-    logoUrl(version).then((u) => { url = u; if (live) setLogo(u); });
+    logoUrl({ id: hallId, logoVersion: version }).then((u) => { url = u; if (live) setLogo(u); });
     return () => { live = false; if (url && url.startsWith("blob:") && URL.revokeObjectURL) URL.revokeObjectURL(url); };
-  }, [version]);
+  }, [version, hallId]);
 
   const dirty = Boolean(hall && values) && JSON.stringify(values) !== JSON.stringify(pick(hall));
   useEffect(() => { report.current(dirty); }, [dirty]);

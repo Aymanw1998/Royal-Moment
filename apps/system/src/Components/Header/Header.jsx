@@ -25,7 +25,7 @@ function useHallBrand(hallId) {
       if (!hallId) { setBrand({ name: '', logo: '' }); return; }
       try {
         const hall = await getHall();
-        const next = hall?.hasLogo ? await logoUrl(hall.logoVersion) : '';
+        const next = hall?.hasLogo ? await logoUrl(hall) : '';
         if (!live) return;
         if (url && url.startsWith('blob:')) URL.revokeObjectURL?.(url);
         url = next;
@@ -55,7 +55,7 @@ export default function Header({ menuOpen = false, onOpenMenu }) {
   const [name, setName] = useState(getStoredUserName);
   const [leaving, setLeaving] = useState(false);
   const { pathname } = useLocation();
-  const { hallId } = useSessionRole();
+  const { root, hallId } = useSessionRole();
   const brand = useHallBrand(hallId);
   // A page with unsaved edits asks first.
   const signOut = async () => {
@@ -78,7 +78,7 @@ export default function Header({ menuOpen = false, onOpenMenu }) {
       {brand.name && <span className={styles.hallName}>{brand.name}</span>}
       <span className={styles.date}><span className={styles.dateLong}>{formatToday(new Date())}</span>
         <span className={styles.dateShort}>{formatShortToday(new Date())}</span></span>
-      <AlertsBell />
+      {!(root && !hallId) && <AlertsBell />}
       <span className={styles.user}>
         <span className={styles.greeting}>{name ? t('common.greeting', { name }) : t('common.appName')}</span>
         <span className={styles.avatar} aria-hidden="true"><Icon name="user" size={18} /></span>

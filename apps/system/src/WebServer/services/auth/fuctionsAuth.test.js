@@ -61,8 +61,10 @@ test("a refused login throws the server's answer", async () => {
 test("logout unsubscribes this device, tells the server, clears the device and opens /login", async () => {
   window.localStorage.setItem("rm.appearance", JSON.stringify({ preset: "black-gold" }));
   window.localStorage.setItem("user_tz", "1");
+  window.sessionStorage.setItem("hall_choice", JSON.stringify({ id: "a1", name: "אולם" }));
   api.post.mockResolvedValue({ status: 200, data: { ok: true } });
   await auth.logout();
+  expect(window.sessionStorage.getItem("hall_choice")).toBeNull(); // the next one signed in starts with no hall
   expect(unsubscribeDevice).toHaveBeenCalled();
   expect(api.post).toHaveBeenCalledWith("/auth/logout", {});
   expect(setAuthTokens).toHaveBeenCalledWith(null);

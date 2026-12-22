@@ -27,7 +27,7 @@ const choose = async (input, file) => {
 beforeEach(() => {
   jest.resetAllMocks();
   getHall.mockResolvedValue(HALL);
-  logoUrl.mockImplementation(async (v) => `blob:logo-${v}`);
+  logoUrl.mockImplementation(async (h) => `blob:logo-${h.logoVersion}`);
 });
 afterEach(async () => { await view.unmount(); });
 
