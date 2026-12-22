@@ -18,7 +18,7 @@ const { createRecycleBin } = require("../services/recycleBin");
 const { mountBookings } = require("../Entities/Bookings/bookings.route");
 const { mountCatalog } = require("../Entities/Catalog/catalog.route");
 const { mountSettings } = require("../Entities/Settings/settings.route");
-const { mountDashboard } = require("../Entities/Dashboard/Dashboard.route");
+const { mountDashboard } = require("../Entities/Dashboard/dashboard.route");
 const { mountTrash } = require("../Entities/Trash/trash.route");
 
 const A = "a".repeat(24), B = "b".repeat(24);

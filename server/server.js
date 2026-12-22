@@ -138,13 +138,13 @@ function createApp() {
   app.use('/api/push', require('./Entities/Push/push.route'));
   app.use('/api/users', require('./Entities/Users/users.route'));
   app.use('/api/settings', require('./Entities/Settings/settings.route').mountSettings());
-  app.use('/api/dashboard', require('./Entities/Dashboard/Dashboard.route').mountDashboard());
+  app.use('/api/dashboard', require('./Entities/Dashboard/dashboard.route').mountDashboard());
   const { mountCatalog } = require('./Entities/Catalog/catalog.route');
   const { FoodItemModel, TableModel } = require('./Entities/Catalog/catalog.model');
   app.use('/api/food-items', mountCatalog('food-item', FoodItemModel));
   app.use('/api/bookings', require('./Entities/Bookings/bookings.route').mountBookings());
   app.use('/api/tables', mountCatalog('table', TableModel));
-  app.use('/api/me', require('./Entities/Me/Me.route'));
+  app.use('/api/me', require('./Entities/Me/me.route'));
   app.use('/api/hall', require('./Entities/Halls/halls.route').mountHall());
   app.use('/api/halls', require('./Entities/Halls/halls.route').mountHalls());
   app.use('/api', (req, res) => res.status(404).json({ ok: false, code: 'NOT_FOUND', message: 'הכתובת לא נמצאה' }));

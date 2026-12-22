@@ -1,10 +1,10 @@
-// services/dashboard + /api/dashboard: the home page's numbers, calendar and upcoming events.
+// The dashboard (dashboard.controller) + /api/dashboard: the home page's numbers, calendar and upcoming events.
 const assert = require("node:assert/strict");
 const http = require("node:http");
 const test = require("node:test");
 const express = require("express");
-const { buildDashboard } = require("../services/dashboard");
-const { createDashboardRouter } = require("../Entities/Dashboard/Dashboard.route");
+const { buildDashboard } = require("../Entities/Dashboard/dashboard.controller");
+const { createDashboardRouter } = require("../Entities/Dashboard/dashboard.route");
 
 // 2026-12-21 12:00 in Israel.
 const NOW = new Date("2026-12-21T10:00:00Z");

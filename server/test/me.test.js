@@ -7,7 +7,7 @@ const express = require("express");
 process.env.JWT_ACCESS_SECRET = "test-access-secret";
 process.env.JWT_REFRESH_SECRET = "test-refresh-secret";
 
-const { createMeRouter } = require("../Entities/Me/Me.route");
+const { createMeRouter } = require("../Entities/Me/me.route");
 const { requireAuth } = require("../middleware/authMiddleware");
 const { createLoadActor } = require("../middleware/loadActor");
 const { testHalls } = require("./helpers/testHall");
