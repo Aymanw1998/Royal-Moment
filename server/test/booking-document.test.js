@@ -43,7 +43,11 @@ test("document: one table for everything (design A inside C): a gold heading row
   assert.ok(html.includes("14.01.2027") && html.includes("ביט") && html.includes("מקדמה"));
   assert.ok(html.includes("אין להכניס אוכל מבחוץ"));
   assert.ok(html.includes("<th>תאריך</th><td>14.01.2027</td>"), "a cell for each");
-  assert.ok(html.includes("<th>שעת התחלה</th><td class=\"n\">19:00</td><th>שעת סיום</th><td class=\"n\">23:00</td>"));
+  // Every detail sits at the right of its own cell, beside its label (not pushed to the far side).
+  assert.ok(html.includes("<th>שעת התחלה</th><td class=\"v\">19:00</td><th>שעת סיום</th><td class=\"v\">23:00</td>"));
+  assert.ok(html.includes("<th>טלפון</th><td class=\"v\">0501234567</td>"));
+  assert.ok(/body\{[^}]*font-size:12\.5pt/.test(html), "large enough to read on paper");
+  assert.ok(html.includes(".v{direction:ltr;text-align:right}"));
   const empty = documentHtml(booking({ terms: {} }), PAYMENTS, { logo: PNG, now: NOW });
   assert.ok(empty.includes('<td colspan="4" class="notes">אין</td>'), "no notes: אין");
   assert.ok(!html.includes("תוספות"), "no extras table when there are none");

@@ -43,13 +43,13 @@ function fontFaces() {
 }
 
 const CSS = `@page{size:A4;margin:14mm 12mm 16mm}
-*{box-sizing:border-box}body{margin:0;font-family:Heebo,Arial,sans-serif;color:#302820;font-size:11pt;direction:rtl}
+*{box-sizing:border-box}body{margin:0;font-family:Heebo,Arial,sans-serif;color:#302820;font-size:12.5pt;line-height:1.45;direction:rtl}
 .head{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #D5B36D;padding-bottom:8px;margin-bottom:12px}
-.logo{height:60px}.head .hall{flex:1;margin:0 12px;font-size:10pt;color:#302820}.head .meta{text-align:left;color:#756B60;font-size:10pt}.head h1{margin:0;font-size:15pt;font-weight:500;color:#302820}
+.logo{height:72px}.head .hall{flex:1;margin:0 12px;font-size:11pt;color:#302820}.head .meta{text-align:left;color:#756B60;font-size:11pt}.head h1{margin:0;font-size:18pt;font-weight:500;color:#302820}
 table{width:100%;border-collapse:collapse;table-layout:fixed}tr{break-inside:avoid}
-th,td{border:0;border-bottom:1px solid #EFE6D8;padding:3px 8px;text-align:right;font-weight:400;vertical-align:top;overflow-wrap:anywhere}
-th{background:#fff;color:#756B60;font-size:9.5pt}.band td{background:#FAF6EF;color:#302820;font-weight:500;border-bottom:0;border-right:4px solid #D5B36D;break-after:avoid}.sub td{color:#96702F;font-weight:500}
-.n{text-align:left;white-space:nowrap;direction:ltr}.total td{font-weight:500;font-size:12pt;border-top:2px solid #302820}.due{color:#96702F}
+th,td{border:0;border-bottom:1px solid #EFE6D8;padding:5px 8px;text-align:right;font-weight:400;vertical-align:top;overflow-wrap:anywhere}
+th{background:#fff;color:#756B60;font-size:11pt}.band td{background:#FAF6EF;color:#302820;font-weight:500;border-bottom:0;border-right:4px solid #D5B36D;break-after:avoid}.sub td{color:#96702F;font-weight:500}
+.n{text-align:left;white-space:nowrap;direction:ltr}.v{direction:ltr;text-align:right}.total td{font-weight:500;font-size:14pt;border-top:2px solid #302820}.due{color:#96702F}
 .mut{color:#756B60}.notes{white-space:pre-wrap}.sign{table-layout:auto;margin-top:12px}.sign td{border:1px solid #E6D9C5}.sign td{height:64px;vertical-align:bottom;width:50%}
 .signature{max-height:60px;max-width:100%;display:block}
 .hand{font-weight:600}
@@ -98,9 +98,9 @@ function documentHtml(booking, payments = [], { logo = "", now = new Date(), hal
 <div class="meta"><h1>הזמנת אירוע ${esc(b.bookingNumber)}</h1>הופק ${made.date}</div></div>
 <table>
 ${band("פרטי לקוח ואירוע")}
-<tr><th>לקוח</th><td>${esc(c.fullName)}</td><th>טלפון</th><td class="n">${esc(phones)}</td></tr>
+<tr><th>לקוח</th><td>${esc(c.fullName)}</td><th>טלפון</th><td class="v">${esc(phones)}</td></tr>
 <tr><th>סוג אירוע</th><td>${esc(e.typeName)}</td><th>תאריך</th><td>${day(e.date)}</td></tr>
-<tr><th>שעת התחלה</th><td class="n">${esc(e.startTime)}</td><th>שעת סיום</th><td class="n">${esc(e.endTime)}</td></tr>
+<tr><th>שעת התחלה</th><td class="v">${esc(e.startTime)}</td><th>שעת סיום</th><td class="v">${esc(e.endTime)}</td></tr>
 ${band("אולם")}<tr><td colspan="3">מחיר אולם</td><td class="n">${money(s.hallTotal)}</td></tr>
 <tr class="sub"><td colspan="3">סה"כ אולם</td><td class="n">${money(s.hallTotal)}</td></tr>
 ${lineRows("תפריט אוכל", lines.foodItems)}${lineRows("סוגי שולחנות", lines.tables)}${lineRows("תוספות", lines.extras)}

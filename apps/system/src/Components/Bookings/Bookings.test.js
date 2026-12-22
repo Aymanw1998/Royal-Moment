@@ -9,7 +9,10 @@ jest.mock("../../locks/useLiveRefresh", () => jest.fn());
 jest.mock("../../WebServer/services/settings", () => ({ getSettings: async () => ({
   vat: { rate: 18, included: true }, hallPrice: 500000, eventTypes: [{ id: "brit", name: "ברית" }],
 }) }));
-jest.mock("../../WebServer/services/catalog", () => ({ catalogApi: () => ({ list: async () => [] }) }));
+const mockCatalog = { "/food-items": [], "/tables": [] };
+jest.mock("../../WebServer/services/catalog", () => ({ catalogApi: (base) => ({ list: async () => mockCatalog[base] || [] }) }));
+jest.mock("../../ALERT/SystemToasts", () => ({ toast: { success: jest.fn(), warn: jest.fn(), error: jest.fn(), info: jest.fn() } }));
+const { toast } = require("../../ALERT/SystemToasts");
 jest.mock("../../WebServer/services/bookings", () => ({ saveBooking: jest.fn(), getBooking: jest.fn(), bookingAction: jest.fn(), getBookingDocument: jest.fn(), listBookings: jest.fn() }));
 const { saveBooking, getBooking, bookingAction, getBookingDocument, listBookings } = require("../../WebServer/services/bookings");
 const BookingForm = require("./BookingForm").default;
@@ -31,7 +34,26 @@ const open = async (path) => {
   </Routes><Where /></MemoryRouter>);
   await settle();
 };
-afterEach(async () => { await view.unmount(); jest.clearAllMocks(); });
+afterEach(async () => { await view.unmount(); jest.clearAllMocks(); mockCatalog["/food-items"] = []; mockCatalog["/tables"] = []; });
+
+test("picking a dish or a table already chosen says so in a pop-up and adds no second row", async () => {
+  mockCatalog["/food-items"] = [{ id: "f1", description: "בשר", unitPrice: 20000 }];
+  mockCatalog["/tables"] = [{ id: "t1", description: "שולחן מרובע", unitPrice: 1000 }];
+  await open("/bookings/new?date=2030-04-01");
+  const pickers = () => [...view.container.querySelectorAll("select")].filter((el) => el.querySelector('option[value="f1"], option[value="t1"]'));
+  const { act } = require("react");
+  const pick = async (sel, value) => { await act(async () => { sel.value = value; sel.dispatchEvent(new Event("change", { bubbles: true })); }); };
+  const rows = () => [...view.container.querySelectorAll("input")].filter((el) => ["בשר", "שולחן מרובע"].includes(el.value)).length;
+  await pick(pickers()[0], "f1");
+  await pick(pickers()[1], "t1");
+  expect(rows()).toBe(2);
+  expect(toast.warn).not.toHaveBeenCalled();
+  await pick(pickers()[0], "f1");
+  expect(toast.warn).toHaveBeenLastCalledWith("«בשר» כבר נבחר. אפשר לשנות את הכמות בשורה שלו");
+  await pick(pickers()[1], "t1");
+  expect(toast.warn).toHaveBeenLastCalledWith("«שולחן מרובע» כבר נבחר. אפשר לשנות את הכמות בשורה שלו");
+  expect(rows()).toBe(2);
+});
 
 test("prefills a calendar date, updates totals in agorot, links to a conflict and retries the same request", async () => {
   await open("/bookings/new?date=2030-04-01");
@@ -187,7 +209,7 @@ test("the document for the customer to sign: no print button; open the PDF; sign
   getBookingDocument.mockResolvedValue({ blob: new Blob(["%PDF"], { type: "application/pdf" }), fieldsMissing: false });
   await press("פתיחת PDF");
   expect(getBookingDocument).toHaveBeenCalledWith("a".repeat(24));
-  expect(tab.location).toBe("blob:doc");
+  expect(tab.location).toBe("blob:doc#view=FitH"); // fits the width: the same size every time
   opened.mockRestore();
 
   const ctx = { beginPath: jest.fn(), moveTo: jest.fn(), lineTo: jest.fn(), stroke: jest.fn(), clearRect: jest.fn(), lineWidth: 0, lineCap: "", strokeStyle: "" };

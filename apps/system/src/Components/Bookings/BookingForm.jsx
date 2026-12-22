@@ -13,6 +13,7 @@ import useReloadOnUnblock from "../../locks/useReloadOnUnblock";
 import ReadOnlyArea from "../../locks/ReadOnlyArea";
 import { Field, Notice, Summary, sections, terms, discounts } from "./BookingParts";
 import { bookingPath } from "../../utils/bookingPath";
+import { toast } from "../../ALERT/SystemToasts";
 import s from "./Bookings.module.css";
 import { todayIL } from "../../utils/dates";
 
@@ -68,7 +69,13 @@ function Lines({ title, lines, catalog, change, locked }) {
     <div className={s.head}><h2>{title}</h2>
       <button type="button" className={s.secondary} onClick={() => add()}>＋ שורה</button></div>
     {catalog && <Field label={"בחירה מהקטלוג · " + title} value="" options={{ "": "בחירת פריט", ...Object.fromEntries(catalog.map((c) => [c.id, c.description + " · " + formatMoney(c.unitPrice)])) }}
-      onChange={(e) => { if (e.target.value) add(catalog.find((item) => item.id === e.target.value)); }} />}
+      onChange={(e) => {
+        const item = catalog.find((entry) => entry.id === e.target.value);
+        if (!item) return;
+        // Chosen already: one row per item; its quantity is changed in that row.
+        if (lines.some((line) => line.catalogId === item.id)) return toast.warn(`«${item.description}» כבר נבחר. אפשר לשנות את הכמות בשורה שלו`);
+        add(item);
+      }} />}
     {lines.map((line, index) => {
       const field = (key) => ({ value: line[key], onChange: (e) => change(lines.map((l, i) => i === index ? { ...l, [key]: e.target.value } : l)) });
       return <div className={s.line} key={index}>

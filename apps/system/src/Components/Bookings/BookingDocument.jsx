@@ -104,7 +104,8 @@ export default function BookingDocument({ booking, run, busy, close, error, relo
       const { blob, fieldsMissing } = await getBookingDocument(booking.id);
       setNoFields(fieldsMissing);
       const url = URL.createObjectURL(blob);
-      if (tab) tab.location = url;
+      if (tab) tab.location = url + "#view=FitH"; // fitted to the width, not the viewer's own guess
+
       else {
         const link = document.createElement("a");
         link.href = url;
