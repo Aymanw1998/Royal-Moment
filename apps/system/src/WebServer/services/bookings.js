@@ -22,8 +22,5 @@ async function pdfOf(id, suffix) {
     throw serviceError(err);
   }
 }
-// The document for the customer to sign; the signed one they sent back.
+// The document for the customer to sign.
 export const getBookingDocument = (id) => pdfOf(id, "/document");
-export const getSignedPdf = (id) => pdfOf(id, "/signed-pdf");
-export const uploadSignedPdf = (id, file) => call(() =>
-  api.post(base + "/" + id + "/signed-pdf", file, { headers: { "Content-Type": "application/pdf" } }));

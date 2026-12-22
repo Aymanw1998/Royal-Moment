@@ -28,6 +28,5 @@
 @media print { .page :is(button,a,select), .page .actions, :global(#main-menu) { display: none; } .card { break-inside: avoid; box-shadow: none; } }
 .signPad { display: block; width: 100%; max-width: 600px; aspect-ratio: 3 / 1; background: #fff; border: 1px dashed var(--color-primary, #D5B36D); border-radius: var(--radius-button, 8px); touch-action: none; cursor: crosshair; }
 
-/* The file chooser sits inside its button-like label. */
-.hiddenFile { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-label.secondary { position: relative; cursor: pointer; display: inline-flex; align-items: center; }
+/* The sign form: its fields, the pad and the buttons one under the other. */
+.stack { display: grid; gap: var(--space-3); }

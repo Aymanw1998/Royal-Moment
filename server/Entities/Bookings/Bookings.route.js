@@ -2,9 +2,9 @@ const express = require("express");
 const { randomInt } = require("node:crypto");
 const { editorStamp, holderOf } = require("../../middleware/lockGuard");
 const { normalizeBooking, canTransition, lockedView, daysOf, neighbourDays, overlaps, hasEnded,
-  completeFinished, withTotals, withPayments, TAKES_TIME, isDate, signedView, signedHash } = require("../../services/bookings");
+  completeFinished, withTotals, withPayments, TAKES_TIME, isDate, signedView } = require("../../services/bookings");
+const { israelNow } = require("../../utils/israelTime");
 const { addSignatureFields } = require("../../services/signatureFields");
-const { SignedPdfModelDef } = require("./SignedPdf.model");
 const { documentHtml, logoDataUrl } = require("../../services/bookingDocument");
 const { renderReportPdf } = require("../../services/renderReportPdf");
 const { bookingWrites, route, invalid, refuse, Refusal } = require("./bookingWrites");
@@ -38,7 +38,6 @@ function pageOf(rows, query, now, view) {
   return { ok: true, page, pageSize, total: items.length, items: items.slice((page - 1) * pageSize, page * pageSize).map(view) };
 }
 
-const MAX_SIGNED_PDF = 10 * 1024 * 1024;
 const UNPAID_STATUSES = ["pending", "approved", "completed"];
 const brief = (b) => ({ id: String(b._id), bookingNumber: b.bookingNumber, customerName: b.customer?.fullName || "",
   date: b.event.date, startTime: b.event.startTime, endTime: b.event.endTime, typeName: b.event.typeName || "", status: b.status });
@@ -61,7 +60,7 @@ function alertsOf(rows, all, now) {
 
 function createBookingsRouter(deps) {
   const { model, settings, payments, protect, bin, random = () => randomInt(100000, 1000000),
-    renderPdf = renderReportPdf, logo = logoDataUrl, addFields = addSignatureFields, signedPdfs = SignedPdfModelDef } = deps;
+    renderPdf = renderReportPdf, logo = logoDataUrl, addFields = addSignatureFields } = deps;
   const router = express.Router();
   router.use(...protect);
   const operations = bookingWrites(deps);
@@ -187,8 +186,8 @@ function createBookingsRouter(deps) {
     let pdf;
     try {
       pdf = await renderPdf({ html });
-      // Not signed on screen yet: the customer can sign in the PDF itself.
-      if (!booking.signature?.image) pdf = await addFields(pdf);
+      // Not signed in the system yet: the customer can sign in the PDF itself.
+      if (!booking.signature) pdf = await addFields(pdf);
     } catch (err) {
       if (err.code === "PDF_UNAVAILABLE") refuse(503, "PDF_UNAVAILABLE", "לא ניתן להפיק PDF בשרת כרגע. פנו למי שמתחזק את המערכת");
       refuse(500, "PDF_FAILED", "הפקת המסמך נכשלה, נסו שוב");
@@ -197,35 +196,18 @@ function createBookingsRouter(deps) {
     res.send(pdf);
   }));
 
-  // The customer's signature, drawn on screen: a PNG, kept with the event.
+  // The customer signed: by hand on the printed document ("manual"), or on
+  // screen ("screen", a PNG kept with the event), on a date (today or before).
   router.post("/:id/signature", write(async (req, res, current, rows) => {
-    const { image } = req.body || {};
-    if (typeof image !== "string" || !/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(image) || image.length > 90000) {
+    const { method, image, date } = req.body || {};
+    if (!["manual", "screen"].includes(method)) invalid("method", "יש לבחור חתימה ידנית או ממוחשבת");
+    if (method === "screen" && (typeof image !== "string" || !/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(image) || image.length > 90000)) {
       invalid("image", "יש לחתום במסגרת לפני האישור");
     }
-    const signature = { image, signedAt: now().toISOString(), signedBy: req.actor.id };
+    if (!isDate(date)) invalid("date", "יש להזין תאריך חתימה תקין");
+    if (date > israelNow(now()).date) invalid("date", "תאריך החתימה לא יכול להיות אחרי היום");
+    const signature = { method, ...(method === "screen" ? { image } : {}), date, signedAt: now().toISOString(), signedBy: req.actor.id };
     res.json({ ok: true, booking: await save(req, current, { signature }, rows) });
-  }));
-
-  // The PDF the customer signed (in a PDF reader) and sent back.
-  const pdfBody = (req, res, next) => express.raw({ type: () => true, limit: MAX_SIGNED_PDF })(req, res, (err) => {
-    if (err?.type === "entity.too.large") return res.status(413).json({ ok: false, code: "TOO_LARGE", field: "file", message: "הקובץ גדול מדי. אפשר להעלות PDF עד 10MB" });
-    next(err);
-  });
-  router.post("/:id/signed-pdf", pdfBody, write(async (req, res, current, rows) => {
-    const file = req.body;
-    if (!Buffer.isBuffer(file) || file.length < 5 || file.subarray(0, 5).toString("latin1") !== "%PDF-") invalid("file", "יש לבחור קובץ PDF");
-    const uploadedAt = now().toISOString();
-    const meta = { uploadedAt, uploadedBy: req.actor.id, size: file.length, digital: file.includes("/ByteRange") };
-    await signedPdfs.create({ bookingId: String(current._id), pdf: file, ...meta });
-    res.json({ ok: true, booking: await save(req, current, { signedPdf: { ...meta, view: signedHash(current) } }, rows) });
-  }));
-  router.get("/:id/signed-pdf", route(async (req, res) => {
-    const booking = await load(req.params.id);
-    const latest = await signedPdfs.latestFor(booking._id);
-    if (!latest) refuse(404, "NO_SIGNED_PDF", "עדיין לא הועלה PDF חתום לאירוע זה");
-    res.set({ "Content-Type": "application/pdf", "Content-Disposition": `inline; filename="event-${booking.bookingNumber}-signed.pdf"`, "Cache-Control": "no-store" });
-    res.send(latest.pdf);
   }));
 
   router.post("/:id/duplicate", route(async (req, res) => {
@@ -276,7 +258,7 @@ function mountBookings() {
 }
 
 async function prepareBookings() {
-  await Promise.all([ensureSlotIndexes(), BookingModelDef.ensureIndexes(), PaymentModelDef.ensureIndexes(), SignedPdfModelDef.ensureIndexes()]);
+  await Promise.all([ensureSlotIndexes(), BookingModelDef.ensureIndexes(), PaymentModelDef.ensureIndexes()]);
   require("node-cron").schedule("*/15 * * * *", () =>
     completeFinished({ model: BookingModelDef, holderOf, notify: notifyChange })
       .catch((err) => require("../../middleware/logger").logWithSource("Bookings.complete", err)), { noOverlap: true });

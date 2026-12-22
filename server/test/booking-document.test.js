@@ -42,30 +42,26 @@ test("document: the sections in order, food and tables in their own tables, the 
   assert.ok(!html.includes("אורחים"), "no guest count");
 });
 
-test("document: signed on screen shows the signature and when; unsigned leaves the cells empty to sign by pen", () => {
+test("document: signed on screen shows the signature and its date; signed by hand says so with its date; unsigned leaves the cells empty, with fields to sign in the PDF", () => {
   const unsigned = documentHtml(booking(), PAYMENTS, { logo: PNG, now: NOW });
-  assert.ok(!unsigned.includes('class="signature"'));
+  assert.ok(!unsigned.includes('class="signature"') && !unsigned.includes("נחתם"));
   assert.ok(unsigned.includes(`href="${SIGNATURE_MARK}"`) && unsigned.includes(`href="${DATE_MARK}"`), "marks for the fields signed in the PDF itself");
-  const signed = documentHtml(booking({ signature: { image: PNG, signedAt: "2026-12-21T16:42:00Z" } }), PAYMENTS, { logo: PNG, now: NOW });
-  assert.ok(signed.includes(`<img class="signature" src="${PNG}"`));
-  assert.ok(signed.includes("21.12.2026 18:42"), "Israel time");
-  assert.ok(!signed.includes(SIGNATURE_MARK) && !signed.includes(DATE_MARK), "signed on screen: no fields to sign");
+  const screen = documentHtml(booking({ signature: { method: "screen", image: PNG, date: "2026-12-20", signedAt: "2026-12-21T16:42:00Z" } }), PAYMENTS, { logo: PNG, now: NOW });
+  assert.ok(screen.includes(`<img class="signature" src="${PNG}"`));
+  assert.ok(screen.includes("20.12.2026"), "the date chosen when signing");
+  assert.ok(!screen.includes(SIGNATURE_MARK) && !screen.includes(DATE_MARK), "signed: no fields to sign");
+  const manual = documentHtml(booking({ signature: { method: "manual", date: "2026-12-19", signedAt: "2026-12-21T16:42:00Z" } }), PAYMENTS, { logo: PNG, now: NOW });
+  assert.ok(manual.includes("נחתם ידנית על מסמך מודפס") && manual.includes("19.12.2026"));
+  assert.ok(!manual.includes('class="signature"') && !manual.includes(SIGNATURE_MARK));
 });
 
-function memorySignedPdfs() {
-  const rows = [];
-  return { rows, async create(doc) { rows.push({ ...doc, _id: String(rows.length + 1) }); return rows.at(-1); },
-    async latestFor(id) { return [...rows].reverse().find((r) => r.bookingId === String(id)) || null; } };
-}
-
 async function startApp({ renderPdf, addFields = async (pdf) => pdf } = {}) {
-  const signedPdfs = memorySignedPdfs();
   const bookings = memoryBookings();
   const router = createBookingsRouter({
     model: bookings, payments: memoryPayments(), slots: memorySlots(), bin: { async put() {}, async drop() {} },
     settings: { get: async () => ({ vat: { rate: 18, included: true }, eventTypes: [{ id: "wedding", name: "חתונה" }] }) },
     protect: [(req, res, next) => { req.actor = { id: "u1", name: "דנה" }; next(); }],
-    holderOf: async () => null, now: () => NOW, renderPdf, logo: async () => PNG, addFields, signedPdfs,
+    holderOf: async () => null, now: () => NOW, renderPdf, logo: async () => PNG, addFields,
   });
   const app = express();
   app.use(express.json());
@@ -79,13 +75,9 @@ async function startApp({ renderPdf, addFields = async (pdf) => pdf } = {}) {
     return { status: res.status, type, body: type.includes("json") ? await res.json() : Buffer.from(await res.arrayBuffer()) };
   };
   const b = (await call("POST", "", { requestId: "r1", customer: { fullName: "דנה לוי", phone: "0501234567" },
-    event: { typeId: "wedding", date: "2026-12-24", startTime: "19:00", endTime: "23:00", guests: 10 },
+    event: { typeId: "wedding", date: "2026-12-24", startTime: "19:00", endTime: "23:00" },
     foodItems: [{ description: "מנה", quantity: 10, unitPrice: 1000 }] })).body.booking;
-  const send = async (path, body, type = "application/pdf") => {
-    const res = await fetch(base + path, { method: "POST", headers: { "content-type": type }, body });
-    return { status: res.status, body: await res.json() };
-  };
-  return { server, call, send, b, signedPdfs };
+  return { server, call, b };
 }
 
 test("GET /:id/document answers the PDF; no PDF tool says so in Hebrew", async () => {
@@ -106,18 +98,26 @@ test("GET /:id/document answers the PDF; no PDF tool says so in Hebrew", async (
   } finally { off.server.close(); }
 });
 
-test("signature: saved on screen, never sent back as an image; a bad image is refused; changing the event's details removes it", async () => {
+test("signature: by hand or on screen, with a date (not after today); the image never goes back; changing the event's details removes it", async () => {
   const { server, call, b } = await startApp({ renderPdf: async () => Buffer.from("%PDF") });
   try {
-    for (const image of ["", "data:image/jpeg;base64,AAAA", "data:image/png;base64," + "A".repeat(95000), 5]) {
-      const bad = await call("POST", "/" + b.id + "/signature", { image });
-      assert.equal(bad.status, 400);
-      assert.equal(bad.body.field, "image");
+    for (const [body, field] of [
+      [{ date: "2026-12-20" }, "method"], [{ method: "pen", date: "2026-12-20" }, "method"],
+      [{ method: "screen", image: "", date: "2026-12-20" }, "image"], [{ method: "screen", image: "data:image/jpeg;base64,AAAA", date: "2026-12-20" }, "image"],
+      [{ method: "screen", image: "data:image/png;base64," + "A".repeat(95000), date: "2026-12-20" }, "image"],
+      [{ method: "manual", date: "2026-13-01" }, "date"], [{ method: "manual" }, "date"], [{ method: "manual", date: "2026-12-22" }, "date"],
+    ]) {
+      const bad = await call("POST", "/" + b.id + "/signature", body);
+      assert.equal(bad.status, 400, JSON.stringify(body));
+      assert.equal(bad.body.field, field);
+      assert.match(bad.body.message, /[א-ת]/);
     }
-    const signed = await call("POST", "/" + b.id + "/signature", { image: PNG });
-    assert.equal(signed.status, 200);
-    assert.equal(signed.body.booking.signature.signedAt, NOW.toISOString());
-    assert.equal(signed.body.booking.signature.image, undefined);
+    const manual = await call("POST", "/" + b.id + "/signature", { method: "manual", date: "2026-12-19" });
+    assert.equal(manual.status, 200);
+    assert.deepEqual(manual.body.booking.signature, { method: "manual", date: "2026-12-19", signedAt: NOW.toISOString(), signedBy: "u1" });
+    const screen = await call("POST", "/" + b.id + "/signature", { method: "screen", image: PNG, date: "2026-12-21" });
+    assert.equal(screen.status, 200);
+    assert.deepEqual(screen.body.booking.signature, { method: "screen", date: "2026-12-21", signedAt: NOW.toISOString(), signedBy: "u1" }, "no image");
     const status = await call("PUT", "/" + b.id + "/status", { status: "approved" });
     assert.ok(status.body.booking.signature, "a status change keeps it");
     const edited = await call("PUT", "/" + b.id, { event: { ...b.event, endTime: "23:30" } });
@@ -126,45 +126,23 @@ test("signature: saved on screen, never sent back as an image; a bad image is re
   } finally { server.close(); }
 });
 
-test("document: unsigned, the PDF gets the fields to sign in it; signed on screen, it does not", async () => {
+test("document: unsigned, the PDF gets the fields to sign in it; signed (by hand or on screen), it does not", async () => {
   const seen = [];
   const { server, call, b } = await startApp({ renderPdf: async () => Buffer.from("%PDF"), addFields: async (pdf) => { seen.push(pdf.toString()); return Buffer.from("%PDF with fields"); } });
   try {
-    const first = await call("GET", "/" + b.id + "/document");
-    assert.equal(first.body.toString(), "%PDF with fields");
-    await call("POST", "/" + b.id + "/signature", { image: PNG });
-    const second = await call("GET", "/" + b.id + "/document");
-    assert.equal(second.body.toString(), "%PDF");
+    assert.equal((await call("GET", "/" + b.id + "/document")).body.toString(), "%PDF with fields");
+    await call("POST", "/" + b.id + "/signature", { method: "manual", date: "2026-12-21" });
+    assert.equal((await call("GET", "/" + b.id + "/document")).body.toString(), "%PDF");
     assert.equal(seen.length, 1);
   } finally { server.close(); }
 });
 
-test("signed PDF: uploaded back to the event and downloaded; not a PDF or too big is refused in Hebrew; after an edit it is marked as signed on earlier details", async () => {
-  const { server, call, send, b, signedPdfs } = await startApp({ renderPdf: async () => Buffer.from("%PDF") });
+test("no upload of a signed PDF", async () => {
+  const { server, call, b } = await startApp({ renderPdf: async () => Buffer.from("%PDF") });
   try {
-    const none = await call("GET", "/" + b.id + "/signed-pdf");
-    assert.equal(none.status, 404);
-    assert.match(none.body.message, /[א-ת]/);
-    for (const [body, type] of [["hello", "application/pdf"], ["", "application/pdf"], [JSON.stringify({ a: 1 }), "application/json"]]) {
-      const bad = await send("/" + b.id + "/signed-pdf", body, type);
-      assert.equal(bad.status, 400, type + " " + body);
-      assert.equal(bad.body.field, "file");
-      assert.match(bad.body.message, /[א-ת]/);
-    }
-    const big = await send("/" + b.id + "/signed-pdf", Buffer.concat([Buffer.from("%PDF-"), Buffer.alloc(10 * 1024 * 1024)]));
-    assert.equal(big.status, 413);
-    assert.match(big.body.message, /[א-ת]/);
-    const file = Buffer.from("%PDF-1.7 signed /ByteRange [0 1 2 3]");
-    const up = await send("/" + b.id + "/signed-pdf", file);
-    assert.equal(up.status, 200);
-    assert.deepEqual(up.body.booking.signedPdf, { uploadedAt: NOW.toISOString(), uploadedBy: "u1", size: file.length, digital: true, current: true });
-    assert.equal(signedPdfs.rows.length, 1);
-    const back = await call("GET", "/" + b.id + "/signed-pdf");
-    assert.equal(back.status, 200);
-    assert.match(back.type, /application\/pdf/);
-    assert.deepEqual(back.body, file);
-    const edited = await call("PUT", "/" + b.id, { event: { ...b.event, endTime: "23:30" } });
-    assert.equal(edited.body.booking.signedPdf.current, false, "signed on earlier details");
-    assert.equal((await call("GET", "/" + b.id + "/signed-pdf")).status, 200, "the signed file is kept");
+    assert.equal((await call("GET", "/" + b.id + "/signed-pdf")).status, 404);
+    const up = await fetch(server.address && `http://127.0.0.1:${server.address().port}/api/bookings/${b.id}/signed-pdf`, { method: "POST", headers: { "content-type": "application/pdf" }, body: "%PDF-1.7" });
+    assert.equal(up.status, 404);
+    assert.equal(b.signedPdf, undefined);
   } finally { server.close(); }
 });

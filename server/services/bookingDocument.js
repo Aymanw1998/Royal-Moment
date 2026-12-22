@@ -46,6 +46,7 @@ th{background:#F3E8D5}caption{text-align:right;font-weight:500;color:#96702F;pad
 .n{text-align:left;white-space:nowrap;direction:ltr}.total td{background:#F3E8D5;font-weight:500}.due{color:#96702F}
 .mut{color:#756B60}.notes{white-space:pre-wrap}.sign td{height:70px;vertical-align:bottom;width:50%}
 .signature{max-height:60px;max-width:100%;display:block}
+.hand{font-weight:600}
 .field{display:block;color:transparent;text-decoration:none;height:48px}.field.date{height:24px}`;
 
 function lineTable(title, lines) {
@@ -67,11 +68,14 @@ function documentHtml(booking, payments = [], { logo = "", now = new Date() } = 
   const vat = p.vatIncluded !== false ? `מע"מ ${esc(p.vatRate || 0)}% (כלול)` : `מע"מ ${esc(p.vatRate || 0)}%`;
   const paid = [...payments].sort((a, z) => (a.paymentNumber || 0) - (z.paymentNumber || 0))
     .map((x) => `<tr><td>${esc(TYPES[x.type] || x.type)}</td><td>${esc(METHODS[x.method] || x.method)}</td><td>${day(x.paymentDate)}</td><td>${esc(x.reference)}</td><td class="n">${x.type === "refund" ? "-" : ""}${money(x.amount)}</td></tr>`).join("");
-  const signed = b.signature?.image && b.signature.signedAt ? israel(b.signature.signedAt) : null;
-  const signCell = signed
-    ? `<img class="signature" src="${esc(b.signature.image)}" alt=""><span class="mut">חתימת הלקוח (נחתם במסך)</span>`
+  // Signed in the system: on screen (the image) or by hand on paper, with its date.
+  const sig = b.signature?.signedAt ? b.signature : null;
+  const signed = sig ? (sig.date ? day(sig.date) : israel(sig.signedAt).date) : null;
+  const signCell = sig?.image && sig.method !== "manual"
+    ? `<img class="signature" src="${esc(sig.image)}" alt=""><span class="mut">חתימת הלקוח (נחתם במסך)</span>`
+    : sig ? `<span class="hand">נחתם ידנית על מסמך מודפס</span><br><span class="mut">חתימת הלקוח</span>`
     : `<a class="field" href="${SIGNATURE_MARK}">&#8203;</a><span class="mut">חתימת הלקוח</span>`;
-  const dateCell = signed ? `${signed.date} ${signed.time}<br><span class="mut">תאריך</span>` : `<a class="field date" href="${DATE_MARK}">&#8203;</a><span class="mut">תאריך</span>`;
+  const dateCell = signed ? `${signed}<br><span class="mut">תאריך</span>` : `<a class="field date" href="${DATE_MARK}">&#8203;</a><span class="mut">תאריך</span>`;
   return `<!DOCTYPE html><html lang="he" dir="rtl"><head><meta charset="utf-8"><title>אירוע ${esc(b.bookingNumber)}</title>
 <style>${fontFaces()}${CSS}</style></head><body>
 <div class="head">${logo ? `<img class="logo" src="${esc(logo)}" alt="ROYAL MOMENT">` : ""}
