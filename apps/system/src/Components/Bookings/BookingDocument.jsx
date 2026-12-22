@@ -5,6 +5,7 @@
 import { useRef, useState } from "react";
 import { getBookingDocument } from "../../WebServer/services/bookings";
 import { formatShortDate, todayIL } from "../../utils/dates";
+import { formatMoney } from "../../utils/money";
 import { Field, Notice } from "./BookingParts";
 import s from "./Bookings.module.css";
 
@@ -47,26 +48,38 @@ function SignaturePad({ canvas, onDraw }) {
   </div>;
 }
 
-function SignForm({ save, cancel, busy }) {
+// On screen, as in Tamheed: the details shown, "I confirm" ticked, the signer's name, then the signature.
+function SignForm({ booking, save, cancel, busy }) {
   const canvas = useRef(null);
   const [method, setMethod] = useState("manual");
   const [date, setDate] = useState(todayIL());
   const [drawn, setDrawn] = useState(false);
+  const [accepted, setAccepted] = useState(false);
+  const [signerName, setSignerName] = useState(booking.customer?.fullName || "");
   const [missing, setMissing] = useState(null);
+  const { event = {}, summary = {} } = booking;
   const today = todayIL();
   const confirm = () => {
     if (!date) return setMissing("יש להזין תאריך חתימה");
     if (date > today) return setMissing("תאריך החתימה לא יכול להיות אחרי היום");
+    if (method === "screen" && !accepted) return setMissing("יש לאשר את פרטי ההזמנה לפני החתימה");
+    if (method === "screen" && !signerName.trim()) return setMissing("יש להזין את שם החותם");
     if (method === "screen" && !drawn) return setMissing("יש לחתום במסגרת לפני האישור");
     setMissing(null);
-    save(method === "screen" ? { method, date, image: canvas.current.toDataURL("image/png") } : { method, date });
+    save(method === "screen" ? { method, date, accepted, signerName: signerName.trim(), image: canvas.current.toDataURL("image/png") } : { method, date });
   };
   return <div className={s.stack}>
     <div className={s.grid}>
       <Field label="סוג החתימה" options={METHODS} value={method} onChange={(e) => { setMethod(e.target.value); setDrawn(false); setMissing(null); }} />
       <Field label="תאריך החתימה" type="date" max={today} value={date} onChange={(e) => { setDate(e.target.value); setMissing(null); }} />
     </div>
-    {method === "screen" && <SignaturePad canvas={canvas} onDraw={(on) => { setDrawn(on); if (on) setMissing(null); }} />}
+    {method === "screen" && <>
+      <p className={s.details}>אירוע {booking.bookingNumber} · {booking.customer?.fullName} · {event.typeName ? event.typeName + " · " : ""}{event.date ? formatShortDate(event.date) : ""} <bdi>{event.startTime}–{event.endTime}</bdi> · סכום העסקה {formatMoney(summary.total || 0)}</p>
+      <label className={s.check}><input type="checkbox" checked={accepted} onChange={(e) => { setAccepted(e.target.checked); setMissing(null); }} />
+        קראתי את פרטי ההזמנה במסמך ואני מאשר/ת אותם</label>
+      <Field label="שם החותם" name="signerName" maxLength={100} value={signerName} onChange={(e) => { setSignerName(e.target.value); setMissing(null); }} />
+      <SignaturePad canvas={canvas} onDraw={(on) => { setDrawn(on); if (on) setMissing(null); }} />
+    </>}
     {missing && <p role="alert" className={s.fieldError}>{missing}</p>}
     <div className={s.actions}>
       <button type="button" className={s.primary} disabled={busy} onClick={confirm}>אישור חתימה</button>
@@ -105,11 +118,11 @@ export default function BookingDocument({ booking, run, busy, close, error, relo
   };
   return <section className={s.card}>
     <h2>מסמך לחתימת הלקוח</h2>
-    <p>{sig ? (sig.method === "manual" ? "נחתם ידנית בתאריך " : "נחתם במסך בתאריך ") + formatShortDate(sig.date)
+    <p>{sig ? (sig.method === "manual" ? "נחתם ידנית בתאריך " : "נחתם במסך " + (sig.signerName ? "על ידי " + sig.signerName + " " : "") + "בתאריך ") + formatShortDate(sig.date)
       : cancelled ? "האירוע בוטל, ולכן אין צורך בחתימה"
       : "טרם נחתם. אפשר להדפיס ולחתום בעט, לשלוח ללקוח את ה-PDF כדי שיחתום בתוכו, או לחתום כאן"}</p>
     {signing
-      ? <SignForm busy={busy} cancel={() => setSigning(false)} save={(body) => run("post", "/signature", body)} />
+      ? <SignForm booking={booking} busy={busy} cancel={() => setSigning(false)} save={(body) => run("post", "/signature", body)} />
       : <div className={s.actions}>
         <button type="button" className={s.primary} disabled={opening} onClick={openPdf}>{opening ? "מכין את המסמך…" : "פתיחת PDF"}</button>
         {!cancelled && <button type="button" className={s.secondary} onClick={() => setSigning(true)}>{sig ? "חתימה מחדש" : "חתימה"}</button>}

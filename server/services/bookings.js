@@ -123,7 +123,7 @@ function normalizeBooking(body = {}, { draft = false, settings = {}, now = null,
     const t = body.terms && typeof body.terms === "object" ? body.terms : null;
     if (t) {
       value.terms = {};
-      for (const [k, label] of [["internalNotes", "ההערות הפנימיות"], ["customerNotes", "ההערות ללקוח"], ["dealTerms", "תנאי העסקה"], ["paymentTerms", "תנאי התשלום"], ["cancellationTerms", "תנאי הביטול"]]) {
+      for (const [k, label] of [["notes", "ההערות"], ["dealTerms", "תנאי העסקה"], ["paymentTerms", "תנאי התשלום"], ["cancellationTerms", "תנאי הביטול"]]) {
         value.terms[k] = text(`terms.${k}`, t[k], { label, max: MAX_TEXT });
       }
     }
@@ -161,7 +161,7 @@ const signedView = (b) => JSON.stringify([
   [b.event?.typeName, b.event?.date, b.event?.startTime, b.event?.endTime],
   LINE_KINDS.map((k) => (b[k] || []).map((l) => [l.description, l.quantity, l.unitPrice])),
   [b.pricing?.hallPrice || 0, b.pricing?.discountType, b.pricing?.discountValue || 0, b.pricing?.vatIncluded, b.pricing?.vatRate],
-  b.terms?.customerNotes || "",
+  b.terms?.notes || "",
 ]);
 const lockedView = (b) => JSON.stringify({
   lines: LINE_KINDS.map((k) => (b[k] || []).map((l) => [l.description, l.quantity, l.unitPrice])),
@@ -196,8 +196,8 @@ function toClient(doc, now = new Date()) {
   if (!rest.cancellation) { delete rest.cancellation; delete rest.cancelReason; delete rest.cancelledAt; }
   // The signature image stays on the server (it goes into the document only).
   if (rest.signature?.signedAt) {
-    const { image, method = image ? "screen" : "manual", date, signedAt, signedBy = "" } = rest.signature;
-    rest.signature = { method, date: date || israelNow(new Date(signedAt)).date, signedAt, signedBy };
+    const { image, method = image ? "screen" : "manual", date, signerName, signedAt, signedBy = "" } = rest.signature;
+    rest.signature = { method, date: date || israelNow(new Date(signedAt)).date, ...(signerName ? { signerName } : {}), signedAt, signedBy };
   }
   else delete rest.signature;
   return { id: String(_id), ...rest, pastDate: ["draft", "pending"].includes(doc.status) && hasEnded(doc.event, now) };

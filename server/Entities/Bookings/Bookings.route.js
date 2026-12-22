@@ -216,14 +216,18 @@ function createBookingsRouter(deps) {
   // screen ("screen", a PNG kept with the event), on a date (today or before).
   router.post("/:id/signature", write(async (req, res, current, rows) => {
     if (current.status === "cancelled") refuse(409, "CANCELLED", "האירוע בוטל, ולכן אין צורך בחתימה");
-    const { method, image, date } = req.body || {};
+    const { method, image, date, accepted, signerName } = req.body || {};
     if (!["manual", "screen"].includes(method)) invalid("method", "יש לבחור חתימה ידנית או ממוחשבת");
     if (method === "screen" && (typeof image !== "string" || image.length > 90000 || !isPng(image))) {
       invalid("image", "יש לחתום במסגרת לפני האישור");
     }
+    // On screen, as in Tamheed: the customer confirms the details and gives their name.
+    const name = typeof signerName === "string" ? signerName.trim() : "";
+    if (method === "screen" && accepted !== true) invalid("accepted", "יש לאשר את פרטי ההזמנה לפני החתימה");
+    if (method === "screen" && (!name || name.length > 100)) invalid("signerName", "יש להזין את שם החותם (עד 100 תווים)");
     if (!isDate(date)) invalid("date", "יש להזין תאריך חתימה תקין");
     if (date > israelNow(now()).date) invalid("date", "תאריך החתימה לא יכול להיות אחרי היום");
-    const signature = { method, ...(method === "screen" ? { image } : {}), date, signedAt: now().toISOString(), signedBy: req.actor.id };
+    const signature = { method, ...(method === "screen" ? { image, signerName: name } : {}), date, signedAt: now().toISOString(), signedBy: req.actor.id };
     res.json({ ok: true, booking: await save(req, current, { signature }, rows) });
   }));
 

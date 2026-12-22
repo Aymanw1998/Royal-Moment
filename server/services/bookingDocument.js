@@ -74,7 +74,7 @@ function documentHtml(booking, payments = [], { logo = "", now = new Date() } = 
   const sig = b.signature?.signedAt ? b.signature : null;
   const signed = sig ? (sig.date ? day(sig.date) : israel(sig.signedAt).date) : null;
   const signCell = sig?.image && sig.method !== "manual"
-    ? `<img class="signature" src="${esc(sig.image)}" alt=""><span class="mut">חתימת הלקוח (נחתם במסך)</span>`
+    ? `<img class="signature" src="${esc(sig.image)}" alt=""><span class="mut">חתימת הלקוח (נחתם במסך${sig.signerName ? " על ידי " + esc(sig.signerName) : ""})</span>`
     : sig ? `<span class="hand">נחתם ידנית על מסמך מודפס</span><br><span class="mut">חתימת הלקוח</span>`
     : `<a class="field" href="${SIGNATURE_MARK}">&#8203;</a><span class="mut">חתימת הלקוח</span>`;
   const dateCell = signed ? `${signed}<br><span class="mut">תאריך</span>` : `<a class="field date" href="${DATE_MARK}">&#8203;</a><span class="mut">תאריך</span>`;
@@ -82,8 +82,8 @@ function documentHtml(booking, payments = [], { logo = "", now = new Date() } = 
 <style>${fontFaces()}${CSS}</style></head><body>
 <div class="head">${logo ? `<img class="logo" src="${esc(logo)}" alt="ROYAL MOMENT">` : ""}
 <div class="meta"><h1>הזמנת אירוע ${esc(b.bookingNumber)}</h1>הופק ${made.date}</div></div>
-<table><caption>פרטי לקוח ואירוע</caption><tr><th>לקוח</th><th>טלפון</th><th>סוג אירוע</th><th>מועד</th></tr>
-<tr><td>${esc(c.fullName)}</td><td class="n">${esc(phones)}</td><td>${esc(e.typeName)}</td><td>${day(e.date)} · <bdi dir="ltr">${esc(e.startTime)}–${esc(e.endTime)}</bdi></td></tr></table>
+<table><caption>פרטי לקוח ואירוע</caption><tr><th>לקוח</th><th>טלפון</th><th>סוג אירוע</th><th>תאריך</th><th>שעת התחלה</th><th>שעת סיום</th></tr>
+<tr><td>${esc(c.fullName)}</td><td class="n">${esc(phones)}</td><td>${esc(e.typeName)}</td><td>${day(e.date)}</td><td class="n">${esc(e.startTime)}</td><td class="n">${esc(e.endTime)}</td></tr></table>
 <table><caption>אולם</caption><tr><th>פריט</th><th class="n">סה"כ</th></tr><tr><td>מחיר אולם</td><td class="n">${money(s.hallTotal)}</td></tr></table>
 ${lineTable("תפריט אוכל", lines.foodItems)}${lineTable("סוגי שולחנות", lines.tables)}${lineTable("תוספות", lines.extras)}
 <table><caption>סיכום מחיר</caption>
@@ -94,7 +94,7 @@ ${lineTable("תפריט אוכל", lines.foodItems)}${lineTable("סוגי שול
 ${paid || `<tr><td colspan="5" class="mut">טרם נרשמו תשלומים</td></tr>`}
 <tr><td colspan="4">שולם</td><td class="n">${money(s.paidNet)}</td></tr>
 <tr class="total"><td colspan="4">יתרה לתשלום</td><td class="n due">${money(s.balance)}</td></tr></table>
-<table><caption>תנאים והערות</caption><tr><td class="notes">${esc(b.terms?.customerNotes) || '<span class="mut">—</span>'}</td></tr></table>
+<table><caption>הערות</caption><tr><td class="notes">${esc(b.terms?.notes?.trim()) || "אין"}</td></tr></table>
 <table class="sign"><tr><td>${signCell}</td><td>${dateCell}</td></tr></table>
 </body></html>`;
 }

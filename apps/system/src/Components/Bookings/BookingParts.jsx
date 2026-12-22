@@ -12,7 +12,7 @@ export const types = { deposit: "מקדמה", partial: "חלקי", final: "סו�
 export const methods = { credit: "אשראי", cash: "מזומן", transfer: "העברה בנקאית", bit: "ביט" };
 export const oldMethods = { check: "המחאה", other: "אחר" };
 export const sections = { foodItems: "תפריט אוכל", tables: "שולחנות", extras: "תוספות" };
-export const terms = { internalNotes: "הערות פנימיות", customerNotes: "הערות ללקוח" };
+export const terms = { notes: "הערות" };
 
 export function Field({ label, options, multiline, error, ...props }) {
   return <label className={s.field}>{label}

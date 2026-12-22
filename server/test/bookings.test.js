@@ -186,9 +186,9 @@ test("a completed or cancelled booking: items, prices, date and times are locked
     assert.match(items.body.message, /שהושלם או בוטל/);
     const date = await call("PUT", `/${b.id}`, { ...full({ event: { date: "2026-12-30" } }), baseVersion: b.updatedAt });
     assert.equal(date.body.code, "LOCKED_FIELDS");
-    const notes = await call("PUT", `/${b.id}`, { ...full(), root: {}, terms: { internalNotes: "שולם במזומן" }, baseVersion: b.updatedAt });
+    const notes = await call("PUT", `/${b.id}`, { ...full(), root: {}, terms: { notes: "שולם במזומן" }, baseVersion: b.updatedAt });
     assert.equal(notes.status, 200);
-    assert.equal(notes.body.booking.terms.internalNotes, "שולם במזומן");
+    assert.equal(notes.body.booking.terms.notes, "שולם במזומן");
     assert.equal(notes.body.booking.status, "completed");
   } finally { server.close(); }
 });
@@ -471,7 +471,7 @@ test("a date or start time that has passed is refused, also for a draft; an old 
     assert.equal((await create(call, at("2026-12-21", "18:00", "23:00"))).status, 201, "later today is fine");
 
     const old = bookings.docs[0];
-    const notes = await call("PUT", "/" + old._id, { ...full({ event: old.event }), baseVersion: old.updatedAt, terms: { internalNotes: "סגירת חשבון" } });
+    const notes = await call("PUT", "/" + old._id, { ...full({ event: old.event }), baseVersion: old.updatedAt, terms: { notes: "סגירת חשבון" } });
     assert.equal(notes.status, 200, "the date did not change, so it is not checked");
     const moved = await call("PUT", "/" + old._id, { ...full({ event: { ...old.event, date: "2026-12-02" } }), baseVersion: notes.body.booking.updatedAt });
     assert.equal(moved.body.field, "event.date");

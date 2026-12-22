@@ -20,7 +20,7 @@ const booking = (over = {}) => withTotals({
   tables: [{ description: "שולחן עגול", quantity: 30, unitPrice: 10000 }],
   extras: [],
   pricing: { hallPrice: 1500000, vatRate: 18, vatIncluded: true, discountType: "none", discountValue: 0 },
-  terms: { customerNotes: "אין להכניס אוכל מבחוץ", internalNotes: "סוד פנימי" },
+  terms: { notes: "אין להכניס אוכל מבחוץ" },
   ...over,
 }, [{ type: "deposit", method: "bit", paymentDate: "2026-12-21", amount: 500000 }]);
 const PAYMENTS = [{ paymentNumber: 1, type: "deposit", method: "bit", paymentDate: "2026-12-21", amount: 500000 }];
@@ -28,7 +28,7 @@ const PAYMENTS = [{ paymentNumber: 1, type: "deposit", method: "bit", paymentDat
 test("document: the sections in order, food and tables in their own tables, the logo, money and escaping", () => {
   const html = documentHtml(booking(), PAYMENTS, { logo: PNG, now: NOW });
   const at = (s) => { const i = html.indexOf(s); assert.ok(i >= 0, s); return i; };
-  const order = ["פרטי לקוח ואירוע", "מחיר אולם", "תפריט אוכל", "סוגי שולחנות", "סיכום מחיר", "תשלומים", "תנאים והערות", "חתימת הלקוח"].map(at);
+  const order = ["פרטי לקוח ואירוע", "מחיר אולם", "תפריט אוכל", "סוגי שולחנות", "סיכום מחיר", "תשלומים", "<caption>הערות</caption>", "חתימת הלקוח"].map(at);
   assert.deepEqual(order, [...order].sort((a, b) => a - b));
   assert.ok(html.includes(`<img class="logo" src="${PNG}"`));
   assert.ok(html.includes("משפחת &lt;b&gt;כהן&lt;/b&gt;"));
@@ -36,7 +36,10 @@ test("document: the sections in order, food and tables in their own tables, the 
   assert.ok(html.includes("45,000 ₪") && html.includes("3,000 ₪") && html.includes("63,000 ₪") && html.includes("58,000 ₪"));
   assert.ok(html.includes("14.01.2027") && html.includes("ביט") && html.includes("מקדמה"));
   assert.ok(html.includes("אין להכניס אוכל מבחוץ"));
-  assert.ok(!html.includes("סוד פנימי"), "internal notes stay inside");
+  assert.ok(html.includes("<th>תאריך</th><th>שעת התחלה</th><th>שעת סיום</th>"), "a cell for each");
+  assert.ok(html.includes("<td>14.01.2027</td><td class=\"n\">19:00</td><td class=\"n\">23:00</td>"));
+  const empty = documentHtml(booking({ terms: {} }), PAYMENTS, { logo: PNG, now: NOW });
+  assert.ok(empty.includes('<td class="notes">אין</td>'), "no notes: אין");
   assert.ok(!html.includes("תוספות"), "no extras table when there are none");
   assert.ok(!html.includes("<script"));
   assert.ok(!html.includes("אורחים"), "no guest count");
@@ -46,7 +49,8 @@ test("document: signed on screen shows the signature and its date; signed by han
   const unsigned = documentHtml(booking(), PAYMENTS, { logo: PNG, now: NOW });
   assert.ok(!unsigned.includes('class="signature"') && !unsigned.includes("נחתם"));
   assert.ok(unsigned.includes(`href="${SIGNATURE_MARK}"`) && unsigned.includes(`href="${DATE_MARK}"`), "marks for the fields signed in the PDF itself");
-  const screen = documentHtml(booking({ signature: { method: "screen", image: PNG, date: "2026-12-20", signedAt: "2026-12-21T16:42:00Z" } }), PAYMENTS, { logo: PNG, now: NOW });
+  const screen = documentHtml(booking({ signature: { method: "screen", image: PNG, signerName: "דנה <לוי>", date: "2026-12-20", signedAt: "2026-12-21T16:42:00Z" } }), PAYMENTS, { logo: PNG, now: NOW });
+  assert.ok(screen.includes("נחתם במסך על ידי דנה &lt;לוי&gt;"), "who signed, escaped");
   assert.ok(screen.includes(`<img class="signature" src="${PNG}"`));
   assert.ok(screen.includes("20.12.2026"), "the date chosen when signing");
   assert.ok(!screen.includes(SIGNATURE_MARK) && !screen.includes(DATE_MARK), "signed: no fields to sign");
@@ -106,6 +110,8 @@ test("signature: by hand or on screen, with a date (not after today); the image 
       [{ method: "screen", image: "", date: "2026-12-20" }, "image"], [{ method: "screen", image: "data:image/jpeg;base64,AAAA", date: "2026-12-20" }, "image"],
       [{ method: "screen", image: "data:image/png;base64," + "A".repeat(95000), date: "2026-12-20" }, "image"],
       [{ method: "screen", image: "data:image/png;base64,AAAA", date: "2026-12-20" }, "image"], [{ method: "screen", image: PNG.slice(0, 60), date: "2026-12-20" }, "image"],
+      [{ method: "screen", image: PNG, date: "2026-12-20", signerName: "דנה" }, "accepted"], [{ method: "screen", image: PNG, date: "2026-12-20", accepted: true, signerName: "  " }, "signerName"],
+      [{ method: "screen", image: PNG, date: "2026-12-20", accepted: true, signerName: "א".repeat(101) }, "signerName"],
       [{ method: "manual", date: "2026-13-01" }, "date"], [{ method: "manual" }, "date"], [{ method: "manual", date: "2026-12-22" }, "date"],
     ]) {
       const bad = await call("POST", "/" + b.id + "/signature", body);
@@ -116,9 +122,9 @@ test("signature: by hand or on screen, with a date (not after today); the image 
     const manual = await call("POST", "/" + b.id + "/signature", { method: "manual", date: "2026-12-19" });
     assert.equal(manual.status, 200);
     assert.deepEqual(manual.body.booking.signature, { method: "manual", date: "2026-12-19", signedAt: NOW.toISOString(), signedBy: "u1" });
-    const screen = await call("POST", "/" + b.id + "/signature", { method: "screen", image: PNG, date: "2026-12-21" });
+    const screen = await call("POST", "/" + b.id + "/signature", { method: "screen", image: PNG, date: "2026-12-21", accepted: true, signerName: " דנה לוי " });
     assert.equal(screen.status, 200);
-    assert.deepEqual(screen.body.booking.signature, { method: "screen", date: "2026-12-21", signedAt: NOW.toISOString(), signedBy: "u1" }, "no image");
+    assert.deepEqual(screen.body.booking.signature, { method: "screen", date: "2026-12-21", signerName: "דנה לוי", signedAt: NOW.toISOString(), signedBy: "u1" }, "no image");
     const status = await call("PUT", "/" + b.id + "/status", { status: "approved" });
     assert.ok(status.body.booking.signature, "a status change keeps it");
     const edited = await call("PUT", "/" + b.id, { event: { ...b.event, endTime: "23:30" } });

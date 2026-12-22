@@ -34,7 +34,10 @@ afterEach(async () => { await view.unmount(); jest.clearAllMocks(); });
 test("prefills a calendar date, updates totals in agorot, links to a conflict and retries the same request", async () => {
   await open("/bookings/new?date=2030-04-01");
   expect(q('[name="event.date"]').value).toBe("2030-04-01");
-  expect(q('[name="terms.customerNotes"]').value).toBe("");
+  expect(q('[name="terms.notes"]').value).toBe("");
+  expect(byText(view.container, "הערות")).toBeTruthy();
+  expect(q('[name="terms.customerNotes"]')).toBeNull();
+  expect(q('[name="terms.internalNotes"]')).toBeNull();
   expect(q('[name="terms.dealTerms"]')).toBeNull();
   await press("＋ שורה");
   await typeInto(q('input[inputmode="decimal"]'), "19.99");
@@ -200,6 +203,10 @@ test("the document for the customer to sign: no print button; open the PDF; sign
   await press("מסמך (לחתימת לקוח)");
   await press("חתימה");
   { const { act } = require("react"); const sel = q("select"); await act(async () => { sel.value = "screen"; sel.dispatchEvent(new Event("change", { bubbles: true })); }); }
+  expect(q('input[name="signerName"]').value).toBe("משפחת קודקס");
+  await press("אישור חתימה");
+  expect(q('[role="alert"]').textContent).toBe("יש לאשר את פרטי ההזמנה לפני החתימה");
+  await click(q('input[type="checkbox"]'));
   await press("אישור חתימה");
   expect(q('[role="alert"]').textContent).toBe("יש לחתום במסגרת לפני האישור");
   expect(bookingAction).not.toHaveBeenCalled();
@@ -210,7 +217,7 @@ test("the document for the customer to sign: no print button; open the PDF; sign
     await act(async () => { pad.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: x, clientY: y })); });
   }
   await press("אישור חתימה");
-  expect(bookingAction).toHaveBeenCalledWith("a".repeat(24), "post", "/signature", expect.objectContaining({ method: "screen", date: todayIL(), image: "data:image/png;base64,AAAA", baseVersion: "v1" }));
+  expect(bookingAction).toHaveBeenCalledWith("a".repeat(24), "post", "/signature", expect.objectContaining({ method: "screen", date: todayIL(), image: "data:image/png;base64,AAAA", accepted: true, signerName: "משפחת קודקס", baseVersion: "v1" }));
   jest.restoreAllMocks();
 });
 
@@ -221,10 +228,10 @@ test("a signed event says how and on what date it was signed; no upload", async 
   expect(view.container.textContent).toContain("נחתם ידנית בתאריך 19.12.2026");
   expect(view.container.textContent).toContain("חתימה מחדש");
   expect(q('input[type="file"]')).toBeNull();
-  getBooking.mockResolvedValue(stored({ signature: { method: "screen", date: "2026-12-20", signedAt: "2026-12-21T16:42:00Z" } }));
+  getBooking.mockResolvedValue(stored({ signature: { method: "screen", signerName: "דנה לוי", date: "2026-12-20", signedAt: "2026-12-21T16:42:00Z" } }));
   await open("/bookings/346880");
   await press("מסמך (לחתימת לקוח)");
-  expect(view.container.textContent).toContain("נחתם במסך בתאריך 20.12.2026");
+  expect(view.container.textContent).toContain("נחתם במסך על ידי דנה לוי בתאריך 20.12.2026");
 });
 
 test("a cancelled event: the document opens, but there is nothing to sign", async () => {
@@ -254,6 +261,7 @@ test("drawing, switching to by hand and back to on screen: the pad is empty agai
   }
   await choose("manual");
   await choose("screen");
+  await click(q('input[type="checkbox"]'));
   await press("אישור חתימה");
   expect(q('[role="alert"]').textContent).toBe("יש לחתום במסגרת לפני האישור");
   expect(bookingAction).not.toHaveBeenCalled();

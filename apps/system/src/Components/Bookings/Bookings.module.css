@@ -36,3 +36,4 @@
   .filtersToggle { display: inline-flex; width: 100%; }
   .filters:not(.open) > :not(:first-child) { display: none; }
 }
+.check { display: flex; align-items: center; gap: var(--space-2); font-weight: 600; }
