@@ -69,11 +69,29 @@ function cleanBody(req, res, next) {
   });
 }
 
+// ALLOWED_HOSTS (comma separated): the system's own addresses. A request
+// through any other one - another domain, the server's bare IP - is refused
+// with 421 and nothing else. The server itself (127.0.0.1, localhost, ::1) is
+// always let through. The Host header as received is used, never
+// X-Forwarded-Host, which a caller could set. Empty = no check (development).
+const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost', '::1']);
+const hostOf = (header) => String(header || '').trim().toLowerCase().replace(/^\[([^\]]*)\](:\d+)?$/, '$1').replace(/:\d+$/, '');
+function knownHostsOnly() {
+  const allowed = new Set(String(process.env.ALLOWED_HOSTS || '').split(',').map(hostOf).filter(Boolean));
+  if (!allowed.size) return (req, res, next) => next();
+  return (req, res, next) => {
+    const host = hostOf(req.headers.host);
+    if (allowed.has(host) || LOCAL_HOSTS.has(host)) return next();
+    res.status(421).set('Connection', 'close').type('text/plain').send('Misdirected Request');
+  };
+}
+
 function createApp() {
   const app = express();
   const origins = allowedOrigins();
   app.disable('x-powered-by');
   app.set('trust proxy', 1); // one proxy (nginx) in front
+  app.use(knownHostsOnly());
   app.use(logger);
   app.use(compress());
 
