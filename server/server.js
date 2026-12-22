@@ -134,19 +134,18 @@ function createApp() {
   app.use('/api/auth', require('./Entities/Auth/auth.route'));
   app.use('/api/live', require('./Entities/Live/live.route'));
   app.use('/api/locks', require('./Entities/Lock/lock.route'));
-  app.use('/api/trash', require('./Entities/Trash/trash.route').mountTrash());
+  app.use('/api/trash', require('./Entities/Trash/trash.route'));
   app.use('/api/push', require('./Entities/Push/push.route'));
   app.use('/api/users', require('./Entities/Users/users.route'));
-  app.use('/api/settings', require('./Entities/Settings/settings.route').mountSettings());
-  app.use('/api/dashboard', require('./Entities/Dashboard/dashboard.route').mountDashboard());
-  const { mountCatalog } = require('./Entities/Catalog/catalog.route');
-  const { FoodItemModel, TableModel } = require('./Entities/Catalog/catalog.model');
-  app.use('/api/food-items', mountCatalog('food-item', FoodItemModel));
-  app.use('/api/bookings', require('./Entities/Bookings/bookings.route').mountBookings());
-  app.use('/api/tables', mountCatalog('table', TableModel));
+  app.use('/api/settings', require('./Entities/Settings/settings.route'));
+  app.use('/api/dashboard', require('./Entities/Dashboard/dashboard.route'));
+  const { foodItemsRouter, tablesRouter } = require('./Entities/Catalog/catalog.route');
+  app.use('/api/food-items', foodItemsRouter);
+  app.use('/api/bookings', require('./Entities/Bookings/bookings.route'));
+  app.use('/api/tables', tablesRouter);
   app.use('/api/me', require('./Entities/Me/me.route'));
-  app.use('/api/hall', require('./Entities/Halls/halls.route').mountHall());
-  app.use('/api/halls', require('./Entities/Halls/halls.route').mountHalls());
+  app.use('/api/hall', require('./Entities/Halls/halls.route').hallRouter);
+  app.use('/api/halls', require('./Entities/Halls/halls.route').hallsRouter);
   app.use('/api', (req, res) => res.status(404).json({ ok: false, code: 'NOT_FOUND', message: 'הכתובת לא נמצאה' }));
 
   // errorPublisher (logs server errors) runs before errorHandler, which sends
@@ -187,7 +186,7 @@ async function start() {
       },
     });
   }
-  await require('./Entities/Bookings/bookings.route').prepareBookings();
+  await require('./Entities/Bookings/booking.controller').prepareBookings();
   const httpServer = http.createServer(createApp());
   const PORT = process.env.PORT || 5001;
   await new Promise((resolve) => httpServer.listen(PORT, '0.0.0.0', resolve));

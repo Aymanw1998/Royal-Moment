@@ -1,82 +1,41 @@
 // The signed-in live channel: tickets, the SSE stream, the bus and the
-// overlap cursor, and the fatal shutdown that ends the open streams.
+// overlap cursor, and the fatal shutdown that ends the open streams. The real
+// server on a real test database (helpers/app).
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const http = require("node:http");
 const path = require("node:path");
 const test = require("node:test");
-const express = require("express");
-
-const { createLoadActor } = require("../middleware/loadActor");
-const { testHalls, TEST_HALL } = require("./helpers/testHall");
-const { createLiveRouter } = require("../Entities/Live/live.route");
-const { LIVE_TICKET_INDEXES, LIVE_EVENT_INDEXES } = require("../Entities/Live/live.model");
+const { useApp } = require("./helpers/app");
+const { LiveEvent, LiveTicket, LiveEventModelDef, LIVE_TICKET_INDEXES, LIVE_EVENT_INDEXES } = require("../Entities/Live/live.model");
 const { createLiveBus } = require("../services/liveBus");
 const { ensureIndexes } = require("../utils/ensureIndexes");
 const { createOverlapCursor } = require("../services/overlapCursor");
+const live = require("../Entities/Live/live.controller");
+const { UserModelDef } = require("../Entities/Users/user.model");
+const { HallModelDef } = require("../Entities/Halls/hall.model");
 
-/* ---------------- in-memory stand-ins for the two collections ---------------- */
+const app = useApp(test);
 
-function ticketStore() {
-  const docs = [];
-  return {
-    docs,
-    async create(doc) { docs.push({ ...doc }); return { success: true }; },
-    async consume(ticketHash, usedAt) {
-      const doc = docs.find((d) => d.ticketHash === ticketHash && !d.usedAt);
-      if (!doc) return null;
-      doc.usedAt = usedAt;
-      return { ...doc };
-    },
-  };
+// Users A and B (and C) of one hall; the stream polls every 15 ms, pings every
+// 30 ms and reads from the beginning; clock.now is the server's time (ms).
+async function startApp({ timing = {}, clock = null } = {}) {
+  await LiveEvent.deleteMany({});
+  await LiveTicket.deleteMany({});
+  const hall = await app.hall();
+  const a = await app.user({ hallId: hall._id, role: "manager", firstName: "Aa", lastName: "Aa" });
+  const b = await app.user({ hallId: hall._id, role: "manager", firstName: "Bb", lastName: "Bb" });
+  const c = await app.user({ hallId: hall._id, role: "manager", firstName: "Cc", lastName: "Cc" });
+  for (const [key, value] of Object.entries({ pollMs: 15, pingMs: 30, startAt: 0, ...timing })) app.swap(live.timing, key, value);
+  if (clock) app.swap(require("../utils/clock"), "now", () => new Date(clock.now));
+  const bus = createLiveBus({ model: LiveEventModelDef, now: () => new Date(clock ? clock.now : Date.now()) });
+  return { hall, a, b, c, bus };
 }
 
-function eventStore() {
-  const docs = [];
-  let next = 1;
-  return {
-    docs,
-    async create(doc) { const saved = { _id: String(next++).padStart(6, "0"), ...doc }; docs.push(saved); return { success: true, result: saved }; },
-    // Like the model: rows with at >= from, in (at, _id) order.
-    async since(recipientId, from, limit) {
-      return docs
-        .filter((d) => d.recipientId === recipientId && new Date(d.at).getTime() >= new Date(from).getTime())
-        .sort((a, b) => new Date(a.at) - new Date(b.at) || (a._id < b._id ? -1 : 1))
-        .slice(0, limit);
-    },
-  };
-}
-
-async function startApp({ users, clock = { now: Date.now() }, options = {}, halls = testHalls() }) {
-  const tickets = ticketStore();
-  const events = eventStore();
-  const bus = createLiveBus({ model: events, now: () => new Date(clock.now) });
-  const findById = async (id) => { const u = Object.values(users).find((x) => x._id === id); return u ? { hallId: TEST_HALL, role: "manager", ...u } : null; };
-  const loadActor = createLoadActor({ users: { findById }, halls });
-  const requireAuth = (req, res, next) => {
-    const tz = req.headers["x-tz"];
-    if (!tz) return res.status(401).json({ code: "NO_TOKEN" });
-    req.user = { id: users[tz]?._id || "nobody", cv: 0 };
-    return next();
-  };
-  const app = express();
-  const router = createLiveRouter({
-    requireAuth, loadActor, tickets, events,
-    now: () => clock.now, pollMs: 15, pingMs: 30, startAt: () => 0, ...options,
-  });
-  app.use("/api/live", router);
-  const server = http.createServer(app);
-  await new Promise((resolve) => server.listen(0, resolve));
-  return { server, base: `http://127.0.0.1:${server.address().port}`, tickets, events, bus, clock, router };
-}
-
-async function getTicket(base, tz) {
-  const res = await fetch(`${base}/api/live/ticket`, { method: "POST", headers: { "x-tz": tz } });
-  return { status: res.status, body: await res.json() };
-}
+const getTicket = async (as) => app.call("POST", "/api/live/ticket", { as });
 
 // Reads the stream for `ms`, then disconnects. Non-200 answers come back as JSON.
-async function readStream(base, ticket, ms = 250) {
+async function readStream(ticket, ms = 250, base = app.base) {
   const controller = new AbortController();
   const res = await fetch(`${base}/api/live/stream?ticket=${encodeURIComponent(ticket)}`, { signal: controller.signal });
   if (res.status !== 200) return { status: res.status, body: await res.json() };
@@ -98,171 +57,157 @@ const parseEvents = (text) => text.split("\n\n").map((block) => {
   return event && { event: event.slice(7), data: JSON.parse(data.slice(6)) };
 }).filter(Boolean);
 
-const userA = { _id: "a".repeat(24), tz: "u-a", firstName: "Aa", lastName: "Aa", active: true, credentialVersion: 0 };
-const userB = { _id: "b".repeat(24), tz: "u-b", firstName: "Bb", lastName: "Bb", active: true, credentialVersion: 0 };
+
+
 
 /* ---------------- tickets and the stream ---------------- */
 
-test("a signed-in user gets a ticket; only its hash is stored", async () => {
-  const { server, base, tickets } = await startApp({ users: { [userA.tz]: { ...userA } } });
-  try {
-    const { status, body } = await getTicket(base, userA.tz);
-    assert.equal(status, 200);
-    assert.equal(body.ok, true);
-    assert.ok(typeof body.ticket === "string" && body.ticket.length >= 32);
-    assert.equal(tickets.docs.length, 1);
-    assert.equal("tz" in tickets.docs[0], false, "events go by user id, not ID number");
-    assert.equal(tickets.docs[0].userId, userA._id);
-    assert.equal(tickets.docs[0].cv, 0);
-    assert.ok(!JSON.stringify(tickets.docs).includes(body.ticket), "raw ticket stored");
-    assert.equal((await fetch(`${base}/api/live/ticket`, { method: "POST" })).status, 401);
-  } finally { server.close(); }
+test("a signed-in user gets a ticket; only its hash is stored", async (t) => {
+  if (!app.available(t)) return;
+  const { a, hall } = await startApp();
+  const { status, body } = await getTicket(a);
+  assert.equal(status, 200);
+  assert.equal(body.ok, true);
+  assert.ok(typeof body.ticket === "string" && body.ticket.length >= 32);
+  const docs = await LiveTicket.find({}).lean();
+  assert.equal(docs.length, 1);
+  assert.equal("tz" in docs[0], false, "events go by user id, not ID number");
+  assert.equal(docs[0].userId, a._id);
+  assert.equal(docs[0].hallId, hall._id);
+  assert.equal(docs[0].cv, 0);
+  assert.ok(!JSON.stringify(docs).includes(body.ticket), "raw ticket stored");
+  assert.equal((await app.call("POST", "/api/live/ticket")).status, 401);
 });
 
-test("a ticket works once; the second use is 401", async () => {
-  const { server, base, bus } = await startApp({ users: { [userA.tz]: { ...userA } } });
-  try {
-    await bus.publish(userA._id, "change", { action: "file_renamed" });
-    const { body } = await getTicket(base, userA.tz);
-    const first = await readStream(base, body.ticket);
-    assert.equal(first.status, 200);
-    assert.match(first.type, /text\/event-stream/);
-    assert.deepEqual(parseEvents(first.text), [{ event: "change", data: { action: "file_renamed" } }]);
-    const second = await readStream(base, body.ticket);
-    assert.equal(second.status, 401);
-    assert.equal(second.body.code, "TICKET_INVALID");
-  } finally { server.close(); }
+test("a ticket works once; the second use is 401", async (t) => {
+  if (!app.available(t)) return;
+  const { a, bus } = await startApp();
+  await bus.publish(a._id, "change", { action: "file_renamed" });
+  const { body } = await getTicket(a);
+  const first = await readStream(body.ticket);
+  assert.equal(first.status, 200);
+  assert.match(first.type, /text\/event-stream/);
+  assert.deepEqual(parseEvents(first.text), [{ event: "change", data: { action: "file_renamed" } }]);
+  const second = await readStream(body.ticket);
+  assert.equal(second.status, 401);
+  assert.equal(second.body.code, "TICKET_INVALID");
 });
 
-test("an expired ticket (61 s) is 401", async () => {
+test("an expired ticket (61 s) is 401", async (t) => {
+  if (!app.available(t)) return;
   const clock = { now: Date.UTC(2026, 9, 20, 10, 0, 0) };
-  const { server, base } = await startApp({ users: { [userA.tz]: { ...userA } }, clock });
-  try {
-    const { body } = await getTicket(base, userA.tz);
-    clock.now += 61 * 1000;
-    const res = await readStream(base, body.ticket);
-    assert.equal(res.status, 401);
-    assert.equal(res.body.code, "TICKET_INVALID");
-  } finally { server.close(); }
+  const { a } = await startApp({ clock });
+  const { body } = await getTicket(a);
+  clock.now += 61 * 1000;
+  const res = await readStream(body.ticket);
+  assert.equal(res.status, 401);
+  assert.equal(res.body.code, "TICKET_INVALID");
 });
 
-test("a missing or unknown ticket is 401", async () => {
-  const { server, base } = await startApp({ users: { [userA.tz]: { ...userA } } });
-  try {
-    assert.equal((await readStream(base, "")).status, 401);
-    assert.equal((await readStream(base, "not-a-ticket")).status, 401);
-  } finally { server.close(); }
+test("a missing or unknown ticket is 401", async (t) => {
+  if (!app.available(t)) return;
+  await startApp();
+  assert.equal((await readStream("")).status, 401);
+  assert.equal((await readStream("not-a-ticket")).status, 401);
 });
 
-test("user A's ticket never yields user B's events", async () => {
-  const users = { [userA.tz]: { ...userA }, [userB.tz]: { ...userB } };
-  const { server, base, bus } = await startApp({ users });
-  try {
-    await bus.publish(userB._id, "change", { action: "secret-b" });
-    await bus.publish(userA._id, "change", { action: "mine-a" });
-    const { body } = await getTicket(base, userA.tz);
-    const res = await readStream(base, body.ticket, 350);
-    assert.equal(res.status, 200);
-    assert.ok(!res.text.includes("secret-b"));
-    assert.deepEqual(parseEvents(res.text).map((e) => e.data.action), ["mine-a"]);
-  } finally { server.close(); }
+test("user A's ticket never yields user B's events", async (t) => {
+  if (!app.available(t)) return;
+  const { a, b, bus } = await startApp();
+  await bus.publish(b._id, "change", { action: "secret-b" });
+  await bus.publish(a._id, "change", { action: "mine-a" });
+  const { body } = await getTicket(a);
+  const res = await readStream(body.ticket, 350);
+  assert.equal(res.status, 200);
+  assert.ok(!res.text.includes("secret-b"));
+  assert.deepEqual(parseEvents(res.text).map((e) => e.data.action), ["mine-a"]);
 });
 
-test("events published while connected arrive, and a ping comment keeps the stream alive", async () => {
-  const { server, base, bus } = await startApp({ users: { [userA.tz]: { ...userA } } });
-  try {
-    const { body } = await getTicket(base, userA.tz);
-    setTimeout(() => bus.publish(userA._id, "change", { action: "later" }), 40);
-    const res = await readStream(base, body.ticket, 350);
-    assert.deepEqual(parseEvents(res.text).map((e) => e.data.action), ["later"]);
-    assert.match(res.text, /^: ping$/m);
-  } finally { server.close(); }
+test("events published while connected arrive, and a ping comment keeps the stream alive", async (t) => {
+  if (!app.available(t)) return;
+  const { a, bus } = await startApp();
+  const { body } = await getTicket(a);
+  setTimeout(() => bus.publish(a._id, "change", { action: "later" }), 40);
+  const res = await readStream(body.ticket, 350);
+  assert.deepEqual(parseEvents(res.text).map((e) => e.data.action), ["later"]);
+  assert.match(res.text, /^: ping$/m);
 });
 
-test("a disabled or deleted user's ticket is refused, and a password change ends it", async () => {
-  const c = { ...userA, _id: "c".repeat(24), tz: "u-c" };
-  const users = { [userA.tz]: { ...userA }, [userB.tz]: { ...userB }, [c.tz]: c };
-  const { server, base } = await startApp({ users });
-  try {
-    const a = (await getTicket(base, userA.tz)).body.ticket;
-    const b = (await getTicket(base, userB.tz)).body.ticket;
-    const cTicket = (await getTicket(base, c.tz)).body.ticket;
-    users[userA.tz].active = false;
-    delete users[userB.tz];
-    users[c.tz].credentialVersion = 1;
-    const disabled = await readStream(base, a);
-    assert.equal(disabled.status, 401);
-    assert.equal(disabled.body.code, "USER_NOT_FOUND");
-    const gone = await readStream(base, b);
-    assert.equal(gone.status, 401);
-    assert.equal(gone.body.code, "USER_NOT_FOUND");
-    const changed = await readStream(base, cTicket);
-    assert.equal(changed.status, 401);
-    assert.equal(changed.body.code, "SESSION_ENDED");
-    // A disabled user cannot get a ticket either.
-    assert.equal((await getTicket(base, userA.tz)).status, 401);
-  } finally { server.close(); }
+test("a disabled or deleted user's ticket is refused, and a password change ends it", async (t) => {
+  if (!app.available(t)) return;
+  const { a, b, c } = await startApp();
+  const aTicket = (await getTicket(a)).body.ticket;
+  const bTicket = (await getTicket(b)).body.ticket;
+  const cTicket = (await getTicket(c)).body.ticket;
+  await UserModelDef.update(a._id, { active: false });
+  await require("../Entities/Users/user.model").User.deleteOne({ _id: b._id });
+  await UserModelDef.update(c._id, { credentialVersion: 1 });
+  const disabled = await readStream(aTicket);
+  assert.equal(disabled.status, 401);
+  assert.equal(disabled.body.code, "USER_NOT_FOUND");
+  const gone = await readStream(bTicket);
+  assert.equal(gone.status, 401);
+  assert.equal(gone.body.code, "USER_NOT_FOUND");
+  const changed = await readStream(cTicket);
+  assert.equal(changed.status, 401);
+  assert.equal(changed.body.code, "SESSION_ENDED");
+  // A disabled user cannot get a ticket either.
+  assert.equal((await getTicket(a)).status, 401);
 });
 
-test("events whose ids arrive out of order are each delivered exactly once", async () => {
+test("events that commit late, with an earlier time, are each delivered exactly once", async (t) => {
+  if (!app.available(t)) return;
   const clock = { now: Date.UTC(2026, 9, 20, 10, 0, 0) };
-  const { server, base, bus, events } = await startApp({ users: { [userA.tz]: { ...userA } }, clock });
-  try {
-    await bus.publish(userA._id, "change", { action: "second" }); // _id 000001
-    const { body } = await getTicket(base, userA.tz);
-    // Another process commits a row with a smaller _id and an earlier "at"
-    // after this stream has already polled past it.
-    setTimeout(() => {
-      events.docs.push({ _id: "000000", recipientId: userA._id, type: "change", payload: { action: "first" }, at: new Date(clock.now - 5000) });
-      clock.now += 5000;
-    }, 60);
-    const res = await readStream(base, body.ticket, 300);
-    assert.deepEqual(parseEvents(res.text).map((e) => e.data.action), ["second", "first"]);
-  } finally { server.close(); }
+  const { a, bus } = await startApp({ clock });
+  await bus.publish(a._id, "change", { action: "second" });
+  const { body } = await getTicket(a);
+  // Another process commits a row with an earlier "at" after this stream has
+  // already polled past it.
+  setTimeout(() => {
+    LiveEventModelDef.create({ recipientId: a._id, type: "change", payload: { action: "first" }, at: new Date(clock.now - 5000) });
+    clock.now += 5000;
+  }, 60);
+  const res = await readStream(body.ticket, 300);
+  assert.deepEqual(parseEvents(res.text).map((e) => e.data.action), ["second", "first"]);
 });
 
-test("the stream re-checks the user and ends once they are disabled", async () => {
-  const users = { [userA.tz]: { ...userA } };
-  const { server, base } = await startApp({ users, options: { recheckEveryPolls: 2 } });
-  try {
-    const { body } = await getTicket(base, userA.tz);
-    setTimeout(() => { users[userA.tz].active = false; }, 40);
-    const res = await readStream(base, body.ticket, 1000);
-    assert.equal(res.ended, true, "stream still open after the user was disabled");
-  } finally { server.close(); }
+test("the stream re-checks the user and ends once they are disabled", async (t) => {
+  if (!app.available(t)) return;
+  const { a } = await startApp({ timing: { recheckEveryPolls: 2 } });
+  const { body } = await getTicket(a);
+  setTimeout(() => UserModelDef.update(a._id, { active: false }), 40);
+  const res = await readStream(body.ticket, 1000);
+  assert.equal(res.ended, true, "stream still open after the user was disabled");
 });
 
-test("the stream re-checks the user and ends once their hall is deactivated", async () => {
-  const halls = testHalls();
-  const { server, base } = await startApp({ users: { [userA.tz]: { ...userA } }, options: { recheckEveryPolls: 2 }, halls });
-  try {
-    const { body } = await getTicket(base, userA.tz);
-    setTimeout(() => { halls.docs[0].active = false; }, 40);
-    assert.equal((await readStream(base, body.ticket, 1000)).ended, true, "stream still open after the hall was deactivated");
-  } finally { server.close(); }
+test("the stream re-checks the user and ends once their hall is deactivated", async (t) => {
+  if (!app.available(t)) return;
+  const { a, hall } = await startApp({ timing: { recheckEveryPolls: 2 } });
+  const { body } = await getTicket(a);
+  setTimeout(() => HallModelDef.update(hall._id, { active: false }), 40);
+  assert.equal((await readStream(body.ticket, 1000)).ended, true, "stream still open after the hall was deactivated");
 });
 
-test("the stream re-checks the user and ends once they are deleted", async () => {
-  const users = { [userA.tz]: { ...userA } };
-  const { server, base } = await startApp({ users, options: { recheckEveryPolls: 2 } });
-  try {
-    const { body } = await getTicket(base, userA.tz);
-    setTimeout(() => { delete users[userA.tz]; }, 40);
-    assert.equal((await readStream(base, body.ticket, 1000)).ended, true);
-  } finally { server.close(); }
+test("the stream re-checks the user and ends once they are deleted", async (t) => {
+  if (!app.available(t)) return;
+  const { a } = await startApp({ timing: { recheckEveryPolls: 2 } });
+  const { body } = await getTicket(a);
+  setTimeout(() => require("../Entities/Users/user.model").User.deleteOne({ _id: a._id }).exec(), 40);
+  assert.equal((await readStream(body.ticket, 1000)).ended, true);
 });
 
-test("an active user's stream stays open across re-checks, and every stream is capped", async () => {
-  const { server, base } = await startApp({ users: { [userA.tz]: { ...userA } }, options: { recheckEveryPolls: 2 } });
-  try {
-    const open = await readStream(base, (await getTicket(base, userA.tz)).body.ticket, 200);
-    assert.equal(open.ended, false);
-  } finally { server.close(); }
-  const capped = await startApp({ users: { [userA.tz]: { ...userA } }, options: { maxStreamMs: 80 } });
-  try {
-    const res = await readStream(capped.base, (await getTicket(capped.base, userA.tz)).body.ticket, 1000);
-    assert.equal(res.ended, true, "stream not capped");
-  } finally { capped.server.close(); }
+test("an active user's stream stays open across re-checks", async (t) => {
+  if (!app.available(t)) return;
+  const { a } = await startApp({ timing: { recheckEveryPolls: 2 } });
+  const open = await readStream((await getTicket(a)).body.ticket, 200);
+  assert.equal(open.ended, false);
+});
+
+test("every stream is capped", async (t) => {
+  if (!app.available(t)) return;
+  const { a } = await startApp({ timing: { maxStreamMs: 80 } });
+  const res = await readStream((await getTicket(a)).body.ticket, 1000);
+  assert.equal(res.ended, true, "stream not capped");
 });
 
 /* ---------------- the overlap cursor ---------------- */
@@ -319,19 +264,21 @@ test("/api/events and /api/test-event are gone and server errors are not broadca
 
 /* ---------------- the bus and the indexes ---------------- */
 
-test("liveBus writes one LiveEvent per distinct recipient", async () => {
-  const events = eventStore();
+test("liveBus writes one LiveEvent per distinct recipient", async (t) => {
+  if (!app.available(t)) return;
+  await LiveEvent.deleteMany({});
   const at = new Date(Date.UTC(2026, 9, 20));
-  const bus = createLiveBus({ model: events, now: () => at });
+  const bus = createLiveBus({ model: LiveEventModelDef, now: () => at });
   await bus.publish("t1", "change", { action: "x" });
   await bus.publishToMany(["t2", "t3", "t2", "", null], "change", { action: "y" });
-  assert.deepEqual(events.docs.map(({ _id, ...d }) => d), [
+  const rows = async () => (await LiveEvent.find({}).sort({ _id: 1 }).lean()).map(({ _id, ...d }) => d);
+  assert.deepEqual(await rows(), [
     { recipientId: "t1", type: "change", payload: { action: "x" }, at },
     { recipientId: "t2", type: "change", payload: { action: "y" }, at },
     { recipientId: "t3", type: "change", payload: { action: "y" }, at },
   ]);
   await bus.publish("", "change", {});
-  assert.equal(events.docs.length, 3);
+  assert.equal((await rows()).length, 3);
 });
 
 test("ensureIndexes passes index options (TTL) through, and the live collections expire", async () => {
@@ -352,18 +299,24 @@ test("ensureIndexes passes index options (TTL) through, and the live collections
 // Loaded lazily so the rest of the file runs while the helper is missing.
 const createFatalShutdown = (opts) => require("../utils/fatalShutdown").createFatalShutdown(opts);
 
-test("endAllStreams ends every open live stream", async () => {
-  const { server, base, router } = await startApp({ users: { [userA.tz]: { ...userA } } });
-  try {
-    const { body } = await getTicket(base, userA.tz);
-    setTimeout(() => router.endAllStreams(), 60);
-    const res = await readStream(base, body.ticket, 2000);
-    assert.equal(res.ended, true, "stream still open");
-  } finally { server.closeAllConnections(); server.close(); }
+test("endAllStreams ends every open live stream", async (t) => {
+  if (!app.available(t)) return;
+  const { a } = await startApp();
+  const { body } = await getTicket(a);
+  // Called again until the stream (opening meanwhile, on a busy machine) is ended.
+  const ending = setInterval(() => require("../Entities/Live/live.route").endAllStreams(), 30);
+  const res = await readStream(body.ticket, 2000).finally(() => clearInterval(ending));
+  assert.equal(res.ended, true, "stream still open");
 });
 
-test("the fatal shutdown exits even while a live stream is open", async () => {
-  const { server, base, router } = await startApp({ users: { [userA.tz]: { ...userA } } });
+test("the fatal shutdown exits even while a live stream is open", async (t) => {
+  if (!app.available(t)) return;
+  const { a } = await startApp();
+  // A server of its own, so the shutdown can close it.
+  const server = http.createServer(require("../server").createApp());
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const router = require("../Entities/Live/live.route");
   const exits = [];
   const timers = [];
   const shutdown = createFatalShutdown({
@@ -373,8 +326,8 @@ test("the fatal shutdown exits even while a live stream is open", async () => {
     setTimer: (fn, ms) => { const t = { fn, ms, unref() { this.unrefed = true; } }; timers.push(t); return t; },
   });
   try {
-  const { body } = await getTicket(base, userA.tz);
-  const reading = readStream(base, body.ticket, 3000);
+  const { body } = await getTicket(a);
+  const reading = readStream(body.ticket, 3000, base);
   await new Promise((resolve) => setTimeout(resolve, 60));
   shutdown();
   shutdown(); // a second fatal error does not start a second shutdown

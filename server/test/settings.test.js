@@ -1,30 +1,22 @@
-// /api/settings: the one business-settings document.
+// /api/settings: each hall's business settings. The real server on a real
+// test database (helpers/app).
 const assert = require("node:assert/strict");
-const http = require("node:http");
 const test = require("node:test");
-const express = require("express");
-const { createSettingsRouter } = require("../Entities/Settings/settings.route");
+const { useApp } = require("./helpers/app");
 const { DEFAULT_SETTINGS, normalizeSettings } = require("../services/businessSettings");
 
-function memorySettings(initial = null) {
-  let doc = initial;
-  return { get doc() { return doc; }, async get() { return doc; }, async save(data) { doc = JSON.parse(JSON.stringify(data)); return doc; } };
-}
+const app = useApp(test);
+const hub = require("../services/liveHub");
 
-async function startApp(store = memorySettings(), { signedIn = true } = {}) {
+// A hall manager; changes: what the live channel was told.
+async function startApp() {
+  const hall = await app.hall();
+  const dana = await app.user({ hallId: hall._id, role: "manager" });
   const changes = [];
-  const protect = [(req, res, next) => (signedIn ? (req.actor = { id: "u1", name: "דנה" }, next()) : res.status(401).json({ code: "NO_TOKEN" }))];
-  const app = express();
-  app.use(express.json());
-  app.use("/api/settings", createSettingsRouter({ store, protect, notify: (e, id) => changes.push([e, id]) }));
-  const server = http.createServer(app);
-  await new Promise((resolve) => server.listen(0, resolve));
-  const base = `http://127.0.0.1:${server.address().port}/api/settings`;
-  const call = async (method, body) => {
-    const res = await fetch(base, { method, headers: { "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
-    return { status: res.status, body: await res.json() };
-  };
-  return { server, call, store, changes };
+  app.swap(hub, "notifyChange", (entity, id, hallId) => changes.push([entity, id, hallId]));
+  const call = async (method, body) => app.call(method, "/api/settings", { as: dana, body });
+  const stored = async () => require("../Entities/Settings/settings.model").SettingsModelDef.forHall(hall._id).get();
+  return { hall, call, stored, changes };
 }
 
 test("defaults: VAT 18% included, the eight event types, reminders 7 and 1 days before", () => {
@@ -36,33 +28,31 @@ test("defaults: VAT 18% included, the eight event types, reminders 7 and 1 days 
   assert.deepEqual(Object.keys(DEFAULT_SETTINGS), ["vat", "hallPrice", "paymentMethods", "eventTypes", "reminders"]);
 });
 
-test("GET on an empty database answers the defaults; signed out → 401", async () => {
-  const { server, call } = await startApp();
-  try {
-    const res = await call("GET");
-    assert.equal(res.status, 200);
-    assert.deepEqual(res.body.settings, JSON.parse(JSON.stringify(DEFAULT_SETTINGS)));
-  } finally { server.close(); }
-  const out = await startApp(memorySettings(), { signedIn: false });
-  try { assert.equal((await out.call("GET")).status, 401); } finally { out.server.close(); }
+test("GET on an empty database answers the defaults; signed out → 401", async (t) => {
+  if (!app.available(t)) return;
+  const { call } = await startApp();
+  const res = await call("GET");
+  assert.equal(res.status, 200);
+  assert.deepEqual(res.body.settings, JSON.parse(JSON.stringify(DEFAULT_SETTINGS)));
+  assert.equal((await app.call("GET", "/api/settings")).status, 401);
 });
 
-test("PUT merges a partial change, saves it and announces it", async () => {
-  const { server, call, store, changes } = await startApp();
-  try {
-    const res = await call("PUT", { hallPrice: 900000, vat: { included: false } });
-    assert.equal(res.status, 200);
-    assert.equal(res.body.settings.hallPrice, 900000);
-    assert.deepEqual(res.body.settings.vat, { rate: 18, included: false });
-    assert.equal(store.doc.hallPrice, 900000);
-    assert.deepEqual(changes, [["settings", "business"]]);
-    assert.equal((await call("GET")).body.settings.vat.included, false);
-  } finally { server.close(); }
+test("PUT merges a partial change, saves it and announces it in the hall", async (t) => {
+  if (!app.available(t)) return;
+  const { hall, call, stored, changes } = await startApp();
+  const res = await call("PUT", { hallPrice: 900000, vat: { included: false } });
+  assert.equal(res.status, 200);
+  assert.equal(res.body.settings.hallPrice, 900000);
+  assert.deepEqual(res.body.settings.vat, { rate: 18, included: false });
+  assert.equal((await stored()).hallPrice, 900000);
+  assert.deepEqual(changes, [["settings", "business", hall._id]]);
+  assert.equal((await call("GET")).body.settings.vat.included, false);
 });
 
-test("bad values → 400 with the field and a Hebrew message, nothing saved", async () => {
-  const { server, call, store } = await startApp();
-  try {
+test("bad values → 400 with the field and a Hebrew message, nothing saved", async (t) => {
+  if (!app.available(t)) return;
+  const { call, stored } = await startApp();
+  {
     const cases = [
       [{ vat: { rate: 120 } }, "vat.rate"], [{ vat: { rate: "x" } }, "vat.rate"], [{ vat: { included: "yes" } }, "vat.included"],
       [{ hallPrice: -1 }, "hallPrice"], [{ hallPrice: 10.5 }, "hallPrice"], [{ hallPrice: "x" }, "hallPrice"],
@@ -76,8 +66,8 @@ test("bad values → 400 with the field and a Hebrew message, nothing saved", as
       assert.equal(res.body.field, field, JSON.stringify(body));
       assert.match(res.body.message, /[א-ת]/);
     }
-    assert.equal(store.doc, null);
-  } finally { server.close(); }
+    assert.equal(await stored(), null);
+  }
 });
 
 test("normalize: event types keep their ids and new ones get one; reminders deduped, highest first", () => {
@@ -105,12 +95,11 @@ test("unknown keys are ignored; a stored document missing new keys gets their de
   assert.deepEqual(value.reminders, { daysBefore: [7, 1] });
 });
 
-test("the hall's base price is kept in agorot", async () => {
-  const { server, call } = await startApp();
-  try {
-    const res = await call("PUT", { hallPrice: 1500000 });
-    assert.equal(res.status, 200);
-    assert.equal(res.body.settings.hallPrice, 1500000);
-    assert.equal((await call("GET")).body.settings.hallPrice, 1500000);
-  } finally { server.close(); }
+test("the hall's base price is kept in agorot", async (t) => {
+  if (!app.available(t)) return;
+  const { call } = await startApp();
+  const res = await call("PUT", { hallPrice: 1500000 });
+  assert.equal(res.status, 200);
+  assert.equal(res.body.settings.hallPrice, 1500000);
+  assert.equal((await call("GET")).body.settings.hallPrice, 1500000);
 });

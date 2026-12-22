@@ -321,4 +321,86 @@ function hallLogoFor({ halls, logos, systemLogo = logoDataUrl }) {
   };
 }
 
-module.exports = { createBookingController, bookingWrites, hallLogoFor };
+// ---- the handlers ------------------------------------------------------------
+// Each request works in its own hall (req.hallId): its bookings and payments,
+// its settings and logo, its date leases, locks, recycle bin, live channel and
+// phone notifications. A hall's controller is made from them once, the first
+// time the hall is used; everything outside the server (the clock, the PDF,
+// the notifications) is read when a request comes.
+const MAX_HALLS = 500;
+const ofHall = new Map();
+const slots = require("../../services/dateSlots").createSlots();
+// Booking numbers: six digits at random (a test may make them predictable).
+const bookingNumbers = { next: () => randomInt(100000, 1000000) };
+
+function depsOf(hallId) {
+  const { BookingModelDef } = require("./booking.model");
+  const { PaymentModelDef } = require("../Payments/payment.model");
+  const { SettingsModelDef } = require("../Settings/settings.model");
+  const { HallModelDef } = require("../Halls/hall.model");
+  const { normalizeSettings } = require("../../services/businessSettings");
+  const alerts = () => require("../../services/hallAlerts").hallAlerts();
+  const logoOf = hallLogoFor({ halls: HallModelDef, logos: require("../../services/hallLogo").hallLogo });
+  return {
+    model: BookingModelDef.forHall(hallId),
+    payments: PaymentModelDef.forHall(hallId),
+    // The leases of one hall: its keys carry the hall's id.
+    slots: { hold: (keys) => slots.hold(keys.map((key) => `${hallId}:${key}`)) },
+    holderOf: (key, clientId) => require("../../middleware/lockGuard").holderOf(`${hallId}:${key}`, clientId),
+    notify: (entity, id) => require("../../services/liveHub").notifyChange(entity, id, hallId),
+    bin: require("../../services/recycleBin").recycleBin.forHall(hallId),
+    settings: { get: async () => normalizeSettings(await SettingsModelDef.forHall(hallId).get()).value },
+    logo: () => logoOf(hallId),
+    hall: () => HallModelDef.findById(hallId),
+    alert: {
+      bookingCreated: (b, actorId) => alerts().bookingCreated(hallId, b, actorId),
+      paymentAdded: (b, p, actorId) => alerts().paymentAdded(hallId, b, p, actorId),
+    },
+    now: () => require("../../utils/clock").now(),
+    random: () => bookingNumbers.next(),
+    renderPdf: (...args) => require("../../services/renderReportPdf").renderReportPdf(...args),
+    addFields: (...args) => require("../../services/signatureFields").addSignatureFields(...args),
+  };
+}
+
+// The controller of one hall (made once, kept for the next requests).
+function inHall(hallId) {
+  const key = String(hallId);
+  let controller = ofHall.get(key);
+  if (!controller) {
+    controller = createBookingController(depsOf(key));
+    ofHall.set(key, controller);
+    if (ofHall.size > MAX_HALLS) ofHall.delete(ofHall.keys().next().value);
+  }
+  return controller;
+}
+const inRequestHall = (name) => (req, res, next) => inHall(req.hallId)[name](req, res, next);
+
+// The recycle bin restores a booking in the hall it belongs to.
+require("../../services/recycleBin").registerTrashKind("booking", {
+  restore: (entry, req) => inHall(entry.hallId).trashHooks.restore(entry, req),
+  purge: (entry) => inHall(entry.hallId).trashHooks.purge(entry),
+});
+
+// At startup: the indexes, and every 15 minutes the events that ended become
+// completed (pending ones approved at once).
+async function prepareBookings() {
+  const { BookingModelDef } = require("./booking.model");
+  const { PaymentModelDef } = require("../Payments/payment.model");
+  const { ensureSlotIndexes } = require("../../services/dateSlots");
+  const { holderOf } = require("../../middleware/lockGuard");
+  const { notifyChange } = require("../../services/liveHub");
+  const { completeFinished } = require("../../services/bookings");
+  await Promise.all([ensureSlotIndexes(), BookingModelDef.ensureIndexes(), PaymentModelDef.ensureIndexes()]);
+  const complete = () => completeFinished({ model: BookingModelDef, holderOf, notify: notifyChange })
+    .catch((err) => logWithSource("Bookings.complete", err));
+  complete(); // at start too: old pending events become approved at once
+  require("node-cron").schedule("*/15 * * * *", complete, { noOverlap: true });
+}
+
+module.exports = {
+  list: inRequestHall("list"), alerts: inRequestHall("alerts"), get: inRequestHall("get"), create: inRequestHall("create"),
+  update: inRequestHall("update"), setStatus: inRequestHall("setStatus"), cancel: inRequestHall("cancel"),
+  document: inRequestHall("document"), sign: inRequestHall("sign"), remove: inRequestHall("remove"),
+  inHall, bookingNumbers, bookingWrites, hallLogoFor, prepareBookings,
+};

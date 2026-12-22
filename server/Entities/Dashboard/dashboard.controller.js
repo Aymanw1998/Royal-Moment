@@ -2,6 +2,7 @@
 // the next events, in one object, from the bookings and payments documents.
 // buildDashboard is pure: the handler reads the documents and the time.
 const { logWithSource } = require("../../middleware/logger");
+const clock = require("../../utils/clock");
 const { israelNow, eventStart, eventEnd, stamp } = require("../../utils/israelTime");
 
 const TAKES_TIME = new Set(["draft", "pending", "approved"]);
@@ -65,21 +66,19 @@ function buildDashboard({ bookings = [], payments = [], month, now = new Date() 
 const SERVER_ERROR = { ok: false, code: "SERVER_ERROR", message: "אירעה שגיאה בלתי צפויה. נסו שוב" };
 const INVALID_MONTH = { ok: false, code: "INVALID_MONTH", message: "חודש לא תקין" };
 
-// bookings, payments: one hall's models.
-function createDashboardController({ bookings, payments, now = () => new Date() }) {
-  return {
-    get: async (req, res) => {
-      const { month } = req.query;
-      if (month !== undefined && !isMonth(month)) return res.status(400).json(INVALID_MONTH);
-      try {
-        const [b, p] = await Promise.all([bookings.listActive(), payments.listActive()]);
-        return res.status(200).json({ ok: true, dashboard: buildDashboard({ bookings: b, payments: p, month, now: now() }) });
-      } catch (err) {
-        logWithSource("Dashboard.get", err);
-        return res.status(500).json(SERVER_ERROR);
-      }
-    },
-  };
+// The hall in effect's own figures.
+async function get(req, res) {
+  const { month } = req.query;
+  if (month !== undefined && !isMonth(month)) return res.status(400).json(INVALID_MONTH);
+  try {
+    const { BookingModelDef } = require("../Bookings/booking.model");
+    const { PaymentModelDef } = require("../Payments/payment.model");
+    const [b, p] = await Promise.all([BookingModelDef.forHall(req.hallId).listActive(), PaymentModelDef.forHall(req.hallId).listActive()]);
+    return res.status(200).json({ ok: true, dashboard: buildDashboard({ bookings: b, payments: p, month, now: clock.now() }) });
+  } catch (err) {
+    logWithSource("Dashboard.get", err);
+    return res.status(500).json(SERVER_ERROR);
+  }
 }
 
-module.exports = { createDashboardController, buildDashboard, isMonth, TAKES_TIME };
+module.exports = { get, buildDashboard, isMonth, TAKES_TIME };

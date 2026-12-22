@@ -2,26 +2,18 @@
 // hall, the hall's details and its logo, and the PDF's header.
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const http = require("node:http");
 const os = require("node:os");
 const fs = require("node:fs");
 const path = require("node:path");
-const express = require("express");
 const bcrypt = require("bcryptjs");
 
-process.env.JWT_ACCESS_SECRET = "test-access-secret";
-process.env.JWT_REFRESH_SECRET = "test-refresh-secret";
-
-const { requireAuth } = require("../middleware/authMiddleware");
-const { createLoadActor, requireHall, requireRoot } = require("../middleware/loadActor");
-const { signAccessToken } = require("../utils/jwt");
-const { memoryUsers } = require("./helpers/memoryUsers");
-const { memoryHalls } = require("./helpers/memoryHalls");
-const { createUsersRouter } = require("../Entities/Users/users.route");
-const { createHallsRouter } = require("../Entities/Halls/halls.route");
-const { createHallRouter } = require("../Entities/Halls/halls.route");
-const { createHallLogo } = require("../services/hallLogo");
+const { useApp } = require("./helpers/app");
+const { createHallLogo, hallLogo } = require("../services/hallLogo");
 const { documentHtml } = require("../services/bookingDocument");
+const { User, UserModelDef } = require("../Entities/Users/user.model");
+const { Hall } = require("../Entities/Halls/hall.model");
+
+const app = useApp(test);
 
 const A = "a".repeat(24), B = "b".repeat(24);
 const hash = bcrypt.hashSync("Old-Password-1", 4);
@@ -30,39 +22,36 @@ const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a
 const JPG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from("jpg-body")]);
 const MANAGER = { firstName: "רונית", lastName: "לוי", phone: "052-765-4321", tz: "000000018", password: "Strong-Pass-1" };
 
+// Two halls with their people, two events in hall A; the logo files go to a
+// new temporary folder.
 async function startApp() {
-  const users = memoryUsers([
-    person("r".repeat(24), { systemAdmin: true }),
+  await app.clear();
+  // tz and phone are unique only when present (as in production): these rows have none.
+  await app.putUsers([
+    person("e".repeat(24), { systemAdmin: true }),
     person("1".repeat(24), { hallId: A, role: "manager", firstName: "מנהל", lastName: "א" }),
     person("2".repeat(24), { hallId: A, role: "employee", firstName: "עובד", lastName: "א" }),
     person("3".repeat(24), { hallId: B, role: "manager", firstName: "מנהל", lastName: "ב" }),
-  ]);
-  const halls = memoryHalls([{ _id: A, name: "אולם א" }, { _id: B, name: "אולם ב" }]);
+  ].map(({ tz, phone, ...u }) => u));
+  await app.putHalls([{ _id: A, name: "אולם א" }, { _id: B, name: "אולם ב" }]);
+  const { BookingModelDef } = require("../Entities/Bookings/booking.model");
+  for (const n of [1, 2]) await BookingModelDef.forHall(A).create({ bookingNumber: 100000 + n, status: "draft" });
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "halls-"));
   const logos = createHallLogo({ dir });
-  const loadActor = createLoadActor({ users, halls });
-  const bookings = { forHall: (h) => ({ list: async () => (h === A ? [{}, {}] : []) }) };
-  const app = express();
-  app.use(express.json());
-  app.use("/api/users", createUsersRouter({ users, protect: [requireAuth, loadActor, requireHall], notify: () => {} }));
-  app.use("/api/halls", createHallsRouter({ halls, users, bookings, protect: [requireAuth, loadActor], requireRoot }));
-  app.use("/api/hall", createHallRouter({ halls, logos, protect: [requireAuth, loadActor, requireHall] }));
-  const server = http.createServer(app);
-  await new Promise((r) => server.listen(0, r));
-  const base = `http://127.0.0.1:${server.address().port}/api`;
+  for (const name of ["save", "read", "remove", "dataUrl"]) app.swap(hallLogo, name, logos[name]);
   const call = async (as, method, url, { body, hall, raw, type } = {}) => {
-    const user = users.docs.find((u) => u._id === as);
-    const headers = { authorization: `Bearer ${signAccessToken({ id: as, cv: user?.credentialVersion ?? 0 })}`, ...(hall ? { "x-hall-id": hall } : {}) };
-    if (raw) headers["content-type"] = type; else headers["content-type"] = "application/json";
-    const res = await fetch(base + url, { method, headers, body: raw || (body ? JSON.stringify(body) : undefined) });
-    const isJson = res.headers.get("content-type")?.includes("json");
-    return { status: res.status, body: isJson ? await res.json() : Buffer.from(await res.arrayBuffer()), headers: res.headers };
+    const res = await app.call(method, "/api" + url, { as: await app.as(as), hall, body, raw, headers: raw ? { "content-type": type } : {} });
+    return { ...res, body: res.body ?? res.buffer };
   };
+  const server = { close() {} };
+  const users = { find: (filter) => UserModelDef.findOne(filter), byId: (id) => UserModelDef.findById(id) };
+  const halls = { count: () => Hall.countDocuments({}) };
   return { server, call, users, halls, dir };
 }
-const ROOT = "r".repeat(24), MA = "1".repeat(24), EA = "2".repeat(24), MB = "3".repeat(24);
+const ROOT = "e".repeat(24), MA = "1".repeat(24), EA = "2".repeat(24), MB = "3".repeat(24);
 
 test("users: a manager sees only their hall's users; a new user is an employee of that hall; an employee gets 403", async (t) => {
+  if (!app.available(t)) return;
   const { server, call, users } = await startApp();
   t.after(() => server.close());
   const list = await call(MA, "GET", "/users");
@@ -71,7 +60,7 @@ test("users: a manager sees only their hall's users; a new user is an employee o
   assert.equal((await call(MA, "GET", `/users/${ROOT}`)).status, 404, "root");
   const made = await call(MA, "POST", "/users", { body: { ...MANAGER, role: "manager", hallId: B } });
   assert.equal(made.status, 201);
-  const stored = users.docs.find((u) => u._id === made.body.user.id);
+  const stored = await users.byId(made.body.user.id);
   assert.deepEqual([stored.hallId, stored.role], [A, "employee"]);
   assert.equal((await call(EA, "GET", "/users")).status, 403);
   assert.equal((await call(MA, "PUT", `/users/${MA}`, { body: { active: false } })).status, 409, "not oneself");
@@ -79,26 +68,28 @@ test("users: a manager sees only their hall's users; a new user is an employee o
 });
 
 test("halls: root lists them, makes a hall with its manager in one save, who then signs in to an empty hall", async (t) => {
+  if (!app.available(t)) return;
   const { server, call, users, halls } = await startApp();
   t.after(() => server.close());
   const list = (await call(ROOT, "GET", "/halls")).body.halls;
   assert.deepEqual(list.map((h) => [h.name, h.manager?.name, h.bookings]), [["אולם א", "מנהל א", 2], ["אולם ב", "מנהל ב", 0]]);
   const made = await call(ROOT, "POST", "/halls", { body: { hall: { name: "אולם ג" }, manager: MANAGER } });
   assert.equal(made.status, 201);
-  const manager = users.docs.find((u) => u.tz === MANAGER.tz);
+  const manager = await users.find({ tz: MANAGER.tz });
   assert.deepEqual([manager.hallId, manager.role], [made.body.hall.id, "manager"]);
   const signedIn = await call(String(manager._id), "GET", "/users");
   assert.deepEqual(signedIn.body.users.map((u) => u.tz), [MANAGER.tz]);
   assert.equal((await call(MA, "GET", "/halls")).status, 404, "to a hall's user the route does not exist");
   // A manager who cannot be made leaves no hall behind.
-  const before = halls.docs.length;
+  const before = await halls.count();
   const refused = await call(ROOT, "POST", "/halls", { body: { hall: { name: "אולם ד" }, manager: { ...MANAGER, phone: "053-111-2222" } } });
   assert.deepEqual([refused.status, refused.body.part, refused.body.field], [409, "manager", "tz"]);
-  assert.equal(halls.docs.length, before);
+  assert.equal(await halls.count(), before);
   assert.equal((await call(ROOT, "POST", "/halls", { body: { hall: { name: "" }, manager: MANAGER } })).body.field, "name");
 });
 
 test("halls: one manager each; root deactivates a hall, and its users are refused", async (t) => {
+  if (!app.available(t)) return;
   const { server, call } = await startApp();
   t.after(() => server.close());
   const again = await call(ROOT, "POST", `/halls/${A}/manager`, { body: { ...MANAGER } });
@@ -114,6 +105,7 @@ test("halls: one manager each; root deactivates a hall, and its users are refuse
 });
 
 test("hall details: any of its users saves them; the phone and business number are checked", async (t) => {
+  if (!app.available(t)) return;
   const { server, call } = await startApp();
   t.after(() => server.close());
   const saved = await call(EA, "PUT", "/hall", { body: { name: "אולם אור", address: "הרצל 1, חיפה", phone: "04-1234567", businessNumber: "123456789" } });
@@ -125,6 +117,7 @@ test("hall details: any of its users saves them; the phone and business number a
 });
 
 test("logo: a new one replaces the old one (png then jpg); fakes and big files are refused; remove", async (t) => {
+  if (!app.available(t)) return;
   const { server, call, dir } = await startApp();
   t.after(() => server.close());
   const png = await call(MA, "PUT", "/hall/logo", { raw: PNG, type: "image/png" });

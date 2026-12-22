@@ -6,24 +6,14 @@
 //   GET    /settings    signed in: { ok, enabled, keysFrom } (never the keys)
 //   PUT    /settings    signed in: { enabled: boolean } (root only; 404 to anyone else)
 const express = require("express");
-const { requireAuth } = require("../../middleware/authMiddleware");
-const { loadActor } = require("../../middleware/loadActor");
-const { createPushController } = require("./push.controller");
+const { protect } = require("../../middleware/loadActor");
+const push = require("./push.controller");
 
-function createPushRouter({ requireAuth, loadActor, store, push }) {
-  const c = createPushController({ store, push });
-  const router = express.Router();
-  router.get("/key", c.key);
-  router.post("/subscribe", requireAuth, loadActor, c.subscribe);
-  router.delete("/subscribe", requireAuth, loadActor, c.unsubscribe);
-  router.get("/settings", requireAuth, loadActor, c.settings);
-  router.put("/settings", requireAuth, loadActor, c.setEnabled);
-  return router;
-}
-
-const store = require("./push.model").PushSubscriptionModelDef;
-const router = createPushRouter({ requireAuth, loadActor, store, push: require("../../utils/push").push });
+const router = express.Router();
+router.get("/key", push.key);
+router.post("/subscribe", ...protect, push.subscribe);
+router.delete("/subscribe", ...protect, push.unsubscribe);
+router.get("/settings", ...protect, push.settings);
+router.put("/settings", ...protect, push.setEnabled);
 
 module.exports = router;
-module.exports.createPushRouter = createPushRouter;
-module.exports.store = store;

@@ -1,10 +1,18 @@
-// Live updates, item locks and phone notifications stay inside a hall.
+// Live updates, item locks and phone notifications stay inside a hall. The
+// locks, the bookings and the subscriptions on a real test database; the push
+// route on the real server (helpers/app).
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { useApp } = require("./helpers/app");
 const { createLiveHub } = require("../services/liveHub");
 const { createLocks } = require("../services/locks");
-const { lockModel } = require("./helpers/lockModel");
+const { Lock, LockModelDef } = require("../Entities/Lock/lock.model");
+const { Booking, BookingModelDef } = require("../Entities/Bookings/booking.model");
+const { PushSubscription } = require("../Entities/Push/push.model");
 const { completeFinished } = require("../services/bookings");
+const { Types } = require("mongoose");
+
+const app = useApp(test);
 
 const A = "a".repeat(24), B = "b".repeat(24);
 const ID = "c".repeat(24);
@@ -18,10 +26,12 @@ test("a change in one hall reaches only that hall's open screens", () => {
   assert.deepEqual(got, { a: [["change", { entity: "booking", id: "1" }]], b: [] });
 });
 
-test("locks: the same item key is free in each hall; a holder is never seen from another hall; lock events stay in the hall", async () => {
+test("locks: the same item key is free in each hall; a holder is never seen from another hall; lock events stay in the hall", async (t) => {
+  if (!app.available(t)) return;
+  await Lock.deleteMany({});
   const events = [];
   const hub = { broadcastStaff: (type, payload, hallId) => events.push([type, payload, hallId]) };
-  const locks = createLocks({ model: lockModel(), hub, now: () => Date.parse("2026-12-01T10:00:00Z") });
+  const locks = createLocks({ model: LockModelDef, hub, now: () => Date.parse("2026-12-01T10:00:00Z") });
   const dana = { clientId: "tab-a", userId: "1", name: "דנה" };
   const yosi = { clientId: "tab-b", userId: "2", name: "יוסי" };
   const key = "booking:" + ID;
@@ -32,37 +42,28 @@ test("locks: the same item key is free in each hall; a holder is never seen from
   assert.deepEqual(events, [["lock", { key }, A], ["lock", { key }, B]], "the screens get the item key, inside the hall");
 });
 
-test("the 15-minute job: a lock and a change are those of the event's own hall", async () => {
+test("the 15-minute job: a lock and a change are those of the event's own hall", async (t) => {
+  if (!app.available(t)) return;
+  await Booking.deleteMany({});
   const asked = [], told = [];
-  const doc = { _id: ID, hallId: A, status: "approved", bookingNumber: 1, event: { date: "2026-11-01", startTime: "19:00", endTime: "23:00" }, updatedAt: new Date(1) };
-  const model = { list: async () => [doc], replace: async (id, cur, patch) => ({ ...cur, ...patch }) };
-  await completeFinished({ model, now: () => new Date("2026-12-01T10:00:00Z"), holderOf: async (key) => { asked.push(key); return null; }, notify: (...args) => told.push(args) });
+  await Booking.collection.insertOne({ _id: new Types.ObjectId(ID), hallId: A, status: "approved", bookingNumber: 1, event: { date: "2026-11-01", startTime: "19:00", endTime: "23:00" }, updatedAt: new Date(1) });
+  await completeFinished({ model: BookingModelDef, now: () => new Date("2026-12-01T10:00:00Z"), holderOf: async (key) => { asked.push(key); return null; }, notify: (...args) => told.push(args) });
   assert.deepEqual(asked, [`${A}:booking:${ID}`]);
   assert.deepEqual(told, [["booking", ID, A]]);
+  assert.equal((await Booking.findById(ID).lean()).status, "completed");
 });
 
-test("push: root's subscribe is ignored; a hall user's subscription carries their hall", async () => {
-  const express = require("express");
-  const http = require("node:http");
-  const { createPushRouter } = require("../Entities/Push/push.route");
-  const saved = [];
-  const store = { upsert: async (doc) => saved.push(doc), trimOwner: async () => {}, remove: async () => {} };
-  const app = express();
-  app.use(express.json());
-  app.use("/api/push", createPushRouter({
-    requireAuth: (req, res, next) => next(),
-    loadActor: (req, res, next) => { const root = req.get("x-root") === "1"; req.actor = { id: root ? "r" : "u1", root }; req.hallId = root ? "" : A; next(); },
-    store, push: { publicKey: async () => null },
-  }));
-  const server = http.createServer(app);
-  await new Promise((r) => server.listen(0, r));
-  const base = `http://127.0.0.1:${server.address().port}/api/push/subscribe`;
+test("push: root's subscribe is ignored; a hall user's subscription carries their hall", async (t) => {
+  if (!app.available(t)) return;
+  await PushSubscription.deleteMany({});
+  const hall = await app.hall();
+  const dana = await app.user({ hallId: hall._id, role: "employee" });
+  const root = await app.user();
   const subscription = { endpoint: "https://fcm.googleapis.com/x", keys: { p256dh: "p", auth: "a" } };
-  const send = (headers) => fetch(base, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify({ subscription }) });
-  try {
-    assert.equal((await send({ "x-root": "1" })).status, 200);
-    assert.equal(saved.length, 0);
-    assert.equal((await send({})).status, 200);
-    assert.equal(saved[0].hallId, A);
-  } finally { server.close(); }
+  const send = (as, extra = {}) => app.call("POST", "/api/push/subscribe", { as, body: { subscription }, ...extra });
+  assert.equal((await send(root, { hall })).status, 200);
+  assert.equal(await PushSubscription.countDocuments({}), 0);
+  assert.equal((await send(dana)).status, 200);
+  const [row] = await PushSubscription.find({}).lean();
+  assert.equal(row.hallId, hall._id);
 });

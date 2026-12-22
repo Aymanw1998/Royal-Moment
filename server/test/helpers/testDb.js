@@ -31,6 +31,7 @@ function useTestDb(test) {
   });
   return {
     available(t) { if (!ready) t.skip(reason); return ready; },
+    ready: () => ready,
     // Empties every collection, for a test that needs a clean start.
     async clear() { await Promise.all(Object.values(mongoose.connection.collections).map((c) => c.deleteMany({}))); },
     raw: (collection) => mongoose.connection.db.collection(collection),

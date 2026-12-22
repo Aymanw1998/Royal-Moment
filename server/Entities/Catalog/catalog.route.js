@@ -6,39 +6,23 @@
 //   DELETE /:id   -> { ok } (into the recycle bin) | 404 | 423 LOCKED
 // item: { id, description, unitPrice, createdAt, updatedAt }; unitPrice in agorot.
 const express = require("express");
-const { createCatalogController } = require("./catalog.controller");
+const { protectHall } = require("../../middleware/loadActor");
+const { foodItems, tables } = require("./catalog.controller");
 
-// One hall's router (model: that hall's catalog).
-function createCatalogRouter({ kind, model, protect, notify, bin, holderOf, now }) {
-  const c = createCatalogController({ kind, model, notify, bin, holderOf, now });
-  const router = express.Router();
-  if (protect.length) router.use(...protect);
-  router.get("/", c.list);
-  router.get("/:id", c.get);
-  router.post("/", c.create);
-  router.put("/:id", c.update);
-  router.delete("/:id", c.remove);
-  router.trashHooks = c.trashHooks;
-  return router;
-}
+const foodItemsRouter = express.Router();
+foodItemsRouter.use(...protectHall);
+foodItemsRouter.get("/", foodItems.list);
+foodItemsRouter.get("/:id", foodItems.get);
+foodItemsRouter.post("/", foodItems.create);
+foodItemsRouter.put("/:id", foodItems.update);
+foodItemsRouter.delete("/:id", foodItems.remove);
 
-// A router per hall.
-function mountCatalog(kind, model, deps = {}) {
-  const { recycleBin, registerTrashKind } = require("../../services/recycleBin");
-  const { perHall, trashHooksPerHall } = require("../perHall");
-  const {
-    protect = require("../../middleware/loadActor").protectHall, bin = recycleBin, register = registerTrashKind,
-    holderOf = require("../../middleware/lockGuard").holderOf, notify = require("../../services/liveHub").notifyChange, now,
-  } = deps;
-  const routers = perHall((hallId) => createCatalogRouter({
-    kind, model: model.forHall(hallId), protect: [], bin: bin.forHall(hallId),
-    holderOf: (key, clientId) => holderOf(`${hallId}:${key}`, clientId),
-    notify: (entity, id) => notify(entity, id, hallId), ...(now ? { now } : {}),
-  }));
-  register(kind, trashHooksPerHall(routers));
-  const router = express.Router();
-  router.use(...protect, routers);
-  return router;
-}
+const tablesRouter = express.Router();
+tablesRouter.use(...protectHall);
+tablesRouter.get("/", tables.list);
+tablesRouter.get("/:id", tables.get);
+tablesRouter.post("/", tables.create);
+tablesRouter.put("/:id", tables.update);
+tablesRouter.delete("/:id", tables.remove);
 
-module.exports = { createCatalogRouter, mountCatalog };
+module.exports = { foodItemsRouter, tablesRouter };

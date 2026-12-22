@@ -45,4 +45,7 @@ setInterval(() => {
   }
 }, 5 * 60 * 1000).unref?.();
 
-module.exports = { rateLimit };
+// Forgets every count (tests start each case with a clean budget).
+const clearRateLimits = () => buckets.clear();
+
+module.exports = { rateLimit, clearRateLimits };

@@ -1,11 +1,17 @@
-// /api/bookings (spec §7 stage 4).
+// /api/bookings (spec §7 stage 4). The real server on a real test database
+// (helpers/app): a hall, its settings and a signed-in user of it.
 const assert = require("node:assert/strict");
-const http = require("node:http");
+const crypto = require("node:crypto");
 const test = require("node:test");
-const express = require("express");
-const { createBookingsRouter } = require("../Entities/Bookings/bookings.route");
+const { useApp } = require("./helpers/app");
 const { normalizeBooking, overlaps, canTransition } = require("../services/bookings");
-const { memoryBookings, memoryPayments, memorySlots } = require("./helpers/memoryBookings");
+const { Booking, BookingModelDef } = require("../Entities/Bookings/booking.model");
+const { Payment, PaymentModelDef } = require("../Entities/Payments/payment.model");
+const { Trash } = require("../Entities/Trash/trash.model");
+const { SettingsModelDef } = require("../Entities/Settings/settings.model");
+const bookingController = require("../Entities/Bookings/booking.controller");
+
+const app = useApp(test);
 
 const NOW = new Date("2026-12-21T10:00:00Z"); // 12:00 in Israel
 const SETTINGS = {
@@ -24,32 +30,52 @@ const full = (over = {}) => ({
   ...(over.status ? { status: over.status } : {}),
 });
 
-async function startApp({ bookings = memoryBookings(), payments = memoryPayments(), holder = null, numbers } = {}) {
+
+const { Types } = require("mongoose");
+const newId = () => crypto.randomBytes(12).toString("hex");
+// An id as the database keeps it (the routes see it as a string).
+const oid = (id = newId()) => new Types.ObjectId(String(id));
+
+// A new hall with SETTINGS, its user Dana and the rows given; the live changes
+// the hall's screens are told of are kept in changes; numbers: the booking
+// numbers drawn, in turn. The clock stands at NOW.
+async function startApp({ bookings = [], payments = [], numbers } = {}) {
+  await Promise.all([Booking.deleteMany({}), Payment.deleteMany({}), Trash.deleteMany({})]);
+  const hall = await app.hall();
+  await SettingsModelDef.forHall(hall._id).save(SETTINGS);
+  const dana = await app.user({ hallId: hall._id, role: "manager", firstName: "דנה", lastName: "כהן" });
+  app.swap(require("../utils/clock"), "now", () => NOW);
+  if (numbers) { let n = 0; app.swap(bookingController.bookingNumbers, "next", () => numbers[n++ % numbers.length]); }
   const changes = [];
-  const bin = { rows: [], async put(kind, e) { this.rows.push({ kind, ...e }); return "bin1"; }, async drop() {} };
-  let n = 0;
-  const random = numbers ? () => numbers[n++ % numbers.length] : undefined;
-  const router = createBookingsRouter({
-    model: bookings, payments, slots: memorySlots(), bin,
-    settings: { get: async () => SETTINGS },
-    protect: [(req, res, next) => { req.actor = { id: "u1", name: "דנה" }; next(); }],
-    notify: (e, id) => changes.push([e, id]),
-    holderOf: async () => holder,
-    now: () => NOW,
-    random,
-  });
-  const app = express();
-  app.use(express.json());
-  app.use("/api/bookings", router);
-  const server = http.createServer(app);
-  await new Promise((r) => server.listen(0, r));
-  const base = `http://127.0.0.1:${server.address().port}/api/bookings`;
+  const hub = require("../services/liveHub");
+  const tell = hub.notifyChange;
+  app.swap(hub, "notifyChange", (entity, id, hallId) => { changes.push([entity, id]); return tell(entity, id, hallId); });
   const call = async (method, path = "", body) => {
-    const res = await fetch(base + path, { method, headers: { "content-type": "application/json", "x-client-id": "tab1" }, body: body ? JSON.stringify(body) : undefined });
-    return { status: res.status, body: await res.json() };
+    const res = await app.call(method, "/api/bookings" + path, { as: dana, body, headers: { "x-client-id": "tab1" } });
+    return { status: res.status, body: res.body };
   };
-  return { server, call, bookings, payments, changes, bin, router };
+  // Rows straight into the database (as another process or an old version wrote them).
+  const putBooking = async (row) => {
+    const doc = { createdAt: new Date(1), updatedAt: new Date(1), ...row, _id: oid(row._id), hallId: hall._id };
+    await Booking.collection.insertOne(doc);
+    return doc;
+  };
+  const putPayment = async (row) => { await Payment.collection.insertOne({ ...row, bookingId: String(row.bookingId), _id: oid(), hallId: hall._id }); };
+  for (const row of bookings) await putBooking(row);
+  for (const row of payments) await putPayment({ ...row, bookingId: row.bookingId ?? (await Booking.findOne({ bookingNumber: row.bookingNumber }).lean())._id });
+  // Another user of the hall holds the booking's edit lock, on their own tab.
+  const lockedBy = async (id) => {
+    const yossi = await app.user({ hallId: hall._id, role: "manager", firstName: "יוסי", lastName: "לוי" });
+    const res = await app.call("POST", "/api/locks/acquire", { as: yossi, body: { key: `booking:${id}` }, headers: { "x-client-id": "tab2" } });
+    assert.equal(res.status, 200, "the same key the client locks");
+  };
+  const count = (Model) => Model.countDocuments({ hallId: hall._id });
+  const binRows = () => Trash.find({ hallId: hall._id }).lean();
+  const trashHooks = bookingController.inHall(hall._id).trashHooks;
+  const server = { close() {} };
+  return { server, hall, dana, call, changes, putBooking, putPayment, lockedBy, count, binRows, trashHooks };
 }
+
 const create = (call, body, requestId = String(Math.random())) => call("POST", "", { requestId, ...body });
 
 test("overlaps: a later end than start on the next day; touching ends do not overlap", () => {
@@ -90,8 +116,9 @@ test("normalize: a draft needs name, phone, date and times; a booking needs the 
   assert.equal(zeroQty.field, "extras.0.quantity");
 });
 
-test("create: number, type name, settings snapshot, computed summary; text stored as typed", async () => {
-  const { server, call, changes } = await startApp({ numbers: [482913] });
+test("create: number, type name, settings snapshot, computed summary; text stored as typed", async (t) => {
+  if (!app.available(t)) return;
+  const { server, call, changes, dana } = await startApp({ numbers: [482913] });
   try {
     const res = await create(call, full({ customer: { notes: "<b>vip</b>" } }));
     assert.equal(res.status, 201);
@@ -100,18 +127,19 @@ test("create: number, type name, settings snapshot, computed summary; text store
     assert.equal(b.status, "approved", "not a draft: approved at once");
     assert.equal(b.event.typeName, "חתונה");
     assert.deepEqual(b.pricing, { hallPrice: 0, discountType: "none", discountValue: 0, vatIncluded: true, vatRate: 18 });
-    assert.equal(b.terms, undefined, "no fixed texts from the settings");
+    assert.deepEqual(b.terms ?? {}, {}, "no fixed texts from the settings");
     assert.equal(b.summary.total, 250 * 12000 + 25 * 15000);
     assert.equal(b.foodItems[0].lineTotal, 3000000);
     assert.equal(b.paymentStatus, "unpaid");
     assert.equal(b.customer.notes, "<b>vip</b>");
-    assert.equal(b.createdBy, "u1");
+    assert.equal(b.createdBy, dana._id);
     assert.deepEqual(changes, [["booking", b.id]]);
   } finally { server.close(); }
 });
 
-test("create: a taken number is drawn again (up to 5 times); a repeated requestId returns the first booking", async () => {
-  const { server, call, bookings } = await startApp({ numbers: [111111, 111111, 222222] });
+test("create: a taken number is drawn again (up to 5 times); a repeated requestId returns the first booking", async (t) => {
+  if (!app.available(t)) return;
+  const { server, call, count } = await startApp({ numbers: [111111, 111111, 222222] });
   try {
     const first = await create(call, full(), "req-1");
     assert.equal(first.body.booking.bookingNumber, 111111);
@@ -120,11 +148,12 @@ test("create: a taken number is drawn again (up to 5 times); a repeated requestI
     const again = await create(call, full(), "req-1");
     assert.equal(again.status, 200);
     assert.equal(again.body.booking.id, first.body.booking.id);
-    assert.equal(bookings.docs.length, 2);
+    assert.equal(await count(Booking), 2);
   } finally { server.close(); }
 });
 
-test("create: overlap is refused with the conflicting booking; cancelled ones free the time", async () => {
+test("create: overlap is refused with the conflicting booking; cancelled ones free the time", async (t) => {
+  if (!app.available(t)) return;
   const { server, call } = await startApp();
   try {
     const a = await create(call, full({ event: { startTime: "12:00", endTime: "18:00" } }));
@@ -142,7 +171,8 @@ test("create: overlap is refused with the conflicting booking; cancelled ones fr
   } finally { server.close(); }
 });
 
-test("two saves for the same evening at once: exactly one wins", async () => {
+test("two saves for the same evening at once: exactly one wins", async (t) => {
+  if (!app.available(t)) return;
   const { server, call } = await startApp();
   try {
     const results = await Promise.all([create(call, full()), create(call, full({ customer: { fullName: "לוי" } }))]);
@@ -150,11 +180,12 @@ test("two saves for the same evening at once: exactly one wins", async () => {
   } finally { server.close(); }
 });
 
-test("update: recomputes, keeps payments, checks the version and the lock", async () => {
-  const { server, call, payments } = await startApp();
+test("update: recomputes, keeps payments, checks the version and the lock", async (t) => {
+  if (!app.available(t)) return;
+  const { server, call, putPayment, lockedBy } = await startApp();
   try {
     const b = (await create(call, full())).body.booking;
-    payments.docs.push({ _id: "p".repeat(24), bookingId: b.id, paymentNumber: 1, paymentDate: "2026-12-01", amount: 500000, type: "deposit" });
+    await putPayment({ bookingId: b.id, paymentNumber: 1, paymentDate: "2026-12-01", amount: 500000, type: "deposit" });
     const body = { ...full(), foodItems: [{ description: "מנה", quantity: 100, unitPrice: 10000 }], tables: [], status: "approved", baseVersion: b.updatedAt };
     const res = await call("PUT", `/${b.id}`, body);
     assert.equal(res.status, 200);
@@ -169,20 +200,20 @@ test("update: recomputes, keeps payments, checks the version and the lock", asyn
     const clash = (await create(call, full({ event: { date: "2026-12-27" } }))).body.booking;
     const moved = await call("PUT", `/${clash.id}`, { ...full(), baseVersion: clash.updatedAt });
     assert.equal(moved.status, 409); assert.equal(moved.body.code, "OVERLAP");
+    const held = (await create(call, full({ event: { date: "2027-01-03" } }))).body.booking;
+    await lockedBy(held.id);
+    const held423 = await call("PUT", `/${held.id}`, { ...full({ event: { date: "2027-01-03" } }), baseVersion: held.updatedAt });
+    assert.equal(held423.status, 423);
+    assert.equal(held423.body.holder.name, "יוסי לוי");
   } finally { server.close(); }
-  const locked = await startApp({ holder: { name: "יוסי" } });
-  try {
-    const b = (await create(locked.call, full())).body.booking;
-    const res = await locked.call("PUT", `/${b.id}`, { ...full(), baseVersion: b.updatedAt });
-    assert.equal(res.status, 423);
-  } finally { locked.server.close(); }
 });
 
-test("a completed or cancelled booking: items, prices, date and times are locked; notes still save", async () => {
-  const { server, call, bookings } = await startApp();
+test("a completed or cancelled booking: items, prices, date and times are locked; notes still save", async (t) => {
+  if (!app.available(t)) return;
+  const { server, call } = await startApp();
   try {
     const b = (await create(call, full())).body.booking;
-    Object.assign(bookings.docs[0], { status: "completed" });
+    await Booking.updateOne({ _id: b.id }, { $set: { status: "completed" } });
     const items = await call("PUT", `/${b.id}`, { ...full(), foodItems: [], baseVersion: b.updatedAt });
     assert.equal(items.status, 409); assert.equal(items.body.code, "LOCKED_FIELDS");
     assert.match(items.body.message, /שהושלם או בוטל/);
@@ -195,7 +226,8 @@ test("a completed or cancelled booking: items, prices, date and times are locked
   } finally { server.close(); }
 });
 
-test("status: changes between draft and approved; a draft must be complete to leave draft; never to completed by hand", async () => {
+test("status: changes between draft and approved; a draft must be complete to leave draft; never to completed by hand", async (t) => {
+  if (!app.available(t)) return;
   const { server, call } = await startApp();
   try {
     const d = (await create(call, { draft: true, customer: { fullName: "דנה", phone: "0501234567" }, event: { date: "2026-12-28", startTime: "19:00", endTime: "23:00" } })).body.booking;
@@ -211,11 +243,12 @@ test("status: changes between draft and approved; a draft must be complete to le
   } finally { server.close(); }
 });
 
-test("cancel: reason, the kept amount (default what was paid), date freed; restoring checks overlap and returns the formula's total", async () => {
-  const { server, call, payments } = await startApp();
+test("cancel: reason, the kept amount (default what was paid), date freed; restoring checks overlap and returns the formula's total", async (t) => {
+  if (!app.available(t)) return;
+  const { server, call, putPayment } = await startApp();
   try {
     const b = (await create(call, full())).body.booking;
-    payments.docs.push({ _id: "q".repeat(24), bookingId: b.id, paymentNumber: 1, paymentDate: "2026-12-01", amount: 300000, type: "deposit" });
+    await putPayment({ bookingId: b.id, paymentNumber: 1, paymentDate: "2026-12-01", amount: 300000, type: "deposit" });
     const c = await call("POST", `/${b.id}/cancel`, { reason: "שינוי תוכניות" });
     assert.equal(c.status, 200);
     assert.equal(c.body.booking.status, "cancelled");
@@ -236,49 +269,53 @@ test("cancel: reason, the kept amount (default what was paid), date freed; resto
   } finally { server.close(); }
 });
 
-test("no duplicating: there is no duplicate route", async () => {
-  const { server, call, bookings } = await startApp();
+test("no duplicating: there is no duplicate route", async (t) => {
+  if (!app.available(t)) return;
+  const { server, call, count } = await startApp();
   try {
     const b = (await create(call, full())).body.booking;
-    const before = bookings.docs.length;
-    const res = await fetch(`http://127.0.0.1:${server.address().port}/api/bookings/${b.id}/duplicate`, { method: "POST" });
+    const before = await count(Booking);
+    const res = await call("POST", `/${b.id}/duplicate`);
     assert.equal(res.status, 404);
-    assert.equal(bookings.docs.length, before, "no new event");
+    assert.equal(await count(Booking), before, "no new event");
   } finally { server.close(); }
 });
 
-test("delete: refused while it has payments; otherwise into the recycle bin, and restore re-checks overlap", async () => {
-  const { server, call, payments, bin, router, bookings } = await startApp();
+test("delete: refused while it has payments; otherwise into the recycle bin, and restore re-checks overlap", async (t) => {
+  if (!app.available(t)) return;
+  const { server, call, putPayment, binRows, trashHooks } = await startApp();
   try {
     const b = (await create(call, full())).body.booking;
-    payments.docs.push({ _id: "r".repeat(24), bookingId: b.id, paymentNumber: 1, paymentDate: "2026-12-01", amount: 1, type: "deposit" });
+    await putPayment({ bookingId: b.id, paymentNumber: 1, paymentDate: "2026-12-01", amount: 1, type: "deposit" });
     const refused = await call("DELETE", `/${b.id}`);
     assert.equal(refused.status, 409); assert.equal(refused.body.code, "HAS_PAYMENTS");
     assert.match(refused.body.message, /לבטל/);
-    payments.docs.length = 0;
+    await Payment.deleteMany({});
     assert.equal((await call("DELETE", `/${b.id}`)).status, 200);
-    assert.equal(bin.rows[0].kind, "booking");
-    assert.match(bin.rows[0].label, /משפחת כהן/);
+    const [row] = await binRows();
+    assert.equal(row.kind, "booking");
+    assert.match(row.label, /משפחת כהן/);
     await create(call, full({ customer: { fullName: "לוי" } }));
-    const entry = { refId: b.id, data: bin.rows[0].data };
-    const clash = await router.trashHooks.restore(entry);
+    const clash = await trashHooks.restore(row);
     assert.equal(clash.ok, false); assert.equal(clash.code, "OVERLAP");
-    bookings.docs.length = 0;
-    assert.deepEqual(await router.trashHooks.restore(entry), { ok: true });
+    await Booking.deleteMany({});
+    assert.deepEqual(await trashHooks.restore(row), { ok: true });
+    assert.equal((await call("GET", `/${b.id}`)).body.booking.customer.fullName, "משפחת כהן");
   } finally { server.close(); }
 });
 
-test("list: upcoming vs history, search, filters, sort, pages; past drafts marked", async () => {
-  const { server, call, bookings, payments } = await startApp();
+test("list: upcoming vs history, search, filters, sort, pages; past drafts marked", async (t) => {
+  if (!app.available(t)) return;
+  const { server, call, putBooking, putPayment } = await startApp();
   try {
-    const mk = (n, date, status, name, phone = "0501111111", balance = 0, paymentStatus = "unpaid") => bookings.docs.push({
+    const mk = (n, date, status, name, phone = "0501111111", balance = 0, paymentStatus = "unpaid") => putBooking({
       _id: String(n).padStart(24, "0"), bookingNumber: 100000 + n, status, paymentStatus,
       customer: { fullName: name, phone }, event: { date, startTime: "19:00", endTime: "23:00", typeName: "חתונה", guests: 100 },
       summary: { total: 100, paidNet: 0, balance }, createdAt: new Date(1), updatedAt: new Date(1),
     });
-    mk(1, "2026-12-24", "approved", "כהן"); mk(2, "2026-12-30", "pending", "לוי", "0529999999", 50, "partial");
-    payments.docs.push({ _id: "p".repeat(24), bookingId: String(2).padStart(24, "0"), paymentNumber: 1, paymentDate: "2026-12-01", amount: 50, type: "deposit" });
-    mk(3, "2026-12-10", "completed", "מזרחי"); mk(4, "2026-12-26", "cancelled", "פרץ"); mk(5, "2026-12-15", "draft", "אבו");
+    await mk(1, "2026-12-24", "approved", "כהן"); await mk(2, "2026-12-30", "pending", "לוי", "0529999999", 50, "partial");
+    await putPayment({ bookingId: String(2).padStart(24, "0"), paymentNumber: 1, paymentDate: "2026-12-01", amount: 50, type: "deposit" });
+    await mk(3, "2026-12-10", "completed", "מזרחי"); await mk(4, "2026-12-26", "cancelled", "פרץ"); await mk(5, "2026-12-15", "draft", "אבו");
     const up = await call("GET", "?tab=upcoming");
     assert.deepEqual(up.body.items.map((b) => b.customer.fullName), ["כהן", "לוי"]);
     const hist = await call("GET", "?tab=history");
@@ -296,26 +333,28 @@ test("list: upcoming vs history, search, filters, sort, pages; past drafts marke
   } finally { server.close(); }
 });
 
-test("list: the counts for the whole system, whatever the tab or filters: future events (approved, drafts) and events not paid in full", async () => {
-  const { server, call, bookings } = await startApp();
+test("list: the counts for the whole system, whatever the tab or filters: future events (approved, drafts) and events not paid in full", async (t) => {
+  if (!app.available(t)) return;
+  const { server, call, putBooking } = await startApp();
   try {
-    const mk = (n, date, status) => bookings.docs.push({
+    const mk = (n, date, status) => putBooking({
       _id: String(n).padStart(24, "0"), bookingNumber: 100000 + n, status, customer: { fullName: "x" + n, phone: "0501111111" },
       event: { date, startTime: "19:00", endTime: "23:00", typeName: "חתונה", guests: 100 }, summary: { total: 100000 }, createdAt: new Date(1), updatedAt: new Date(1),
     });
-    mk(1, "2026-12-24", "approved"); mk(2, "2026-12-30", "pending"); mk(3, "2026-12-28", "draft");
-    mk(4, "2026-12-10", "completed"); mk(5, "2026-12-26", "cancelled"); mk(6, "2026-12-15", "draft");
+    await mk(1, "2026-12-24", "approved"); await mk(2, "2026-12-30", "pending"); await mk(3, "2026-12-28", "draft");
+    await mk(4, "2026-12-10", "completed"); await mk(5, "2026-12-26", "cancelled"); await mk(6, "2026-12-15", "draft");
     const want = { upcoming: 3, approved: 2, drafts: 1, notPaid: 3 };
     assert.deepEqual((await call("GET", "?tab=upcoming")).body.counts, want);
     assert.deepEqual((await call("GET", "?tab=history&status=cancelled&q=zzz")).body.counts, want);
   } finally { server.close(); }
 });
 
-test("get: the booking with its payments; unknown → 404", async () => {
-  const { server, call, payments } = await startApp();
+test("get: the booking with its payments; unknown → 404", async (t) => {
+  if (!app.available(t)) return;
+  const { server, call, putPayment } = await startApp();
   try {
     const b = (await create(call, full())).body.booking;
-    payments.docs.push({ _id: "s".repeat(24), bookingId: b.id, paymentNumber: 1, paymentDate: "2026-12-01", amount: 10, type: "deposit" });
+    await putPayment({ bookingId: b.id, paymentNumber: 1, paymentDate: "2026-12-01", amount: 10, type: "deposit" });
     const res = await call("GET", `/${b.id}`);
     assert.equal(res.body.booking.id, b.id);
     assert.equal(res.body.payments.length, 1);
@@ -324,15 +363,15 @@ test("get: the booking with its payments; unknown → 404", async () => {
   } finally { server.close(); }
 });
 
-test("paid and balance always come from the recorded payments, even when a stored summary is out of date", async () => {
-  const bookings = memoryBookings([{ bookingNumber: 481201, status: "approved", customer: { fullName: "משפחת כהן", phone: "0500000000" },
-    event: { date: "2027-01-10", startTime: "19:00", endTime: "23:00" }, summary: { total: 4500000, balance: 2500000 } }]);
-  const id = bookings.docs[0]._id;
-  const payments = memoryPayments([
-    { bookingId: id, paymentNumber: 1, paymentDate: "2026-12-02", amount: 2000000, type: "deposit" },
-    { bookingId: id, paymentNumber: 2, paymentDate: "2026-12-10", amount: 500000, type: "partial" },
-    { bookingId: id, paymentNumber: 3, paymentDate: "2026-12-11", amount: 100000, type: "refund" },
-  ]);
+test("paid and balance always come from the recorded payments, even when a stored summary is out of date", async (t) => {
+  if (!app.available(t)) return;
+  const bookings = [{ bookingNumber: 481201, status: "approved", customer: { fullName: "משפחת כהן", phone: "0500000000" },
+    event: { date: "2027-01-10", startTime: "19:00", endTime: "23:00" }, summary: { total: 4500000, balance: 2500000 } }];
+  const payments = [
+    { bookingNumber: 481201, paymentNumber: 1, paymentDate: "2026-12-02", amount: 2000000, type: "deposit" },
+    { bookingNumber: 481201, paymentNumber: 2, paymentDate: "2026-12-10", amount: 500000, type: "partial" },
+    { bookingNumber: 481201, paymentNumber: 3, paymentDate: "2026-12-11", amount: 100000, type: "refund" },
+  ];
   const { server, call } = await startApp({ bookings, payments });
   try {
     for (const b of [(await call("GET", "?tab=upcoming")).body.items[0], (await call("GET", "/481201")).body.booking]) {
@@ -345,7 +384,8 @@ test("paid and balance always come from the recorded payments, even when a store
   } finally { server.close(); }
 });
 
-test("a new booking takes the hall's base price from the settings unless the form sends one", async () => {
+test("a new booking takes the hall's base price from the settings unless the form sends one", async (t) => {
+  if (!app.available(t)) return;
   SETTINGS.hallPrice = 1000000;
   const { server, call } = await startApp({ numbers: [333333, 444444] });
   try {
@@ -360,7 +400,8 @@ test("a new booking takes the hall's base price from the settings unless the for
   } finally { delete SETTINGS.hallPrice; server.close(); }
 });
 
-test("get: a booking can also be read by its booking number (the screens' address)", async () => {
+test("get: a booking can also be read by its booking number (the screens' address)", async (t) => {
+  if (!app.available(t)) return;
   const { server, call } = await startApp();
   try {
     const b = (await create(call, full())).body.booking;
@@ -374,27 +415,33 @@ test("get: a booking can also be read by its booking number (the screens' addres
   } finally { server.close(); }
 });
 
-test("the completion job: a pending booking becomes approved; approved ones whose end passed become completed; nothing else changes", async () => {
+test("the completion job: a pending booking becomes approved; approved ones whose end passed become completed; nothing else changes", async (t) => {
+  if (!app.available(t)) return;
   const { completeFinished, toClient } = require("../services/bookings");
   assert.equal(toClient({ _id: "x", status: "pending", event: {} }).status, "approved", "an old pending one is shown approved");
-  const bookings = memoryBookings([
+  if (!app.available(t)) return;
+  await Booking.deleteMany({});
+  const hallId = "a".repeat(24);
+  const rows = [
     { bookingNumber: 1, status: "approved", event: { date: "2026-12-20", startTime: "19:00", endTime: "23:00" } },
     { bookingNumber: 2, status: "approved", event: { date: "2026-12-21", startTime: "08:00", endTime: "02:00" } },
     { bookingNumber: 3, status: "pending", event: { date: "2026-12-19", startTime: "19:00", endTime: "23:00" } },
     { bookingNumber: 4, status: "approved", event: { date: "2026-12-20", startTime: "22:00", endTime: "11:30" } },
     { bookingNumber: 5, status: "pending", event: { date: "2027-01-10", startTime: "19:00", endTime: "23:00" } },
     { bookingNumber: 6, status: "draft", event: { date: "2026-12-19", startTime: "19:00", endTime: "23:00" } },
-  ]);
-  const count = await completeFinished({ model: bookings, now: () => NOW, holderOf: async () => null, notify: () => {} });
+  ];
+  for (const row of rows) await Booking.collection.insertOne({ _id: oid(), hallId, createdAt: new Date(1), updatedAt: new Date(1), ...row });
+  const count = await completeFinished({ model: BookingModelDef, now: () => NOW, holderOf: async () => null, notify: () => {} });
   assert.equal(count, 4);
-  assert.deepEqual(bookings.docs.map((d) => d.status), ["completed", "approved", "completed", "completed", "approved", "draft"]);
+  const after = await Booking.find({}).sort({ bookingNumber: 1 }).lean();
+  assert.deepEqual(after.map((d) => d.status), ["completed", "approved", "completed", "completed", "approved", "draft"]);
 });
 
 const payment = { paymentDate: "2026-12-20", type: "deposit", method: "cash", amount: 15000 };
 
 test("payments update the balance, preserve numbering and respect cancellation", async (t) => {
-  const { server, call } = await startApp();
-  t.after(() => server.close());
+  if (!app.available(t)) return;
+  const { call } = await startApp();
   const b = (await create(call, full())).body.booking;
   const path = "/" + b.id + "/payments";
   for (const patch of [{ amount: 0 }, { paymentDate: "2026-15-99" }, { method: "no" }, { method: "check" }, { method: "other" }, { type: "no" }]) {
@@ -421,36 +468,37 @@ test("payments update the balance, preserve numbering and respect cancellation",
 });
 
 test("payment writes honor edit locks and undo a payment after a failed version check", async (t) => {
-  const locked = await startApp({ holder: { name: "דנה" } });
-  t.after(() => locked.server.close());
-  const b = (await create(locked.call, full())).body.booking;
-  assert.equal((await locked.call("POST", "/" + b.id + "/payments", payment)).status, 423);
-  const { server, call, bookings, payments } = await startApp();
-  t.after(() => server.close());
-  const other = (await create(call, full())).body.booking;
-  bookings.replace = async () => null;
+  if (!app.available(t)) return;
+  const { call, lockedBy, count } = await startApp();
+  const b = (await create(call, full())).body.booking;
+  await lockedBy(b.id);
+  assert.equal((await call("POST", "/" + b.id + "/payments", payment)).status, 423);
+  const other = (await create(call, full({ event: { date: "2027-01-03" } }))).body.booking;
+  // Someone else saves the booking between the payment and the booking's totals.
+  app.swap(Booking, "findOneAndUpdate", () => ({ lean: async () => null }));
   assert.equal((await call("POST", "/" + other.id + "/payments", payment)).status, 409);
-  assert.equal(payments.docs.length, 0);
+  assert.equal(await count(Payment), 0, "the payment was undone");
 });
 
-test("alerts (the bell): the next 3 events, and past events not paid in full until they are", async () => {
+test("alerts (the bell): the next 3 events, and past events not paid in full until they are", async (t) => {
+  if (!app.available(t)) return;
   const ev = (date) => ({ date, startTime: "19:00", endTime: "23:00" });
   const row = (bookingNumber, status, date, total, fullName = "לקוח " + bookingNumber) =>
     ({ bookingNumber, status, customer: { fullName, phone: "0500000000" }, event: ev(date), summary: { total } });
-  const bookings = memoryBookings([
+  const bookings = [
     row(100001, "approved", "2026-12-30", 100000), row(100002, "pending", "2026-12-24", 100000),
     row(100003, "draft", "2026-12-22", 100000), row(100004, "approved", "2027-01-05", 100000),
     row(100005, "approved", "2027-02-01", 100000), row(100006, "cancelled", "2026-12-23", 100000),
     row(200001, "completed", "2026-12-01", 500000), row(200002, "completed", "2026-11-20", 300000),
     row(200003, "approved", "2026-12-10", 200000), row(200004, "cancelled", "2026-12-05", 100000),
     row(200005, "completed", "2026-12-15", 0),
-  ]);
-  const idOf = (n) => bookings.docs.find((b) => b.bookingNumber === n)._id;
-  const payments = memoryPayments([
-    { bookingId: idOf(200001), paymentNumber: 1, paymentDate: "2026-12-01", amount: 200000, type: "deposit" },
-    { bookingId: idOf(200002), paymentNumber: 1, paymentDate: "2026-11-20", amount: 300000, type: "deposit" },
-  ]);
-  const { server, call } = await startApp({ bookings, payments });
+  ];
+  const payments = [
+    { bookingNumber: 200001, paymentNumber: 1, paymentDate: "2026-12-01", amount: 200000, type: "deposit" },
+    { bookingNumber: 200002, paymentNumber: 1, paymentDate: "2026-11-20", amount: 300000, type: "deposit" },
+  ];
+  const { server, call, putPayment } = await startApp({ bookings, payments });
+  const idOf = async (n) => (await Booking.findOne({ bookingNumber: n }).lean())._id;
   try {
     const res = await call("GET", "/alerts");
     assert.equal(res.status, 200);
@@ -458,15 +506,16 @@ test("alerts (the bell): the next 3 events, and past events not paid in full unt
     assert.deepEqual(Object.keys(res.body.upcoming[0]).sort(), ["bookingNumber", "customerName", "date", "endTime", "id", "startTime", "status", "typeName"]);
     assert.deepEqual(res.body.unpaid.map((b) => [b.bookingNumber, b.balance]), [[200003, 200000], [200001, 300000]]);
     // paying the rest makes the warning go away
-    payments.docs.push({ _id: "p9", bookingId: idOf(200001), paymentNumber: 2, paymentDate: "2026-12-21", amount: 300000, type: "final" });
+    await putPayment({ bookingId: await idOf(200001), paymentNumber: 2, paymentDate: "2026-12-21", amount: 300000, type: "final" });
     assert.deepEqual((await call("GET", "/alerts")).body.unpaid.map((b) => b.bookingNumber), [200003]);
   } finally { server.close(); }
 });
 
-test("a date or start time that has passed is refused, also for a draft; an old event can still be edited", async () => {
-  const bookings = memoryBookings([{ bookingNumber: 777001, status: "approved", customer: { fullName: "ישן", phone: "0500000000" },
+test("a date or start time that has passed is refused, also for a draft; an old event can still be edited", async (t) => {
+  if (!app.available(t)) return;
+  const bookings = [{ bookingNumber: 777001, status: "approved", customer: { fullName: "ישן", phone: "0500000000" },
     event: { typeId: "wedding", typeName: "חתונה", date: "2026-12-01", startTime: "19:00", endTime: "23:00", guests: 100 },
-    foodItems: [], tables: [], extras: [], pricing: { discountType: "none", discountValue: 0 }, summary: { total: 0 }, updatedAt: "2026-12-01T10:00:00.000Z" }]);
+    foodItems: [], tables: [], extras: [], pricing: { discountType: "none", discountValue: 0 }, summary: { total: 0 }, updatedAt: new Date("2026-12-01T10:00:00.000Z") }];
   const { server, call } = await startApp({ bookings, numbers: [555001, 555002, 555003] });
   try {
     const at = (date, startTime = "19:00", endTime = "23:00") => full({ event: { date, startTime, endTime } });
@@ -485,8 +534,8 @@ test("a date or start time that has passed is refused, also for a draft; an old 
     assert.equal((await create(call, at("2047-01-01"))).body.field, "event.date");
     assert.equal((await create(call, at("2026-12-21", "18:00", "23:00"))).status, 201, "later today is fine");
 
-    const old = bookings.docs[0];
-    const notes = await call("PUT", "/" + old._id, { ...full({ event: old.event }), baseVersion: old.updatedAt, terms: { notes: "סגירת חשבון" } });
+    const old = await Booking.findOne({ bookingNumber: 777001 }).lean();
+    const notes = await call("PUT", "/" + old._id, { ...full({ event: old.event }), baseVersion: old.updatedAt.toISOString(), terms: { notes: "סגירת חשבון" } });
     assert.equal(notes.status, 200, "the date did not change, so it is not checked");
     const moved = await call("PUT", "/" + old._id, { ...full({ event: { ...old.event, date: "2026-12-02" } }), baseVersion: notes.body.booking.updatedAt });
     assert.equal(moved.body.field, "event.date");

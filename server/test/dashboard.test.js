@@ -1,10 +1,10 @@
 // The dashboard (dashboard.controller) + /api/dashboard: the home page's numbers, calendar and upcoming events.
 const assert = require("node:assert/strict");
-const http = require("node:http");
 const test = require("node:test");
-const express = require("express");
 const { buildDashboard } = require("../Entities/Dashboard/dashboard.controller");
-const { createDashboardRouter } = require("../Entities/Dashboard/dashboard.route");
+const { useApp } = require("./helpers/app");
+
+const app = useApp(test);
 
 // 2026-12-21 12:00 in Israel.
 const NOW = new Date("2026-12-21T10:00:00Z");
@@ -97,34 +97,28 @@ test("a busy day: six events on one date are all in the calendar", () => {
   assert.equal(d.calendar.length, 6);
 });
 
-async function startApp({ signedIn = true, bookings = [], payments = [] } = {}) {
-  const protect = [(req, res, next) => (signedIn ? (req.actor = { id: "u1" }, next()) : res.status(401).json({ ok: false, code: "NO_TOKEN" }))];
-  const app = express();
-  app.use("/api/dashboard", createDashboardRouter({
-    bookings: { listActive: async () => bookings }, payments: { listActive: async () => payments }, protect, now: () => NOW,
-  }));
-  const server = http.createServer(app);
-  await new Promise((resolve) => server.listen(0, resolve));
-  const base = `http://127.0.0.1:${server.address().port}/api/dashboard`;
-  const get = async (q = "") => { const res = await fetch(base + q); return { status: res.status, body: await res.json() }; };
-  return { server, get };
-}
-
-test("GET /api/dashboard: signed in only; this month by default; a bad month is refused", async () => {
-  const { server, get } = await startApp({ bookings: [booking("2026-12-24")] });
-  try {
-    const ok = await get();
-    assert.equal(ok.status, 200);
-    assert.equal(ok.body.dashboard.month, "2026-12");
-    assert.equal(ok.body.dashboard.calendar.length, 1);
-    assert.equal((await get("?month=2027-02")).body.dashboard.month, "2027-02");
-    for (const bad of ["2026-13", "26-12", "x", "2026-1"]) {
-      const res = await get(`?month=${bad}`);
-      assert.deepEqual([res.status, res.body.code, res.body.message], [400, "INVALID_MONTH", "חודש לא תקין"], bad);
-    }
-  } finally { server.close(); }
-  const out = await startApp({ signedIn: false });
-  try { assert.equal((await out.get()).status, 401); } finally { out.server.close(); }
+test("GET /api/dashboard: signed in only; this month by default; a bad month is refused; only the hall's own events", async (t) => {
+  if (!app.available(t)) return;
+  app.swap(require("../utils/clock"), "now", () => NOW);
+  const hall = await app.hall();
+  const other = await app.hall();
+  const dana = await app.user({ hallId: hall._id, role: "employee" });
+  const { BookingModelDef } = require("../Entities/Bookings/booking.model");
+  const { _id, ...ours } = booking("2026-12-24");
+  await BookingModelDef.forHall(hall._id).create(ours);
+  const { _id: x, ...theirs } = booking("2026-12-25");
+  await BookingModelDef.forHall(other._id).create(theirs);
+  const get = (q = "") => app.call("GET", "/api/dashboard" + q, { as: dana });
+  const ok = await get();
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.dashboard.month, "2026-12");
+  assert.equal(ok.body.dashboard.calendar.length, 1);
+  assert.equal((await get("?month=2027-02")).body.dashboard.month, "2027-02");
+  for (const bad of ["2026-13", "26-12", "x", "2026-1"]) {
+    const res = await get(`?month=${bad}`);
+    assert.deepEqual([res.status, res.body.code, res.body.message], [400, "INVALID_MONTH", "חודש לא תקין"], bad);
+  }
+  assert.equal((await app.call("GET", "/api/dashboard")).status, 401);
 });
 
 test("income: a payment date stored as a Date or an ISO time counts in its Israel month", () => {

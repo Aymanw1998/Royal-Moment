@@ -6,18 +6,13 @@
 //                      -> { ok, user }; the ID (tz) is never changed here
 const express = require("express");
 const { protect } = require("../../middleware/loadActor");
-const { createMeController } = require("./me.controller");
+const me = require("./me.controller");
 
-function createMeRouter({ users, protect: signedIn }) {
-  const c = createMeController({ users });
-  const router = express.Router();
-  router.use(...signedIn);
-  router.get("/preferences", c.preferences);
-  router.put("/preferences", c.savePreferences);
-  router.put("/notify", c.notify);
-  router.put("/profile", c.profile);
-  return router;
-}
+const router = express.Router();
+router.use(...protect);
+router.get("/preferences", me.preferences);
+router.put("/preferences", me.savePreferences);
+router.put("/notify", me.notify);
+router.put("/profile", me.profile);
 
-module.exports = createMeRouter({ users: require("../Users/user.model").UserModelDef, protect });
-module.exports.createMeRouter = createMeRouter;
+module.exports = router;

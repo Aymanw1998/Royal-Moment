@@ -120,6 +120,7 @@ const guard = createLockGuard({
   logError: (source, error) => require("./logger").logWithSource(source, error),
 });
 
+// locks(): the system's one lock service (services/locks).
 // Who holds `key`, unless it is free or held by this tab (clientId): for a
 // controller that also writes items other than its route's own.
 // lockedAnswer is the 423 body.
@@ -145,4 +146,4 @@ async function holdItemLocks(locks, keys, req) {
 }
 const acquireItemLocks = (keys, req) => holdItemLocks(lazyLocks(), keys, req);
 
-module.exports = { ...guard, lockOwner, holderOf, lockedAnswer, holdItemLocks, acquireItemLocks, checkVersion, sameVersion, nextStamp, raceLost, staleAnswer, editorStamp, createLockGuard, LOCKED_MESSAGE, lockedMessage, staleMessage };
+module.exports = { ...guard, locks: lazyLocks, lockOwner, holderOf, lockedAnswer, holdItemLocks, acquireItemLocks, checkVersion, sameVersion, nextStamp, raceLost, staleAnswer, editorStamp, createLockGuard, LOCKED_MESSAGE, lockedMessage, staleMessage };

@@ -13,65 +13,63 @@ const SERVER_ERROR = "אירעה שגיאה בלתי צפויה. נסו שוב";
 const BAD_KEY = { ok: false, code: "BAD_KEY", message: "מפתח הנעילה אינו תקין" };
 const NO_CLIENT = { ok: false, code: "NO_CLIENT", message: "מזהה הדפדפן חסר" };
 
-function createLockController({ locks }) {
-  const hallLocks = (req) => (req.hallId && locks.forHall ? locks.forHall(req.hallId) : locks);
+// The system's one lock service (the same one every write checks), in the hall in effect.
+const hallLocks = (req) => require("../../middleware/lockGuard").locks().forHall(req.hallId);
 
-  // Validates the key and the client id; sets req.lockKey / req.clientId.
-  const readInput = (keyOf) => (req, res, next) => {
-    const key = keyOf(req);
-    if (typeof key !== "string" || !KEY_PATTERN.test(key)) return res.status(400).json(BAD_KEY);
-    const clientId = req.get("X-Client-Id") || (typeof req.body?.clientId === "string" ? req.body.clientId : "");
-    if (!clientId || clientId.length > 100) return res.status(400).json(NO_CLIENT);
-    req.lockKey = key;
-    req.clientId = clientId;
-    return next();
-  };
-  // navigator.sendBeacon (tab closing) cannot set headers: /release also takes
-  // the access token and the client id from the body when the headers are absent.
-  const beaconHeaders = (req, res, next) => {
-    if (!req.headers.authorization && typeof req.body?.token === "string" && req.body.token) {
-      req.headers.authorization = `Bearer ${req.body.token}`;
-    }
-    return next();
-  };
-  const guard = (name, fn) => async (req, res, next) => {
-    try {
-      return await fn(req, res, next);
-    } catch (error) {
-      logWithSource(`Lock.${name}`, error);
-      return res.status(500).json({ ok: false, message: SERVER_ERROR });
-    }
-  };
+// Validates the key and the client id; sets req.lockKey / req.clientId.
+const readInput = (keyOf) => (req, res, next) => {
+  const key = keyOf(req);
+  if (typeof key !== "string" || !KEY_PATTERN.test(key)) return res.status(400).json(BAD_KEY);
+  const clientId = req.get("X-Client-Id") || (typeof req.body?.clientId === "string" ? req.body.clientId : "");
+  if (!clientId || clientId.length > 100) return res.status(400).json(NO_CLIENT);
+  req.lockKey = key;
+  req.clientId = clientId;
+  return next();
+};
+// navigator.sendBeacon (tab closing) cannot set headers: /release also takes
+// the access token and the client id from the body when the headers are absent.
+const beaconHeaders = (req, res, next) => {
+  if (!req.headers.authorization && typeof req.body?.token === "string" && req.body.token) {
+    req.headers.authorization = `Bearer ${req.body.token}`;
+  }
+  return next();
+};
+const guard = (name, fn) => async (req, res, next) => {
+  try {
+    return await fn(req, res, next);
+  } catch (error) {
+    logWithSource(`Lock.${name}`, error);
+    return res.status(500).json({ ok: false, message: SERVER_ERROR });
+  }
+};
 
-  return {
-    keyFromBody: readInput((req) => req.body?.key),
-    keyFromParam: readInput((req) => req.params.key),
-    beaconHeaders,
+module.exports = {
+  keyFromBody: readInput((req) => req.body?.key),
+  keyFromParam: readInput((req) => req.params.key),
+  beaconHeaders,
 
-    acquire: guard("acquire", async (req, res) => {
-      const result = await hallLocks(req).acquire(req.lockKey, {
-        clientId: req.clientId,
-        userId: req.actor.id,
-        ...lockOwner(req.actor),
-      });
-      if (result.ok) return res.status(200).json({ ok: true, lock: result.lock, created: result.created !== false });
-      return res.status(423).json({ ok: false, code: "LOCKED", holder: result.holder, message: lockedMessage(result.holder) });
-    }),
+  acquire: guard("acquire", async (req, res) => {
+    const result = await hallLocks(req).acquire(req.lockKey, {
+      clientId: req.clientId,
+      userId: req.actor.id,
+      ...lockOwner(req.actor),
+    });
+    if (result.ok) return res.status(200).json({ ok: true, lock: result.lock, created: result.created !== false });
+    return res.status(423).json({ ok: false, code: "LOCKED", holder: result.holder, message: lockedMessage(result.holder) });
+  }),
 
-    heartbeat: guard("heartbeat", async (req, res) => {
-      if (await hallLocks(req).heartbeat(req.lockKey, req.clientId)) return res.status(200).json({ ok: true });
-      return res.status(410).json({ ok: false, code: "LOST" });
-    }),
+  heartbeat: guard("heartbeat", async (req, res) => {
+    if (await hallLocks(req).heartbeat(req.lockKey, req.clientId)) return res.status(200).json({ ok: true });
+    return res.status(410).json({ ok: false, code: "LOST" });
+  }),
 
-    release: guard("release", async (req, res) => {
-      await hallLocks(req).release(req.lockKey, req.clientId);
-      return res.status(200).json({ ok: true });
-    }),
+  release: guard("release", async (req, res) => {
+    await hallLocks(req).release(req.lockKey, req.clientId);
+    return res.status(200).json({ ok: true });
+  }),
 
-    holder: guard("holder", async (req, res) => (
-      res.status(200).json({ ok: true, holder: await hallLocks(req).holderOf(req.lockKey, req.clientId) })
-    )),
-  };
-}
-
-module.exports = { createLockController, KEY_PATTERN };
+  holder: guard("holder", async (req, res) => (
+    res.status(200).json({ ok: true, holder: await hallLocks(req).holderOf(req.lockKey, req.clientId) })
+  )),
+  KEY_PATTERN,
+};

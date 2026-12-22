@@ -27,161 +27,160 @@ const SERVER_ERROR = "אירעה שגיאה בלתי צפויה. נסו שוב";
 
 const hashTicket = (ticket) => crypto.createHash("sha256").update(ticket).digest("hex");
 
-// loadActor: the same check as every request, run again on an open stream.
-function createLiveController({
-  loadActor,
-  tickets,
-  events,
-  // Instant `change` / `lock` events from this process (services/liveHub).
-  hub = liveHub,
-  now = () => Date.now(),
-  pollMs = POLL_MS,
-  pingMs = PING_MS,
-  overlapMs = OVERLAP_MS,
-  recheckEveryPolls = RECHECK_EVERY_POLLS,
-  maxStreamMs = MAX_STREAM_MS,
-  // Lower bound (ms) for the first read; tests pass 0 to read everything.
-  startAt = now,
-}) {
-  // finish() of every open stream, so a shutdown can end them all at once.
-  const openStreams = new Set();
-  const endAllStreams = () => { for (const finish of [...openStreams]) finish(); };
+// The models, the user check (loadActor), the hub and the clock, read when a
+// request comes.
+const { LiveTicketModelDef: tickets, LiveEventModelDef: events } = require("./live.model");
+const loadActor = (...args) => require("../../middleware/loadActor").loadActor(...args);
+const hub = liveHub;
+const now = () => require("../../utils/clock").now().getTime();
 
-  const ticket = async (req, res) => {
+// The stream's timings. A test may change them for a while (helpers/app swap);
+// startAt (ms) is the lower bound of the first read (null: now).
+const timing = {
+  pollMs: POLL_MS,
+  pingMs: PING_MS,
+  overlapMs: OVERLAP_MS,
+  recheckEveryPolls: RECHECK_EVERY_POLLS,
+  maxStreamMs: MAX_STREAM_MS,
+  startAt: null,
+};
+
+// finish() of every open stream, so a shutdown can end them all at once.
+const openStreams = new Set();
+const endAllStreams = () => { for (const finish of [...openStreams]) finish(); };
+
+const ticket = async (req, res) => {
+  try {
+    const issued = crypto.randomBytes(32).toString("base64url");
+    await tickets.create({
+      ticketHash: hashTicket(issued),
+      userId: req.actor.id,
+      // The hall the screen works in (root names it; for a hall user it is their own).
+      hallId: req.hallId || "",
+      cv: typeof req.user?.cv === "number" ? req.user.cv : null,
+      createdAt: new Date(now()),
+    });
+    return res.status(200).json({ ok: true, ticket: issued });
+  } catch (error) {
+    logWithSource("Live.ticket", error);
+    return res.status(500).json({ ok: false, message: SERVER_ERROR });
+  }
+};
+
+// Redeems the ticket, then checks the user exactly as loadActor does
+// (still active, token's credentials still current).
+async function redeemTicket(req, res, next) {
+  try {
+    const raw = typeof req.query.ticket === "string" ? req.query.ticket : "";
+    if (!raw || raw.length > 200) return res.status(401).json(TICKET_INVALID);
+    const ticket = await tickets.consume(hashTicket(raw), new Date(now()));
+    const issued = ticket ? new Date(ticket.createdAt).getTime() : NaN;
+    if (!ticket || !(now() - issued < LIVE_TICKET_TTL_SECONDS * 1000)) {
+      return res.status(401).json(TICKET_INVALID);
+    }
+    req.user = { id: ticket.userId, ...(typeof ticket.cv === "number" ? { cv: ticket.cv } : {}) };
+    // loadActor then checks the hall as for any request (root: the hall it named).
+    req.headers["x-hall-id"] = String(ticket.hallId || "");
+    return next();
+  } catch (error) {
+    logWithSource("Live.stream", error);
+    return res.status(500).json({ ok: false, message: SERVER_ERROR });
+  }
+}
+
+// Runs loadActor's checks again for an open stream -> { ok, actor }. ok is
+// false only when the user was refused; actor is their fresh actor, or null
+// after a lookup error (which keeps the stream: the next re-check tries again).
+const recheck = (user, hallId) => new Promise((resolve) => {
+  const req = { user: { ...user }, headers: { "x-hall-id": hallId } };
+  const refused = {
+    statusCode: 200,
+    status(code) { this.statusCode = code; return this; },
+    json() { resolve(this.statusCode >= 500 ? { ok: true, actor: null } : { ok: false }); return this; },
+  };
+  Promise.resolve(loadActor(req, refused, (error) => {
+    if (error) logWithSource("Live.recheck", error.message);
+    resolve({ ok: true, actor: error ? null : req.actor || null });
+  })).catch(() => resolve({ ok: true, actor: null }));
+});
+
+function stream(req, res) {
+  const userId = req.actor.id;
+  const user = req.user;
+  const hallId = req.hallId || "";
+  let actor = req.actor;
+  res.status(200).set({
+    "Content-Type": "text/event-stream",
+    "Cache-Control": "no-cache, no-transform",
+    Connection: "keep-alive",
+    "X-Accel-Buffering": "no",
+  });
+  res.flushHeaders?.();
+  res.write("retry: 5000\n\n");
+
+  const cursor = createOverlapCursor({
+    fetchSince: (from) => events.since(userId, from, BATCH),
+    startAt: timing.startAt ?? now(),
+    overlapMs: timing.overlapMs,
+    now,
+  });
+  let closed = false;
+  let polling = false;
+  let polls = 0;
+  let pollTimer = null;
+  let pingTimer = null;
+  let capTimer = null;
+  let unsubscribe = () => {};
+
+  const finish = () => {
+    if (closed) return;
+    closed = true;
+    clearInterval(pollTimer);
+    clearInterval(pingTimer);
+    clearTimeout(capTimer);
+    openStreams.delete(finish);
+    unsubscribe();
+    res.end();
+  };
+
+  const poll = async () => {
+    if (closed || polling) return;
+    polling = true;
     try {
-      const issued = crypto.randomBytes(32).toString("base64url");
-      await tickets.create({
-        ticketHash: hashTicket(issued),
-        userId: req.actor.id,
-        // The hall the screen works in (root names it; for a hall user it is their own).
-        hallId: req.hallId || "",
-        cv: typeof req.user?.cv === "number" ? req.user.cv : null,
-        createdAt: new Date(now()),
-      });
-      return res.status(200).json({ ok: true, ticket: issued });
+      polls += 1;
+      if (polls % timing.recheckEveryPolls === 0) {
+        const checked = await recheck(user, hallId);
+        if (!checked.ok) return finish();
+        if (checked.actor) actor = checked.actor;
+      }
+      if (closed) return;
+      for (const event of await cursor.next()) {
+        if (closed) return;
+        if (!STREAM_TYPES.has(event.type)) continue;
+        res.write(`id: ${event._id}\nevent: ${event.type}\ndata: ${JSON.stringify(event.payload ?? {})}\n\n`);
+      }
     } catch (error) {
-      logWithSource("Live.ticket", error);
-      return res.status(500).json({ ok: false, message: SERVER_ERROR });
+      logWithSource("Live.poll", error.message);
+    } finally {
+      polling = false;
     }
   };
 
-  // Redeems the ticket, then checks the user exactly as loadActor does
-  // (still active, token's credentials still current).
-  async function redeemTicket(req, res, next) {
-    try {
-      const raw = typeof req.query.ticket === "string" ? req.query.ticket : "";
-      if (!raw || raw.length > 200) return res.status(401).json(TICKET_INVALID);
-      const ticket = await tickets.consume(hashTicket(raw), new Date(now()));
-      const issued = ticket ? new Date(ticket.createdAt).getTime() : NaN;
-      if (!ticket || !(now() - issued < LIVE_TICKET_TTL_SECONDS * 1000)) {
-        return res.status(401).json(TICKET_INVALID);
-      }
-      req.user = { id: ticket.userId, ...(typeof ticket.cv === "number" ? { cv: ticket.cv } : {}) };
-      // loadActor then checks the hall as for any request (root: the hall it named).
-      req.headers["x-hall-id"] = String(ticket.hallId || "");
-      return next();
-    } catch (error) {
-      logWithSource("Live.stream", error);
-      return res.status(500).json({ ok: false, message: SERVER_ERROR });
-    }
-  }
+  // Instant events: written at once, not on the next poll. A write after the
+  // stream closed throws, which makes the hub drop this subscriber.
+  unsubscribe = hub.subscribe("staff", userId, (type, payload) => {
+    if (closed) throw new Error("stream closed");
+    if (!mayReceive(actor, type, payload)) return;
+    res.write(`event: ${type}\ndata: ${JSON.stringify(payload ?? {})}\n\n`);
+  }, hallId);
+  openStreams.add(finish);
+  pollTimer = setInterval(poll, timing.pollMs);
+  pingTimer = setInterval(() => { if (!closed) res.write(": ping\n\n"); }, timing.pingMs);
+  // The client reconnects with a new ticket, which re-checks everything.
+  capTimer = setTimeout(finish, timing.maxStreamMs);
+  poll();
 
-  // Runs loadActor's checks again for an open stream -> { ok, actor }. ok is
-  // false only when the user was refused; actor is their fresh actor, or null
-  // after a lookup error (which keeps the stream: the next re-check tries again).
-  const recheck = (user, hallId) => new Promise((resolve) => {
-    const req = { user: { ...user }, headers: { "x-hall-id": hallId } };
-    const refused = {
-      statusCode: 200,
-      status(code) { this.statusCode = code; return this; },
-      json() { resolve(this.statusCode >= 500 ? { ok: true, actor: null } : { ok: false }); return this; },
-    };
-    Promise.resolve(loadActor(req, refused, (error) => {
-      if (error) logWithSource("Live.recheck", error.message);
-      resolve({ ok: true, actor: error ? null : req.actor || null });
-    })).catch(() => resolve({ ok: true, actor: null }));
-  });
-
-  function stream(req, res) {
-    const userId = req.actor.id;
-    const user = req.user;
-    const hallId = req.hallId || "";
-    let actor = req.actor;
-    res.status(200).set({
-      "Content-Type": "text/event-stream",
-      "Cache-Control": "no-cache, no-transform",
-      Connection: "keep-alive",
-      "X-Accel-Buffering": "no",
-    });
-    res.flushHeaders?.();
-    res.write("retry: 5000\n\n");
-
-    const cursor = createOverlapCursor({
-      fetchSince: (from) => events.since(userId, from, BATCH),
-      startAt: startAt(),
-      overlapMs,
-      now,
-    });
-    let closed = false;
-    let polling = false;
-    let polls = 0;
-    let pollTimer = null;
-    let pingTimer = null;
-    let capTimer = null;
-    let unsubscribe = () => {};
-
-    const finish = () => {
-      if (closed) return;
-      closed = true;
-      clearInterval(pollTimer);
-      clearInterval(pingTimer);
-      clearTimeout(capTimer);
-      openStreams.delete(finish);
-      unsubscribe();
-      res.end();
-    };
-
-    const poll = async () => {
-      if (closed || polling) return;
-      polling = true;
-      try {
-        polls += 1;
-        if (polls % recheckEveryPolls === 0) {
-          const checked = await recheck(user, hallId);
-          if (!checked.ok) return finish();
-          if (checked.actor) actor = checked.actor;
-        }
-        if (closed) return;
-        for (const event of await cursor.next()) {
-          if (closed) return;
-          if (!STREAM_TYPES.has(event.type)) continue;
-          res.write(`id: ${event._id}\nevent: ${event.type}\ndata: ${JSON.stringify(event.payload ?? {})}\n\n`);
-        }
-      } catch (error) {
-        logWithSource("Live.poll", error.message);
-      } finally {
-        polling = false;
-      }
-    };
-
-    // Instant events: written at once, not on the next poll. A write after the
-    // stream closed throws, which makes the hub drop this subscriber.
-    unsubscribe = hub.subscribe("staff", userId, (type, payload) => {
-      if (closed) throw new Error("stream closed");
-      if (!mayReceive(actor, type, payload)) return;
-      res.write(`event: ${type}\ndata: ${JSON.stringify(payload ?? {})}\n\n`);
-    }, hallId);
-    openStreams.add(finish);
-    pollTimer = setInterval(poll, pollMs);
-    pingTimer = setInterval(() => { if (!closed) res.write(": ping\n\n"); }, pingMs);
-    // The client reconnects with a new ticket, which re-checks everything.
-    capTimer = setTimeout(finish, maxStreamMs);
-    poll();
-
-    res.on("close", finish);
-  }
-
-  return { ticket, redeemTicket, stream, endAllStreams };
+  res.on("close", finish);
 }
 
-module.exports = { createLiveController };
+module.exports = { ticket, redeemTicket, stream, endAllStreams, timing };

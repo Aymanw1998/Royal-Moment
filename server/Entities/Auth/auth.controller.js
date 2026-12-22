@@ -61,166 +61,169 @@ const publicUser = (user) => ({
   preferences: normalizePreferences(user.preferences),
 });
 
-function createAuthController({ users = UserModelDef, halls = require("../Halls/hall.model").HallModelDef, mailer = require("../../utils/sendEmail"), now = () => new Date() } = {}) {
-  const guard = (name, fn) => async (req, res) => {
-    try {
-      return await fn(req, res);
-    } catch (err) {
-      logWithSource(`Auth.${name}`, err);
-      return res.status(500).json(SERVER_ERROR);
-    }
-  };
+// The users and halls, the mailer and the clock, read when a request comes.
+const users = UserModelDef;
+const halls = require("../Halls/hall.model").HallModelDef;
+const mailer = require("../../utils/sendEmail");
+const now = () => require("../../utils/clock").now();
 
-  // A new session for this device: a refresh cookie and an access token.
-  async function issueSession(res, user) {
-    const id = String(user._id);
-    const cv = Number(user.credentialVersion || 0);
-    const refreshToken = signRefreshToken({ id, cv });
-    await startSession(users, id, sha256(refreshToken));
-    setRefreshCookie(res, refreshToken);
-    return { ok: true, accessToken: signAccessToken({ id, cv }), accessExpMs: computeAccessExpMsFromNow(), user: publicUser(user) };
+const guard = (name, fn) => async (req, res) => {
+  try {
+    return await fn(req, res);
+  } catch (err) {
+    logWithSource(`Auth.${name}`, err);
+    return res.status(500).json(SERVER_ERROR);
   }
+};
 
-  const login = guard("login", async (req, res) => {
-    const tz = validTz(text(req.body?.tz ?? req.body?.identifier));
-    const password = text(req.body?.password);
-    const user = tz && password ? await users.findOne({ tz }) : null;
-    if (!user || user.active !== true) {
-      await bcrypt.compare(password || "x", DUMMY_HASH);
-      return res.status(401).json(BAD_CREDENTIALS);
-    }
-    if (isLocked(user, now())) return res.status(423).json(LOCKED);
-    // A user of a closed hall (or of none) is told so, after the password is checked below.
-    const hallClosed = async () => {
-      if (user.systemAdmin === true) return false;
-      const hall = user.hallId ? await halls.findById(user.hallId) : null;
-      return !hall || hall.active !== true;
-    };
-    if (!(await bcrypt.compare(password, String(user.password || "")))) {
-      // An active lock was answered above; a lock that has ended starts a new count.
-      if (user.lockedAt) await users.update(user._id, afterSuccess());
-      const counted = await users.incrementFailures(user._id);
-      const { lockedAt } = afterFailureCount(counted?.failedLoginCount, { now: now() });
-      if (!lockedAt) return res.status(401).json(BAD_CREDENTIALS);
-      await users.update(user._id, { lockedAt });
-      return res.status(423).json(LOCKED);
-    }
-    if (await hallClosed()) return res.status(401).json({ ok: false, code: "HALL_INACTIVE", message: "האולם אינו פעיל" });
-    const fresh = await users.update(user._id, afterSuccess());
-    return res.status(200).json(await issueSession(res, fresh || user));
-  });
-
-  const refresh = guard("refresh", async (req, res) => {
-    const token = text(req.cookies?.refresh);
-    let payload = null;
-    try {
-      payload = token ? jwt.verify(token, process.env.JWT_REFRESH_SECRET, { algorithms: ["HS256"] }) : null;
-    } catch {
-      payload = null;
-    }
-    const user = payload?.id ? await users.findById(payload.id) : null;
-    const oldHash = sha256(token);
-    if (!user || user.active !== true || Number(payload.cv) !== Number(user.credentialVersion || 0) || !sessionMatches(user, oldHash)) {
-      clearRefreshCookie(res);
-      return res.status(401).json(REFRESH_INVALID);
-    }
-    const id = String(user._id);
-    const cv = Number(user.credentialVersion || 0);
-    const next = signRefreshToken({ id, cv });
-    await rotateSession(users, id, oldHash, sha256(next));
-    setRefreshCookie(res, next);
-    return res.status(200).json({ ok: true, accessToken: signAccessToken({ id, cv }), accessExpMs: computeAccessExpMsFromNow(), user: publicUser(user) });
-  });
-
-  // Public: a device whose access token expired (offline, or a user deactivated
-  // meanwhile) can still end its session. The refresh cookie names the session;
-  // a cookie that does not verify ends nothing. The cookie is always cleared.
-  const logout = guard("logout", async (req, res) => {
-    const token = text(req.cookies?.refresh);
-    let payload = null;
-    try {
-      payload = token ? jwt.verify(token, process.env.JWT_REFRESH_SECRET, { algorithms: ["HS256"] }) : null;
-    } catch {
-      payload = null;
-    }
-    if (payload?.id) await endSession(users, String(payload.id), sha256(token));
-    clearRefreshCookie(res);
-    return res.status(200).json({ ok: true });
-  });
-
-  // The whole profile (the actor carries only what the other routes need).
-  // Also who the user is to the screens: root (the whole system) or a hall's
-  // manager or employee, and the hall the request works in (null for root
-  // before it enters one).
-  const me = guard("me", async (req, res) => {
-    const user = (await users.findById(req.actor.id)) || req.actor;
-    const hall = req.hall ? { id: String(req.hall._id), name: String(req.hall.name || ""), hasLogo: Boolean(req.hall.logoExt), logoVersion: Number(req.hall.logoVersion || 0) } : null;
-    res.status(200).json({ ok: true, user: { ...publicUser({ ...user, _id: req.actor.id }), root: req.actor.root === true, role: req.actor.role || "" }, hall });
-  });
-
-  const forgotPassword = guard("forgotPassword", async (req, res) => {
-    const email = normalizeEmail(req.body?.email);
-    const user = email ? await users.findOne({ email }) : null;
-    if (user && user.active === true) {
-      const code = generateOtp6();
-      const expiresAt = new Date(now().getTime() + RESET_MINUTES * 60 * 1000);
-      await users.update(user._id, { passwordReset: { codeHash: resetHash(user._id, code), expiresAt, attempts: 0 } });
-      try {
-        await mailer.sendResetPasswordEmail(email, code, RESET_MINUTES);
-      } catch (err) {
-        // The answer stays the same, so it never tells whether the address is registered.
-        logWithSource("Auth.forgotPassword.mail", err);
-      }
-    }
-    return res.status(200).json(RESET_SENT);
-  });
-
-  const resetPassword = guard("resetPassword", async (req, res) => {
-    const email = normalizeEmail(req.body?.email);
-    const code = text(req.body?.code).trim();
-    const password = text(req.body?.password);
-    const user = email ? await users.findOne({ email }) : null;
-    const reset = user?.passwordReset;
-    const usable = user && user.active === true && reset?.codeHash
-      && new Date(reset.expiresAt).getTime() > now().getTime()
-      && Number(reset.attempts || 0) < RESET_MAX_ATTEMPTS;
-    if (!usable) return res.status(400).json(BAD_CODE);
-    if (resetHash(user._id, code) !== reset.codeHash) {
-      const attempts = Number(reset.attempts || 0) + 1;
-      await users.update(user._id, { passwordReset: attempts >= RESET_MAX_ATTEMPTS ? null : { ...reset, attempts } });
-      return res.status(400).json(BAD_CODE);
-    }
-    if (!strongEnough(password)) return res.status(400).json(WEAK_PASSWORD);
-    await users.update(user._id, {
-      password: await bcrypt.hash(password, BCRYPT_COST),
-      passwordReset: null,
-      passwordChangedAt: now(),
-      credentialVersion: Number(user.credentialVersion || 0) + 1,
-      ...afterSuccess(),
-      ...endAllSessions(),
-    });
-    return res.status(200).json({ ok: true, message: "הסיסמה עודכנה. אפשר להתחבר עם הסיסמה החדשה" });
-  });
-
-  const changePassword = guard("changePassword", async (req, res) => {
-    const currentPassword = text(req.body?.currentPassword);
-    const newPassword = text(req.body?.newPassword);
-    const user = await users.findById(req.actor.id);
-    if (!user || !(await bcrypt.compare(currentPassword, String(user.password || "")))) {
-      return res.status(400).json(WRONG_PASSWORD);
-    }
-    if (!strongEnough(newPassword)) return res.status(400).json(WEAK_PASSWORD);
-    const updated = await users.update(user._id, {
-      password: await bcrypt.hash(newPassword, BCRYPT_COST),
-      passwordChangedAt: now(),
-      credentialVersion: Number(user.credentialVersion || 0) + 1,
-      ...endAllSessions(),
-    });
-    // Every other device is signed out; this one gets a new session.
-    return res.status(200).json(await issueSession(res, updated));
-  });
-
-  return { login, refresh, logout, me, forgotPassword, resetPassword, changePassword };
+// A new session for this device: a refresh cookie and an access token.
+async function issueSession(res, user) {
+  const id = String(user._id);
+  const cv = Number(user.credentialVersion || 0);
+  const refreshToken = signRefreshToken({ id, cv });
+  await startSession(users, id, sha256(refreshToken));
+  setRefreshCookie(res, refreshToken);
+  return { ok: true, accessToken: signAccessToken({ id, cv }), accessExpMs: computeAccessExpMsFromNow(), user: publicUser(user) };
 }
 
-module.exports = { createAuthController, publicUser, MIN_PASSWORD, BCRYPT_COST };
+const login = guard("login", async (req, res) => {
+  const tz = validTz(text(req.body?.tz ?? req.body?.identifier));
+  const password = text(req.body?.password);
+  const user = tz && password ? await users.findOne({ tz }) : null;
+  if (!user || user.active !== true) {
+    await bcrypt.compare(password || "x", DUMMY_HASH);
+    return res.status(401).json(BAD_CREDENTIALS);
+  }
+  if (isLocked(user, now())) return res.status(423).json(LOCKED);
+  // A user of a closed hall (or of none) is told so, after the password is checked below.
+  const hallClosed = async () => {
+    if (user.systemAdmin === true) return false;
+    const hall = user.hallId ? await halls.findById(user.hallId) : null;
+    return !hall || hall.active !== true;
+  };
+  if (!(await bcrypt.compare(password, String(user.password || "")))) {
+    // An active lock was answered above; a lock that has ended starts a new count.
+    if (user.lockedAt) await users.update(user._id, afterSuccess());
+    const counted = await users.incrementFailures(user._id);
+    const { lockedAt } = afterFailureCount(counted?.failedLoginCount, { now: now() });
+    if (!lockedAt) return res.status(401).json(BAD_CREDENTIALS);
+    await users.update(user._id, { lockedAt });
+    return res.status(423).json(LOCKED);
+  }
+  if (await hallClosed()) return res.status(401).json({ ok: false, code: "HALL_INACTIVE", message: "האולם אינו פעיל" });
+  const fresh = await users.update(user._id, afterSuccess());
+  return res.status(200).json(await issueSession(res, fresh || user));
+});
+
+const refresh = guard("refresh", async (req, res) => {
+  const token = text(req.cookies?.refresh);
+  let payload = null;
+  try {
+    payload = token ? jwt.verify(token, process.env.JWT_REFRESH_SECRET, { algorithms: ["HS256"] }) : null;
+  } catch {
+    payload = null;
+  }
+  const user = payload?.id ? await users.findById(payload.id) : null;
+  const oldHash = sha256(token);
+  if (!user || user.active !== true || Number(payload.cv) !== Number(user.credentialVersion || 0) || !sessionMatches(user, oldHash)) {
+    clearRefreshCookie(res);
+    return res.status(401).json(REFRESH_INVALID);
+  }
+  const id = String(user._id);
+  const cv = Number(user.credentialVersion || 0);
+  const next = signRefreshToken({ id, cv });
+  await rotateSession(users, id, oldHash, sha256(next));
+  setRefreshCookie(res, next);
+  return res.status(200).json({ ok: true, accessToken: signAccessToken({ id, cv }), accessExpMs: computeAccessExpMsFromNow(), user: publicUser(user) });
+});
+
+// Public: a device whose access token expired (offline, or a user deactivated
+// meanwhile) can still end its session. The refresh cookie names the session;
+// a cookie that does not verify ends nothing. The cookie is always cleared.
+const logout = guard("logout", async (req, res) => {
+  const token = text(req.cookies?.refresh);
+  let payload = null;
+  try {
+    payload = token ? jwt.verify(token, process.env.JWT_REFRESH_SECRET, { algorithms: ["HS256"] }) : null;
+  } catch {
+    payload = null;
+  }
+  if (payload?.id) await endSession(users, String(payload.id), sha256(token));
+  clearRefreshCookie(res);
+  return res.status(200).json({ ok: true });
+});
+
+// The whole profile (the actor carries only what the other routes need).
+// Also who the user is to the screens: root (the whole system) or a hall's
+// manager or employee, and the hall the request works in (null for root
+// before it enters one).
+const me = guard("me", async (req, res) => {
+  const user = (await users.findById(req.actor.id)) || req.actor;
+  const hall = req.hall ? { id: String(req.hall._id), name: String(req.hall.name || ""), hasLogo: Boolean(req.hall.logoExt), logoVersion: Number(req.hall.logoVersion || 0) } : null;
+  res.status(200).json({ ok: true, user: { ...publicUser({ ...user, _id: req.actor.id }), root: req.actor.root === true, role: req.actor.role || "" }, hall });
+});
+
+const forgotPassword = guard("forgotPassword", async (req, res) => {
+  const email = normalizeEmail(req.body?.email);
+  const user = email ? await users.findOne({ email }) : null;
+  if (user && user.active === true) {
+    const code = generateOtp6();
+    const expiresAt = new Date(now().getTime() + RESET_MINUTES * 60 * 1000);
+    await users.update(user._id, { passwordReset: { codeHash: resetHash(user._id, code), expiresAt, attempts: 0 } });
+    try {
+      await mailer.sendResetPasswordEmail(email, code, RESET_MINUTES);
+    } catch (err) {
+      // The answer stays the same, so it never tells whether the address is registered.
+      logWithSource("Auth.forgotPassword.mail", err);
+    }
+  }
+  return res.status(200).json(RESET_SENT);
+});
+
+const resetPassword = guard("resetPassword", async (req, res) => {
+  const email = normalizeEmail(req.body?.email);
+  const code = text(req.body?.code).trim();
+  const password = text(req.body?.password);
+  const user = email ? await users.findOne({ email }) : null;
+  const reset = user?.passwordReset;
+  const usable = user && user.active === true && reset?.codeHash
+    && new Date(reset.expiresAt).getTime() > now().getTime()
+    && Number(reset.attempts || 0) < RESET_MAX_ATTEMPTS;
+  if (!usable) return res.status(400).json(BAD_CODE);
+  if (resetHash(user._id, code) !== reset.codeHash) {
+    const attempts = Number(reset.attempts || 0) + 1;
+    await users.update(user._id, { passwordReset: attempts >= RESET_MAX_ATTEMPTS ? null : { ...reset, attempts } });
+    return res.status(400).json(BAD_CODE);
+  }
+  if (!strongEnough(password)) return res.status(400).json(WEAK_PASSWORD);
+  await users.update(user._id, {
+    password: await bcrypt.hash(password, BCRYPT_COST),
+    passwordReset: null,
+    passwordChangedAt: now(),
+    credentialVersion: Number(user.credentialVersion || 0) + 1,
+    ...afterSuccess(),
+    ...endAllSessions(),
+  });
+  return res.status(200).json({ ok: true, message: "הסיסמה עודכנה. אפשר להתחבר עם הסיסמה החדשה" });
+});
+
+const changePassword = guard("changePassword", async (req, res) => {
+  const currentPassword = text(req.body?.currentPassword);
+  const newPassword = text(req.body?.newPassword);
+  const user = await users.findById(req.actor.id);
+  if (!user || !(await bcrypt.compare(currentPassword, String(user.password || "")))) {
+    return res.status(400).json(WRONG_PASSWORD);
+  }
+  if (!strongEnough(newPassword)) return res.status(400).json(WEAK_PASSWORD);
+  const updated = await users.update(user._id, {
+    password: await bcrypt.hash(newPassword, BCRYPT_COST),
+    passwordChangedAt: now(),
+    credentialVersion: Number(user.credentialVersion || 0) + 1,
+    ...endAllSessions(),
+  });
+  // Every other device is signed out; this one gets a new session.
+  return res.status(200).json(await issueSession(res, updated));
+});
+
+
+module.exports = { login, refresh, logout, me, forgotPassword, resetPassword, changePassword, publicUser, MIN_PASSWORD, BCRYPT_COST };

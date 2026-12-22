@@ -1,72 +1,40 @@
 // Two halls, one server: a hall user sees and touches only their own hall,
 // even with the other hall's ids; root works in the hall it names, and in
-// none without one (409). The real routers and models run on a real MongoDB
-// (test/helpers/testDb), each test file in its own throwaway database.
+// none without one (409). The real server on a real MongoDB (helpers/app),
+// each test file in its own throwaway database.
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const http = require("node:http");
-const express = require("express");
-const { memorySlots } = require("./helpers/memoryBookings");
-const { requireHall } = require("../middleware/loadActor");
-const { BookingModelDef } = require("../Entities/Bookings/booking.model");
-const { PaymentModelDef } = require("../Entities/Payments/payment.model");
-const { FoodItemModel } = require("../Entities/Catalog/catalog.model");
-const { SettingsModelDef } = require("../Entities/Settings/settings.model");
-const { useTestDb } = require("./helpers/testDb");
-const { TrashModelDef } = require("../Entities/Trash/trash.model");
-const { createRecycleBin } = require("../services/recycleBin");
-const { mountBookings } = require("../Entities/Bookings/bookings.route");
-const { mountCatalog } = require("../Entities/Catalog/catalog.route");
-const { mountSettings } = require("../Entities/Settings/settings.route");
-const { mountDashboard } = require("../Entities/Dashboard/dashboard.route");
-const { mountTrash } = require("../Entities/Trash/trash.route");
+const { useApp } = require("./helpers/app");
 
-const A = "a".repeat(24), B = "b".repeat(24);
+const app = useApp(test);
 const NOW = new Date("2026-12-01T10:00:00Z");
-const PEOPLE = {
-  a: { actor: { id: "ua", name: "אור", role: "manager", root: false }, hallId: A },
-  b: { actor: { id: "ub", name: "בן", role: "manager", root: false }, hallId: B },
-  rootA: { actor: { id: "r", name: "", hidden: true, root: true }, hallId: A },
-  root: { actor: { id: "r", name: "", hidden: true, root: true }, hallId: "" },
-};
 
-const realDb = useTestDb(test);
-
+// Halls A and B, a manager of each (Or and Ben) and root (in hall A, or in
+// none); the phone notifications are kept in alerted.
 async function startApp() {
-  await realDb.clear();
-  await FoodItemModel.ensureIndexes();
-  await BookingModelDef.ensureIndexes();
-  await PaymentModelDef.ensureIndexes();
-  const kinds = {};
+  await app.clear();
+  const hallA = await app.hall({ name: "אולם א" });
+  const hallB = await app.hall({ name: "אולם ב" });
+  const people = {
+    a: { as: await app.user({ hallId: hallA._id, role: "manager", firstName: "אור", lastName: "א" }) },
+    b: { as: await app.user({ hallId: hallB._id, role: "manager", firstName: "בן", lastName: "ב" }) },
+  };
+  const root = await app.user();
+  people.rootA = { as: root, hall: hallA._id };
+  people.root = { as: root };
+  app.swap(require("../utils/clock"), "now", () => NOW);
   const alerted = [];
   const alerts = {
     bookingCreated: async (hallId, b, actorId) => { alerted.push(["event", hallId, b.customer.fullName, actorId]); },
     paymentAdded: async (hallId, b, p, actorId) => { alerted.push(["payment", hallId, b.customer.fullName, p.amount, actorId]); },
   };
-  const deps = {
-    protect: [(req, res, next) => { const p = PEOPLE[req.get("x-as")]; req.actor = p.actor; req.hallId = p.hallId; next(); }, requireHall],
-    bin: createRecycleBin({ model: TrashModelDef, hooks: kinds, now: () => NOW }),
-    register: (kind, hooks) => { kinds[kind] = hooks; },
-    holderOf: async () => null,
-    notify: () => {},
-    now: () => NOW,
+  app.swap(require("../services/hallAlerts"), "hallAlerts", () => alerts);
+  const call = async (who, method, path, body) => {
+    const res = await app.call(method, "/api" + path, { ...people[who], body, headers: { "x-client-id": "t" } });
+    return { status: res.status, body: res.body };
   };
-  let n = 100000;
-  const app = express();
-  app.use(express.json());
-  app.use("/api/bookings", mountBookings({ ...deps, alerts, bookings: BookingModelDef, payments: PaymentModelDef, settings: SettingsModelDef, slots: memorySlots(), random: () => ++n }));
-  app.use("/api/food-items", mountCatalog("food-item", FoodItemModel, deps));
-  app.use("/api/settings", mountSettings({ ...deps, settings: SettingsModelDef }));
-  app.use("/api/dashboard", mountDashboard({ ...deps, bookings: BookingModelDef, payments: PaymentModelDef }));
-  app.use("/api/trash", mountTrash(deps));
-  const server = http.createServer(app);
-  await new Promise((r) => server.listen(0, r));
-  const base = `http://127.0.0.1:${server.address().port}/api`;
-  const call = async (as, method, path, body) => {
-    const res = await fetch(base + path, { method, headers: { "content-type": "application/json", "x-as": as, "x-client-id": "t" }, body: body ? JSON.stringify(body) : undefined });
-    return { status: res.status, body: res.headers.get("content-type")?.includes("json") ? await res.json() : null };
-  };
-  return { server, call, alerted };
+  const server = { close() {} };
+  return { server, call, alerted, A: hallA._id, B: hallB._id, ids: { a: people.a.as._id, b: people.b.as._id } };
 }
 
 const booking = (name) => ({ requestId: "req-" + name, customer: { fullName: name, phone: "050-1234567" },
@@ -75,7 +43,7 @@ const booking = (name) => ({ requestId: "req-" + name, customer: { fullName: nam
 const payment = { paymentDate: "2026-12-01", amount: 1000, method: "cash", type: "deposit" };
 
 test("a hall user sees only their hall, and the other hall's ids answer 404", async (t) => {
-  if (!realDb.available(t)) return;
+  if (!app.available(t)) return;
   const { server, call } = await startApp();
   t.after(() => server.close());
   // The same date and time in both halls: each hall checks overlaps in itself only.
@@ -109,7 +77,7 @@ test("a hall user sees only their hall, and the other hall's ids answer 404", as
 });
 
 test("the same request id in two halls makes two bookings", async (t) => {
-  if (!realDb.available(t)) return;
+  if (!app.available(t)) return;
   const { server, call } = await startApp();
   t.after(() => server.close());
   const a = await call("a", "POST", "/bookings", { ...booking("אלון"), requestId: "same" });
@@ -120,7 +88,7 @@ test("the same request id in two halls makes two bookings", async (t) => {
 });
 
 test("the recycle bin: each hall sees its own, and an entry goes back to its own hall", async (t) => {
-  if (!realDb.available(t)) return;
+  if (!app.available(t)) return;
   const { server, call } = await startApp();
   t.after(() => server.close());
   const food = (await call("a", "POST", "/food-items", { description: "אורז", unitPrice: 100 })).body.item;
@@ -135,7 +103,7 @@ test("the recycle bin: each hall sees its own, and an entry goes back to its own
 });
 
 test("root works in the hall it named, and in none without one", async (t) => {
-  if (!realDb.available(t)) return;
+  if (!app.available(t)) return;
   const { server, call } = await startApp();
   t.after(() => server.close());
   await call("a", "POST", "/bookings", booking("אלון"));
@@ -147,15 +115,15 @@ test("root works in the hall it named, and in none without one", async (t) => {
 });
 
 test("phone notifications: a new approved event, a draft approved, a new payment - each in its own hall, with who saved it", async (t) => {
-  if (!realDb.available(t)) return;
-  const { server, call, alerted } = await startApp();
+  if (!app.available(t)) return;
+  const { server, call, alerted, A, B, ids } = await startApp();
   t.after(() => server.close());
   const a = (await call("a", "POST", "/bookings", booking("אלון"))).body.booking;
   const draft = (await call("b", "POST", "/bookings", { ...booking("ברק"), draft: true })).body.booking;
-  assert.deepEqual(alerted, [["event", A, "אלון", "ua"]], "a draft is not an event yet");
+  assert.deepEqual(alerted, [["event", A, "אלון", ids.a]], "a draft is not an event yet");
   assert.equal((await call("b", "PUT", `/bookings/${draft.id}/status`, { status: "approved" })).status, 200);
   await call("a", "POST", `/bookings/${a.id}/payments`, payment);
-  assert.deepEqual(alerted.slice(1), [["event", B, "ברק", "ub"], ["payment", A, "אלון", 1000, "ua"]]);
+  assert.deepEqual(alerted.slice(1), [["event", B, "ברק", ids.b], ["payment", A, "אלון", 1000, ids.a]]);
   await call("a", "PUT", `/bookings/${a.id}`, { notes: "x" });
   assert.equal(alerted.length, 3, "an edit sends nothing");
 });

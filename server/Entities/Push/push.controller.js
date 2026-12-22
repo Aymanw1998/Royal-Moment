@@ -42,57 +42,57 @@ const contactFor = (req) => {
   return /^[a-z0-9.-]+(:\d+)?$/.test(host) ? `https://${host}` : "https://royal-moment.local";
 };
 
-// store: the subscriptions (push.model); push: the sending service (utils/push).
-function createPushController({ store, push }) {
-  const ownerOf = (req) => (req.actor?.id ? String(req.actor.id) : null);
-  const guard = (name, fn) => async (req, res) => {
-    try {
-      return await fn(req, res);
-    } catch (error) {
-      logWithSource(`Push.${name}`, error);
-      return res.status(500).json({ ok: false, message: SERVER_ERROR });
-    }
-  };
+// The subscriptions (push.model) and the sending service (utils/push), read
+// when a request comes.
+const store = require("./push.model").PushSubscriptionModelDef;
+const push = () => require("../../utils/push").push;
 
-  return {
-    key: guard("key", async (req, res) => {
-      res.set("Cache-Control", "no-store");
-      return res.status(200).json({ ok: true, key: await push.publicKey() });
-    }),
+const ownerOf = (req) => (req.actor?.id ? String(req.actor.id) : null);
+const guard = (name, fn) => async (req, res) => {
+  try {
+    return await fn(req, res);
+  } catch (error) {
+    logWithSource(`Push.${name}`, error);
+    return res.status(500).json({ ok: false, message: SERVER_ERROR });
+  }
+};
 
-    subscribe: guard("subscribe", async (req, res) => {
-      const sub = clean(req.body?.subscription);
-      if (!sub) return res.status(400).json(BAD_SUBSCRIPTION);
-      const userId = ownerOf(req);
-      if (!userId) return res.status(401).json(NO_OWNER);
-      if (req.actor?.root) return res.status(200).json({ ok: true });
-      await store.upsert({ userId, hallId: String(req.hallId || ""), ...sub, createdAt: new Date() });
-      await store.trimOwner(userId, MAX_PER_OWNER);
-      return res.status(200).json({ ok: true });
-    }),
+module.exports = {
+  key: guard("key", async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    return res.status(200).json({ ok: true, key: await push().publicKey() });
+  }),
 
-    unsubscribe: guard("unsubscribe", async (req, res) => {
-      const endpoint = req.body?.subscription?.endpoint;
-      if (typeof endpoint !== "string" || !endpoint) return res.status(400).json(BAD_SUBSCRIPTION);
-      const userId = ownerOf(req);
-      if (!userId) return res.status(401).json(NO_OWNER);
-      await store.remove(endpoint, userId);
-      return res.status(200).json({ ok: true });
-    }),
+  subscribe: guard("subscribe", async (req, res) => {
+    const sub = clean(req.body?.subscription);
+    if (!sub) return res.status(400).json(BAD_SUBSCRIPTION);
+    const userId = ownerOf(req);
+    if (!userId) return res.status(401).json(NO_OWNER);
+    if (req.actor?.root) return res.status(200).json({ ok: true });
+    await store.upsert({ userId, hallId: String(req.hallId || ""), ...sub, createdAt: new Date() });
+    await store.trimOwner(userId, MAX_PER_OWNER);
+    return res.status(200).json({ ok: true });
+  }),
 
-    settings: guard("settings", async (req, res) => (
-      res.status(200).json({ ok: true, ...(await push.status()) })
-    )),
+  unsubscribe: guard("unsubscribe", async (req, res) => {
+    const endpoint = req.body?.subscription?.endpoint;
+    if (typeof endpoint !== "string" || !endpoint) return res.status(400).json(BAD_SUBSCRIPTION);
+    const userId = ownerOf(req);
+    if (!userId) return res.status(401).json(NO_OWNER);
+    await store.remove(endpoint, userId);
+    return res.status(200).json({ ok: true });
+  }),
 
-    setEnabled: guard("settings", async (req, res) => {
-      if (!req.actor?.root) return res.status(404).json({ ok: false, code: "NOT_FOUND", message: "הכתובת לא נמצאה" });
-      const enabled = req.body?.enabled;
-      if (typeof enabled !== "boolean") return res.status(400).json({ ok: false, code: "BAD_SETTING" });
-      const state = await push.setEnabled(enabled, { subject: contactFor(req), by: req.actor?.id });
-      logWithSource("Push.settings", `phone notifications ${enabled ? "on" : "off"} by ${req.actor?.id}`);
-      return res.status(200).json({ ok: true, ...state });
-    }),
-  };
-}
+  settings: guard("settings", async (req, res) => (
+    res.status(200).json({ ok: true, ...(await push().status()) })
+  )),
 
-module.exports = { createPushController };
+  setEnabled: guard("settings", async (req, res) => {
+    if (!req.actor?.root) return res.status(404).json({ ok: false, code: "NOT_FOUND", message: "הכתובת לא נמצאה" });
+    const enabled = req.body?.enabled;
+    if (typeof enabled !== "boolean") return res.status(400).json({ ok: false, code: "BAD_SETTING" });
+    const state = await push().setEnabled(enabled, { subject: contactFor(req), by: req.actor?.id });
+    logWithSource("Push.settings", `phone notifications ${enabled ? "on" : "off"} by ${req.actor?.id}`);
+    return res.status(200).json({ ok: true, ...state });
+  }),
+};

@@ -1,43 +1,26 @@
+// Phone notifications: the sending service (utils/push) on the real models,
+// and /api/push on the real server, on a real test database (helpers/app).
+// Only the push services themselves (webpush) are stand-ins.
 const assert = require("node:assert/strict");
-const http = require("node:http");
 const test = require("node:test");
-const express = require("express");
+const { useApp } = require("./helpers/app");
+const pushModule = require("../utils/push");
+const { createPush } = pushModule;
+const { PushSubscription, PushSubscriptionModelDef: subscriptions, PushSettingsModelDef: settings, PUSH_SUBSCRIPTION_INDEXES } = require("../Entities/Push/push.model");
 
-process.env.JWT_ACCESS_SECRET = "test-access-secret";
-process.env.JWT_REFRESH_SECRET = "test-refresh-secret";
-
-const { createPush } = require("../utils/push");
-const { createPushRouter } = require("../Entities/Push/push.route");
-const { PUSH_SUBSCRIPTION_INDEXES } = require("../Entities/Push/push.model");
-
+const app = useApp(test);
 const ENV = { VAPID_PUBLIC_KEY: "pub-key", VAPID_PRIVATE_KEY: "priv-key", VAPID_SUBJECT: "mailto:ops@example.com" };
 const sub = (n, extra) => ({ endpoint: `https://fcm.googleapis.com/fcm/send/${n}`, keys: { p256dh: `p${n}`, auth: `a${n}` }, ...extra });
+const U1 = "1".repeat(24), U2 = "2".repeat(24);
 
-// In-memory subscription store with the same surface as the model.
-function memoryStore(rows = []) {
-  const docs = rows.map((r) => ({ ...r }));
-  return {
-    docs,
-    async listUsers(ids) { return docs.filter((d) => ids.includes(d.userId)).map((d) => ({ ...d })); },
-    async upsert(doc) {
-      const i = docs.findIndex((d) => d.endpoint === doc.endpoint);
-      if (i >= 0) docs[i] = { ...docs[i], ...doc };
-      else docs.push({ ...doc });
-    },
-    async trimOwner(owner, max) {
-      const mine = docs.filter((d) => d.userId === owner);
-      mine.sort((a, b) => a.createdAt - b.createdAt).slice(0, Math.max(0, mine.length - max)).forEach((d) => docs.splice(docs.indexOf(d), 1));
-    },
-    async remove(endpoint, userId) {
-      for (let i = docs.length - 1; i >= 0; i -= 1) {
-        const d = docs[i];
-        if (d.endpoint !== endpoint) continue;
-        if (userId && d.userId !== userId) continue;
-        docs.splice(i, 1);
-      }
-    },
-  };
+// Empty collections, then these subscriptions stored.
+async function given(rows = []) {
+  await PushSubscription.deleteMany({});
+  await require("../Entities/Push/push.model").PushSettings.deleteMany({});
+  let n = 0;
+  for (const row of rows) await subscriptions.upsert({ createdAt: new Date(++n), ...row });
 }
+const endpoints = async () => (await PushSubscription.find({}).sort({ createdAt: 1 }).lean()).map((d) => d.endpoint);
 
 function stubWebpush(failures = {}) {
   const calls = [];
@@ -51,189 +34,68 @@ function stubWebpush(failures = {}) {
   };
 }
 
-test("sendToUsers sends only to that user, to every one of their devices", async () => {
+const keyMaker = () => {
+  let n = 0;
+  return Object.assign(stubWebpush(), { generateVAPIDKeys: () => { n += 1; return { publicKey: `made-pub-${n}`, privateKey: `made-priv-${n}` }; } });
+};
+
+
+test("sendToUsers sends only to that user, to every one of their devices", async (t) => {
+  if (!app.available(t)) return;
+  await given([{ userId: U1, ...sub(1) }, { userId: U1, ...sub(2) }, { userId: U2, ...sub(3) }]);
   const webpush = stubWebpush();
-  const subscriptions = memoryStore([
-    { userId: "111", ...sub(1) }, { userId: "111", ...sub(2) }, { userId: "222", ...sub(3) },
-  ]);
   const push = createPush({ webpush, subscriptions, env: ENV });
   const payload = { title: "t", body: "b", url: "/x" };
-  const result = await push.sendToUsers(["111"], payload);
+  const result = await push.sendToUsers([U1], payload);
   assert.deepEqual(result, { sent: 2, removed: 0 });
   assert.deepEqual(webpush.calls.map((c) => c.endpoint).sort(), ["https://fcm.googleapis.com/fcm/send/1", "https://fcm.googleapis.com/fcm/send/2"]);
   assert.equal(webpush.calls[0].payload, JSON.stringify(payload));
 });
 
-test("a 410 or 404 removes that subscription, the others still get the push", async () => {
+test("a 410 or 404 removes that subscription, the others still get the push", async (t) => {
+  if (!app.available(t)) return;
   for (const code of [410, 404]) {
+    await given([{ userId: U1, ...sub(1) }, { userId: U1, ...sub(2) }]);
     const webpush = stubWebpush({ "https://fcm.googleapis.com/fcm/send/1": code });
-    const subscriptions = memoryStore([{ userId: "111", ...sub(1) }, { userId: "111", ...sub(2) }]);
     const push = createPush({ webpush, subscriptions, env: ENV });
-    assert.deepEqual(await push.sendToUsers(["111"], { title: "t", body: "b", url: "/" }), { sent: 1, removed: 1 });
-    assert.deepEqual(subscriptions.docs.map((d) => d.endpoint), ["https://fcm.googleapis.com/fcm/send/2"]);
+    assert.deepEqual(await push.sendToUsers([U1], { title: "t", body: "b", url: "/" }), { sent: 1, removed: 1 });
+    assert.deepEqual(await endpoints(), ["https://fcm.googleapis.com/fcm/send/2"]);
     assert.equal(webpush.calls.length, 2);
   }
 });
 
-test("other failures keep the subscription and are not counted as sent", async () => {
-  const webpush = stubWebpush({ "https://fcm.googleapis.com/fcm/send/1": 500 });
-  const subscriptions = memoryStore([{ userId: "111", ...sub(1) }]);
-  const push = createPush({ webpush, subscriptions, env: ENV });
-  assert.deepEqual(await push.sendToUsers(["111"], { title: "t", body: "b", url: "/" }), { sent: 0, removed: 0 });
-  assert.equal(subscriptions.docs.length, 1);
+test("other failures keep the subscription and are not counted as sent", async (t) => {
+  if (!app.available(t)) return;
+  await given([{ userId: U1, ...sub(1) }]);
+  const push = createPush({ webpush: stubWebpush({ "https://fcm.googleapis.com/fcm/send/1": 500 }), subscriptions, env: ENV });
+  assert.deepEqual(await push.sendToUsers([U1], { title: "t", body: "b", url: "/" }), { sent: 0, removed: 0 });
+  assert.equal((await endpoints()).length, 1);
 });
 
-test("with no VAPID keys every send is a no-op and webpush is never called", async () => {
+test("with no VAPID keys every send is a no-op and webpush is never called", async (t) => {
+  if (!app.available(t)) return;
+  await given([{ userId: U1, ...sub(1) }]);
   const webpush = stubWebpush();
-  const subscriptions = memoryStore([{ userId: "111", ...sub(1) }]);
   const push = createPush({ webpush, subscriptions, env: {} });
   assert.equal(await push.publicKey(), null);
-  assert.deepEqual(await push.sendToUsers(["111"], { title: "t", body: "b", url: "/" }), { sent: 0, removed: 0 });
+  assert.deepEqual(await push.sendToUsers([U1], { title: "t", body: "b", url: "/" }), { sent: 0, removed: 0 });
   assert.equal(webpush.calls.length, 0);
 });
 
 test("the model is unique by endpoint", () => {
   assert.deepEqual(PUSH_SUBSCRIPTION_INDEXES, [{ key: { endpoint: 1 }, options: { unique: true } }]);
-  assert.equal(require("../Entities/Push/push.model").PushSubscription.collection.collectionName, "PushSubscriptions");
+  assert.equal(PushSubscription.collection.collectionName, "PushSubscriptions");
 });
 
-async function serve(app) {
-  const server = http.createServer(app);
-  await new Promise((resolve) => server.listen(0, resolve));
-  return { server, base: `http://127.0.0.1:${server.address().port}` };
-}
-const post = (url, body, headers = {}) => fetch(url, {
-  method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body),
-});
-const del = (url, body, headers = {}) => fetch(url, {
-  method: "DELETE", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body),
-});
-
-function pushApp(store, push) {
-  const requireAuth = (req, res, next) => {
-    const id = req.headers["x-user"];
-    if (!id) return res.status(401).json({ code: "NO_TOKEN" });
-    req.user = { id };
-    return next();
-  };
-  const loadActor = (req, res, next) => { req.actor = { id: req.user.id, tz: "t-" + req.user.id, ...(req.get("x-root") ? { root: true } : {}) }; next(); };
-  const app = express();
-  app.use(express.json());
-  app.use("/api/push", createPushRouter({ requireAuth, loadActor, store, push }));
-  return app;
-}
-
-test("GET /api/push/key is public and returns the env public key", async () => {
-  const push = createPush({ webpush: stubWebpush(), subscriptions: memoryStore(), env: ENV });
-  const { server, base } = await serve(pushApp(memoryStore(), push));
-  try {
-    const res = await fetch(`${base}/api/push/key`);
-    assert.equal(res.status, 200);
-    assert.deepEqual(await res.json(), { ok: true, key: "pub-key" });
-  } finally { server.close(); }
-});
-
-test("subscribe: 401 without a token; twice with the same endpoint keeps one row; delete removes it", async () => {
-  const store = memoryStore();
-  const push = createPush({ webpush: stubWebpush(), subscriptions: store, env: ENV });
-  const { server, base } = await serve(pushApp(store, push));
-  try {
-    const url = `${base}/api/push/subscribe`;
-    assert.equal((await post(url, { subscription: sub(1) })).status, 401);
-    const headers = { "x-user": "111" };
-    assert.equal((await post(url, { subscription: sub(1) }, headers)).status, 200);
-    assert.equal((await post(url, { subscription: sub(1) }, headers)).status, 200);
-    assert.equal(store.docs.length, 1);
-    assert.equal(store.docs[0].userId, "111");
-    assert.equal(store.docs[0].tz, undefined, "the subscription is the user's, not their ID number's");
-    assert.equal((await post(url, { subscription: { endpoint: "x" } }, headers)).status, 400);
-    assert.equal((await del(url, { subscription: sub(1) })).status, 401);
-    await del(url, { subscription: sub(1) }, { "x-user": "222" });
-    assert.equal(store.docs.length, 1);
-    assert.equal((await del(url, { subscription: sub(1) }, headers)).status, 200);
-    assert.equal(store.docs.length, 0);
-  } finally { server.close(); }
-});
-
-test("only real push-service endpoints are accepted; everything else is 400", async () => {
-  const store = memoryStore();
-  const push = createPush({ webpush: stubWebpush(), subscriptions: store, env: ENV });
-  const { server, base } = await serve(pushApp(store, push));
-  try {
-    const url = `${base}/api/push/subscribe`;
-    const headers = { "x-user": "111" };
-    const keys = { p256dh: "p", auth: "a" };
-    for (const endpoint of [
-      "https://127.0.0.1/x", "https://localhost/x", "https://evil.example.com/x",
-      "https://fcm.googleapis.com.evil.com/x", "https://evilfcm.googleapis.com/x", "https://push.services.mozilla.com/x",
-      "https://fcm.googleapis.com@evil.com/x", "http://fcm.googleapis.com/x", "https://x.notify.windows.com.evil.com/x",
-      "https://fcm.googleapis.com:8443/x", "not a url",
-    ]) {
-      assert.equal((await post(url, { subscription: { endpoint, keys } }, headers)).status, 400, endpoint);
-    }
-    assert.equal(store.docs.length, 0);
-    for (const endpoint of [
-      "https://fcm.googleapis.com/fcm/send/abc", "https://updates.push.services.mozilla.com/wpush/v2/abc",
-      "https://db5p.notify.windows.com/w/?token=abc", "https://web.push.apple.com/abc", "https://x.push.apple.com/abc",
-    ]) {
-      assert.equal((await post(url, { subscription: { endpoint, keys } }, headers)).status, 200, endpoint);
-    }
-  } finally { server.close(); }
-});
-
-test("length limits answer 400; a missing actor id answers 401", async () => {
-  const store = memoryStore();
-  const push = createPush({ webpush: stubWebpush(), subscriptions: store, env: ENV });
-  const app = pushApp(store, push);
-  const { server, base } = await serve(app);
-  try {
-    const url = `${base}/api/push/subscribe`;
-    const headers = { "x-user": "111" };
-    const ok = { endpoint: "https://fcm.googleapis.com/fcm/send/abc", keys: { p256dh: "p", auth: "a" } };
-    const longEndpoint = `https://fcm.googleapis.com/${"a".repeat(1000)}`;
-    assert.equal((await post(url, { subscription: { ...ok, endpoint: longEndpoint } }, headers)).status, 400);
-    assert.equal((await post(url, { subscription: { ...ok, keys: { p256dh: "p".repeat(201), auth: "a" } } }, headers)).status, 400);
-    assert.equal((await post(url, { subscription: { ...ok, keys: { p256dh: "p", auth: "a".repeat(201) } } }, headers)).status, 400);
-    assert.equal((await post(url, { subscription: ok }, headers)).status, 200);
-  } finally { server.close(); }
-  const noTz = express();
-  noTz.use(express.json());
-  noTz.use("/api/push", createPushRouter({
-    requireAuth: (req, res, next) => { req.user = {}; next(); },
-    loadActor: (req, res, next) => { req.actor = {}; next(); },
-    store, push,
-  }));
-  const second = await serve(noTz);
-  try {
-    assert.equal((await post(`${second.base}/api/push/subscribe`, { subscription: sub(2) })).status, 401);
-    assert.equal((await del(`${second.base}/api/push/subscribe`, { subscription: sub(2) })).status, 401);
-  } finally { second.server.close(); }
-});
-
-test("an owner keeps at most 10 subscriptions: the 11th removes the oldest", async () => {
-  const store = memoryStore();
-  const push = createPush({ webpush: stubWebpush(), subscriptions: store, env: ENV });
-  const { server, base } = await serve(pushApp(store, push));
-  try {
-    for (let n = 1; n <= 11; n += 1) {
-      assert.equal((await post(`${base}/api/push/subscribe`, { subscription: sub(n) }, { "x-user": "111" })).status, 200);
-      await new Promise((r) => setTimeout(r, 3));
-    }
-    const ends = store.docs.map((d) => d.endpoint);
-    assert.equal(ends.length, 10);
-    assert.ok(!ends.includes(sub(1).endpoint));
-    assert.ok(ends.includes(sub(11).endpoint));
-  } finally { server.close(); }
-});
-
-test("a failed send is logged once with status and host only", async () => {
+test("a failed send is logged once with status and host only", async (t) => {
+  if (!app.available(t)) return;
+  await given([{ userId: U1, ...sub(1) }, { userId: U1, ...sub(2) }]);
   const webpush = stubWebpush({ "https://fcm.googleapis.com/fcm/send/1": 500, "https://fcm.googleapis.com/fcm/send/2": 429 });
-  const subscriptions = memoryStore([{ userId: "111", ...sub(1) }, { userId: "111", ...sub(2) }]);
   const lines = [];
   const original = console.log;
   console.log = (...args) => lines.push(args.join(" "));
   try {
-    await createPush({ webpush, subscriptions, env: ENV }).sendToUsers(["111"], { title: "t", body: "b", url: "/" });
+    await createPush({ webpush, subscriptions, env: ENV }).sendToUsers([U1], { title: "t", body: "b", url: "/" });
   } finally { console.log = original; }
   assert.equal(lines.length, 1);
   assert.match(lines[0], /500@fcm.googleapis.com/);
@@ -241,124 +103,204 @@ test("a failed send is logged once with status and host only", async () => {
   assert.ok(!lines[0].includes("/fcm/send/") && !lines[0].includes("p1"));
 });
 
-// The admin switch: one row, keys made on the first switch-on when the
+// ---- the admin switch: one row, keys made on the first switch-on when the
 // environment has none.
-function memorySettings(row = null) {
-  const box = { row, reads: 0 };
-  return Object.assign(box, {
-    async read() { box.reads += 1; return box.row && { ...box.row }; },
-    async write(data) { box.row = { ...(box.row || {}), ...data }; },
-  });
-}
-const keyMaker = () => {
-  let n = 0;
-  return Object.assign(stubWebpush(), { generateVAPIDKeys: () => { n += 1; return { publicKey: `made-pub-${n}`, privateKey: `made-priv-${n}` }; } });
-};
 
-test("no keys and no row: off; switching on makes keys once, off keeps them, on again reuses them", async () => {
+test("no keys and no row: off; switching on makes keys once, off keeps them, on again reuses them", async (t) => {
+  if (!app.available(t)) return;
+  await given([{ userId: U1, ...sub(1) }]);
   const webpush = keyMaker();
-  const settings = memorySettings();
-  const subscriptions = memoryStore([{ userId: "111", ...sub(1) }]);
   const push = createPush({ webpush, subscriptions, settings, env: {} });
   assert.deepEqual(await push.status(), { enabled: false, keysFrom: "none" });
   assert.equal(await push.publicKey(), null);
 
   assert.deepEqual(await push.setEnabled(true, { subject: "https://example.org", by: "900" }), { enabled: true, keysFrom: "server" });
   assert.equal(await push.publicKey(), "made-pub-1");
-  assert.equal(settings.row.updatedBy, "900");
-  await push.sendToUsers(["111"], { title: "t", body: "b", url: "/" });
+  assert.equal((await settings.read()).updatedBy, "900");
+  await push.sendToUsers([U1], { title: "t", body: "b", url: "/" });
   assert.deepEqual(webpush.calls[0].options.vapidDetails, { subject: "https://example.org", publicKey: "made-pub-1", privateKey: "made-priv-1" });
 
   assert.deepEqual(await push.setEnabled(false), { enabled: false, keysFrom: "server" });
   assert.equal(await push.publicKey(), null);
-  assert.deepEqual(await push.sendToUsers(["111"], { title: "t", body: "b", url: "/" }), { sent: 0, removed: 0 });
+  assert.deepEqual(await push.sendToUsers([U1], { title: "t", body: "b", url: "/" }), { sent: 0, removed: 0 });
   assert.equal(webpush.calls.length, 1);
 
   await push.setEnabled(true, { subject: "https://other.org" });
   assert.equal(await push.publicKey(), "made-pub-1");
-  assert.equal(settings.row.subject, "https://example.org");
+  assert.equal((await settings.read()).subject, "https://example.org");
 });
 
-test("keys in the environment: on with no row, the switch turns them off and on, nothing is stored", async () => {
-  const webpush = keyMaker();
-  const settings = memorySettings();
-  const push = createPush({ webpush, subscriptions: memoryStore(), settings, env: ENV });
+test("keys in the environment: on with no row, the switch turns them off and on, nothing is stored", async (t) => {
+  if (!app.available(t)) return;
+  await given();
+  const push = createPush({ webpush: keyMaker(), subscriptions, settings, env: ENV });
   assert.deepEqual(await push.status(), { enabled: true, keysFrom: "env" });
   assert.equal(await push.publicKey(), "pub-key");
   await push.setEnabled(false);
   assert.equal(await push.publicKey(), null);
-  assert.equal(settings.row.privateKey, undefined);
+  assert.equal((await settings.read()).privateKey, undefined);
   await push.setEnabled(true);
   assert.equal(await push.publicKey(), "pub-key");
-  assert.equal(settings.row.privateKey, undefined);
+  assert.equal((await settings.read()).privateKey, undefined);
 });
 
-test("another process's switch is read again after 30 seconds; a failed read means off", async () => {
+test("another process's switch is read again after 30 seconds; a failed read means off", async (t) => {
+  if (!app.available(t)) return;
+  await given();
+  await settings.write({ enabled: true, publicKey: "p", privateKey: "k", subject: "https://x.org" });
   let clock = 0;
-  const settings = memorySettings({ enabled: true, publicKey: "p", privateKey: "k", subject: "https://x.org" });
-  const push = createPush({ webpush: keyMaker(), subscriptions: memoryStore(), settings, env: {}, now: () => clock });
+  const push = createPush({ webpush: keyMaker(), subscriptions, settings, env: {}, now: () => clock });
   assert.equal(await push.publicKey(), "p");
-  settings.row.enabled = false;
+  await settings.write({ enabled: false }); // another server process switched it off
   clock = 29 * 1000;
   assert.equal(await push.publicKey(), "p");
   clock = 31 * 1000;
   assert.equal(await push.publicKey(), null);
 
-  const broken = createPush({ webpush: keyMaker(), subscriptions: memoryStore(), settings: { read: async () => { throw new Error("db down"); } }, env: ENV });
+  const broken = createPush({ webpush: keyMaker(), subscriptions, settings: { read: async () => { throw new Error("db down"); }, write: settings.write }, env: ENV });
   assert.equal(await broken.publicKey(), null);
 });
 
-test("GET/PUT /api/push/settings: signed in only, only root switches, a boolean only, never the keys", async () => {
-  const settings = memorySettings();
-  const push = createPush({ webpush: keyMaker(), subscriptions: memoryStore(), settings, env: {} });
-  const { server, base } = await serve(pushApp(memoryStore(), push));
-  const put = (body, headers) => fetch(`${base}/api/push/settings`, { method: "PUT", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
-  const admin = { "x-user": "900", "x-root": "1" };
-  try {
-    assert.equal((await put({ enabled: true }, { "x-user": "901" })).status, 404, "a hall's user cannot switch the whole system");
-    assert.equal((await fetch(`${base}/api/push/settings`)).status, 401);
-    assert.equal((await put({ enabled: true }, {})).status, 401);
-    assert.equal(settings.row, null);
-    assert.equal((await put({ enabled: "yes" }, admin)).status, 400);
-
-    const on = await put({ enabled: true }, admin);
-    assert.equal(on.status, 200);
-    const text = await on.text();
-    assert.deepEqual(JSON.parse(text), { ok: true, enabled: true, keysFrom: "server" });
-    assert.ok(!text.includes("made-priv") && !text.includes("made-pub"));
-    assert.equal(settings.row.subject, base.replace("http://", "https://"));
-    assert.deepEqual(await (await fetch(`${base}/api/push/settings`, { headers: admin })).json(), { ok: true, enabled: true, keysFrom: "server" });
-    const key = await fetch(`${base}/api/push/key`);
-    assert.equal(key.headers.get("cache-control"), "no-store");
-    assert.deepEqual(await key.json(), { ok: true, key: "made-pub-1" });
-  } finally { server.close(); }
-});
-
-test("two first switch-ons at once make one key pair", async () => {
-  const webpush = keyMaker();
-  const settings = memorySettings();
-  const slowRead = settings.read;
-  settings.read = async () => { await new Promise((r) => setTimeout(r, 5)); return slowRead(); };
-  const push = createPush({ webpush, subscriptions: memoryStore(), settings, env: {} });
+test("two first switch-ons at once make one key pair", async (t) => {
+  if (!app.available(t)) return;
+  await given();
+  const slow = { read: async () => { await new Promise((r) => setTimeout(r, 5)); return settings.read(); }, write: (data) => settings.write(data) };
+  const push = createPush({ webpush: keyMaker(), subscriptions, settings: slow, env: {} });
   await Promise.all([push.setEnabled(true, { subject: "https://a.org" }), push.setEnabled(true, { subject: "https://a.org" })]);
-  assert.equal(settings.row.publicKey, "made-pub-1");
+  assert.equal((await settings.read()).publicKey, "made-pub-1");
   assert.equal(await push.publicKey(), "made-pub-1");
 });
 
-test("a read that started before a switch-off does not bring the old state back", async () => {
-  const settings = memorySettings({ enabled: true, publicKey: "p", privateKey: "k", subject: "https://x.org" });
-  const plainRead = settings.read;
+test("a read that started before a switch-off does not bring the old state back", async (t) => {
+  if (!app.available(t)) return;
+  await given();
+  await settings.write({ enabled: true, publicKey: "p", privateKey: "k", subject: "https://x.org" });
   let release;
-  settings.read = async () => {
-    const row = await plainRead();
-    if (release === undefined) await new Promise((r) => { release = r; });
-    return row;
+  const stalled = {
+    async read() {
+      const row = await settings.read();
+      if (release === undefined) await new Promise((r) => { release = r; });
+      return row;
+    },
+    write: (data) => settings.write(data),
   };
-  const push = createPush({ webpush: keyMaker(), subscriptions: memoryStore(), settings, env: {} });
+  const push = createPush({ webpush: keyMaker(), subscriptions, settings: stalled, env: {} });
   const early = push.publicKey(); // stalls holding enabled: true
-  await new Promise((r) => setImmediate(r));
+  await new Promise((r) => setTimeout(r, 20));
   await push.setEnabled(false);
   release();
   assert.equal(await early, "p");
   assert.equal(await push.publicKey(), null);
+});
+
+// ---- /api/push on the real server; the sending service is one made here.
+
+async function startApp(env = ENV) {
+  await given();
+  const hall = await app.hall();
+  const dana = await app.user({ hallId: hall._id, role: "employee" });
+  const yosi = await app.user({ hallId: hall._id, role: "employee" });
+  const root = await app.user();
+  const push = app.swap(pushModule, "push", createPush({ webpush: keyMaker(), subscriptions, settings, env }));
+  const call = (method, path, { as, body } = {}) => app.call(method, "/api/push" + path, { as, body });
+  return { hall, dana, yosi, root, push, call };
+}
+
+test("GET /api/push/key is public and returns the env public key", async (t) => {
+  if (!app.available(t)) return;
+  const { call } = await startApp();
+  const res = await call("GET", "/key");
+  assert.equal(res.status, 200);
+  assert.deepEqual(res.body, { ok: true, key: "pub-key" });
+});
+
+test("subscribe: 401 without a token; twice with the same endpoint keeps one row; delete removes it", async (t) => {
+  if (!app.available(t)) return;
+  const { hall, dana, yosi, call } = await startApp();
+  assert.equal((await call("POST", "/subscribe", { body: { subscription: sub(1) } })).status, 401);
+  assert.equal((await call("POST", "/subscribe", { as: dana, body: { subscription: sub(1) } })).status, 200);
+  assert.equal((await call("POST", "/subscribe", { as: dana, body: { subscription: sub(1) } })).status, 200);
+  const rows = await PushSubscription.find({}).lean();
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].userId, dana._id);
+  assert.equal(rows[0].hallId, hall._id, "it carries the user's hall");
+  assert.equal(rows[0].tz, undefined, "the subscription is the user's, not their ID number's");
+  assert.equal((await call("POST", "/subscribe", { as: dana, body: { subscription: { endpoint: "x" } } })).status, 400);
+  assert.equal((await call("DELETE", "/subscribe", { body: { subscription: sub(1) } })).status, 401);
+  await call("DELETE", "/subscribe", { as: yosi, body: { subscription: sub(1) } });
+  assert.equal((await endpoints()).length, 1, "another user's delete changes nothing");
+  assert.equal((await call("DELETE", "/subscribe", { as: dana, body: { subscription: sub(1) } })).status, 200);
+  assert.equal((await endpoints()).length, 0);
+});
+
+test("root's subscribe is accepted and ignored (root gets no phone notifications)", async (t) => {
+  if (!app.available(t)) return;
+  const { root, call } = await startApp();
+  assert.equal((await call("POST", "/subscribe", { as: root, body: { subscription: sub(1) } })).status, 200);
+  assert.deepEqual(await endpoints(), []);
+});
+
+test("only real push-service endpoints are accepted; everything else is 400", async (t) => {
+  if (!app.available(t)) return;
+  const { dana, call } = await startApp();
+  const keys = { p256dh: "p", auth: "a" };
+  for (const endpoint of [
+    "https://127.0.0.1/x", "https://localhost/x", "https://evil.example.com/x",
+    "https://fcm.googleapis.com.evil.com/x", "https://evilfcm.googleapis.com/x", "https://push.services.mozilla.com/x",
+    "https://fcm.googleapis.com@evil.com/x", "http://fcm.googleapis.com/x", "https://x.notify.windows.com.evil.com/x",
+    "https://fcm.googleapis.com:8443/x", "not a url",
+  ]) {
+    assert.equal((await call("POST", "/subscribe", { as: dana, body: { subscription: { endpoint, keys } } })).status, 400, endpoint);
+  }
+  assert.deepEqual(await endpoints(), []);
+  for (const endpoint of [
+    "https://fcm.googleapis.com/fcm/send/abc", "https://updates.push.services.mozilla.com/wpush/v2/abc",
+    "https://db5p.notify.windows.com/w/?token=abc", "https://web.push.apple.com/abc", "https://x.push.apple.com/abc",
+  ]) {
+    assert.equal((await call("POST", "/subscribe", { as: dana, body: { subscription: { endpoint, keys } } })).status, 200, endpoint);
+  }
+});
+
+test("length limits answer 400", async (t) => {
+  if (!app.available(t)) return;
+  const { dana, call } = await startApp();
+  const ok = { endpoint: "https://fcm.googleapis.com/fcm/send/abc", keys: { p256dh: "p", auth: "a" } };
+  const longEndpoint = `https://fcm.googleapis.com/${"a".repeat(1000)}`;
+  assert.equal((await call("POST", "/subscribe", { as: dana, body: { subscription: { ...ok, endpoint: longEndpoint } } })).status, 400);
+  assert.equal((await call("POST", "/subscribe", { as: dana, body: { subscription: { ...ok, keys: { p256dh: "p".repeat(201), auth: "a" } } } })).status, 400);
+  assert.equal((await call("POST", "/subscribe", { as: dana, body: { subscription: { ...ok, keys: { p256dh: "p", auth: "a".repeat(201) } } } })).status, 400);
+  assert.equal((await call("POST", "/subscribe", { as: dana, body: { subscription: ok } })).status, 200);
+});
+
+test("an owner keeps at most 10 subscriptions: the 11th removes the oldest", async (t) => {
+  if (!app.available(t)) return;
+  const { dana, call } = await startApp();
+  for (let n = 1; n <= 11; n += 1) {
+    assert.equal((await call("POST", "/subscribe", { as: dana, body: { subscription: sub(n) } })).status, 200);
+    await new Promise((r) => setTimeout(r, 3));
+  }
+  const ends = await endpoints();
+  assert.equal(ends.length, 10);
+  assert.ok(!ends.includes(sub(1).endpoint));
+  assert.ok(ends.includes(sub(11).endpoint));
+});
+
+test("GET/PUT /api/push/settings: signed in only, only root switches, a boolean only, never the keys", async (t) => {
+  if (!app.available(t)) return;
+  const { dana, root, call } = await startApp({});
+  assert.equal((await call("PUT", "/settings", { as: dana, body: { enabled: true } })).status, 404, "a hall's user cannot switch the whole system");
+  assert.equal((await call("GET", "/settings")).status, 401);
+  assert.equal((await call("PUT", "/settings", { body: { enabled: true } })).status, 401);
+  assert.equal(await settings.read(), null);
+  assert.equal((await call("PUT", "/settings", { as: root, body: { enabled: "yes" } })).status, 400);
+
+  const on = await call("PUT", "/settings", { as: root, body: { enabled: true } });
+  assert.equal(on.status, 200);
+  assert.deepEqual(on.body, { ok: true, enabled: true, keysFrom: "server" });
+  assert.ok(!JSON.stringify(on.body).includes("made-"));
+  assert.equal((await settings.read()).subject, app.base.replace("http://", "https://"));
+  assert.deepEqual((await call("GET", "/settings", { as: root })).body, { ok: true, enabled: true, keysFrom: "server" });
+  const key = await call("GET", "/key");
+  assert.equal(key.headers.get("cache-control"), "no-store");
+  assert.deepEqual(key.body, { ok: true, key: "made-pub-1" });
 });

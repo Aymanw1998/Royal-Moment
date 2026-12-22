@@ -3,15 +3,26 @@ const assert = require("node:assert/strict");
 const test = require("node:test");
 const bcrypt = require("bcryptjs");
 const { createAdminUser } = require("../scripts/createAdminUser");
-const { memoryUsers } = require("./helpers/memoryUsers");
+const { useApp } = require("./helpers/app");
+const { User, UserModelDef } = require("../Entities/Users/user.model");
+
+const app = useApp(test);
+// The stored users, as the routes see them (oldest first); a new empty table each test.
+const stored = async () => (await User.find({}).sort({ _id: 1 }).lean()).map((u) => ({ ...u, firstName: u.firstname }));
+async function memoryless(rows = []) {
+  await User.deleteMany({});
+  await app.putUsers(rows);
+  return UserModelDef;
+}
 
 const good = { firstName: " דנה ", lastName: "כהן", phone: "050-123-4567", tz: "123456782", email: "", password: "Correct-Horse-1", confirm: "Correct-Horse-1" };
 
-test("an active user with a bcrypt password and ID number", async () => {
-  const users = memoryUsers();
+test("an active user with a bcrypt password and ID number", async (t) => {
+  if (!app.available(t)) return;
+  const users = await memoryless();
   const result = await createAdminUser({ users, input: good });
   assert.equal(result.ok, true);
-  const [row] = users.docs;
+  const [row] = await stored();
   assert.equal(row.phone, "0501234567");
   assert.equal(row.firstName, "דנה");
   assert.equal(row.tz, "123456782");
@@ -23,15 +34,18 @@ test("an active user with a bcrypt password and ID number", async () => {
   assert.equal(await bcrypt.compare(good.password, row.password), true);
 });
 
-test("ID number and email are normalized", async () => {
-  const users = memoryUsers();
+test("ID number and email are normalized", async (t) => {
+  if (!app.available(t)) return;
+  const users = await memoryless();
   assert.equal((await createAdminUser({ users, input: { ...good, tz: "00000018", email: " Dana@Example.com " } })).ok, true);
-  assert.equal(users.docs[0].tz, "000000018");
-  assert.equal(users.docs[0].email, "dana@example.com");
+  const [row] = await stored();
+  assert.equal(row.tz, "000000018");
+  assert.equal(row.email, "dana@example.com");
 });
 
-test("refuses bad input with a Hebrew message and creates nothing", async () => {
-  const users = memoryUsers();
+test("refuses bad input with a Hebrew message and creates nothing", async (t) => {
+  if (!app.available(t)) return;
+  const users = await memoryless();
   const cases = [
     [{ tz: "" }, /תעודת זהות/],
     [{ phone: "0401234567" }, /טלפון/],
@@ -45,18 +59,19 @@ test("refuses bad input with a Hebrew message and creates nothing", async () => 
     assert.equal(result.ok, false, JSON.stringify(patch));
     assert.match(result.message, message);
   }
-  assert.equal(users.docs.length, 0);
+  assert.equal((await stored()).length, 0);
 });
 
-test("a phone, ID number or email that already exists is refused", async () => {
-  const users = memoryUsers([{ phone: "0501234567", tz: "123456782", email: "d@example.com", active: true }]);
+test("a phone, ID number or email that already exists is refused", async (t) => {
+  if (!app.available(t)) return;
+  const users = await memoryless([{ phone: "0501234567", tz: "123456782", email: "d@example.com", active: true }]);
   for (const [patch, code] of [[{}, "PHONE_TAKEN"], [{ phone: "0521111111", tz: "12345678-2" }, "TZ_TAKEN"], [{ phone: "0521111111", tz: "000000018", email: "D@example.com" }, "EMAIL_TAKEN"]]) {
     const result = await createAdminUser({ users, input: { ...good, ...patch } });
     assert.equal(result.ok, false);
     assert.equal(result.code, code);
     assert.match(result.message, /כבר רשו/);
   }
-  assert.equal(users.docs.length, 1);
+  assert.equal((await stored()).length, 1);
 });
 
 test("the CLI connects through config/db, like the server (DNS_SERVERS, DB_NAME)", () => {

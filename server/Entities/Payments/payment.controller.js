@@ -63,4 +63,25 @@ function createPaymentController(payments, { write, load, save, tell, now, alert
   // Add (POST), change (PUT) or delete (DELETE) one payment.
   return { list, add: change, update: change, remove: change };
 }
-module.exports = { createPaymentController, paymentInput, paymentList, paymentView };
+// ---- the handlers ------------------------------------------------------------
+// Each request works in its own hall: that hall's payments, through the same
+// safe writes as its bookings (booking.controller inHall). Made once per hall.
+const MAX_HALLS = 500;
+const ofHall = new Map();
+function inHall(hallId) {
+  const key = String(hallId);
+  let controller = ofHall.get(key);
+  if (!controller) {
+    const { PaymentModelDef } = require("./payment.model");
+    controller = createPaymentController(PaymentModelDef.forHall(key), require("../Bookings/booking.controller").inHall(key).operations);
+    ofHall.set(key, controller);
+    if (ofHall.size > MAX_HALLS) ofHall.delete(ofHall.keys().next().value);
+  }
+  return controller;
+}
+const inRequestHall = (name) => (req, res, next) => inHall(req.hallId)[name](req, res, next);
+
+module.exports = {
+  list: inRequestHall("list"), add: inRequestHall("add"), update: inRequestHall("update"), remove: inRequestHall("remove"),
+  paymentInput, paymentList, paymentView,
+};

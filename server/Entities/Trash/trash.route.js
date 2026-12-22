@@ -1,21 +1,15 @@
+// /api/trash: the recycle bin of the hall in effect, for any of its users (an employee too).
+//   GET    /              -> { ok, items }
+//   POST   /:id/restore   -> { ok, kind, refId } | 404 | the kind's refusal (e.g. 409)
+//   DELETE /:id           -> { ok } (deleted for good) | 404 | 502 PARTS_LEFT
 const express = require("express");
-const { createTrashController } = require("./trash.controller");
+const { protectHall } = require("../../middleware/loadActor");
+const trash = require("./trash.controller");
 
-// The recycle bin of the hall in effect: any of its users (an employee too).
-function mountTrash(deps = {}) {
-  const { perHall } = require("../perHall");
-  const { protect = require("../../middleware/loadActor").protectHall, bin = require("../../services/recycleBin").recycleBin } = deps;
-  const routers = perHall((hallId) => {
-    const controller = createTrashController({ bin: bin.forHall(hallId) });
-    const router = express.Router();
-    router.get("/", controller.list);
-    router.post("/:id/restore", controller.restore);
-    router.delete("/:id", controller.purge);
-    return router;
-  });
-  const router = express.Router();
-  router.use(...protect, routers);
-  return router;
-}
+const router = express.Router();
+router.use(...protectHall);
+router.get("/", trash.list);
+router.post("/:id/restore", trash.restore);
+router.delete("/:id", trash.purge);
 
-module.exports = { mountTrash };
+module.exports = router;

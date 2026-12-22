@@ -1,30 +1,17 @@
-// /api/locks: item locks, owned by a browser tab (header X-Client-Id).
+// /api/locks: item locks, owned by a browser tab (header X-Client-Id), in the hall in effect.
 //   POST /acquire        { key } -> 200 { ok, lock, created } | 423 { ok:false, code:"LOCKED", holder }
 //   POST /heartbeat      { key } -> 200 { ok:true }  | 410 { ok:false, code:"LOST" }
 //   POST /release        { key } -> 200 { ok:true }   (no-op for a non-owner;
 //                          a beacon may send { clientId, token } in the body)
 //   GET  /:key                   -> 200 { ok, holder|null }
 const express = require("express");
-const { requireAuth } = require("../../middleware/authMiddleware");
-const { loadActor } = require("../../middleware/loadActor");
-const { liveHub } = require("../../services/liveHub");
-const { createLocks } = require("../../services/locks");
-const { createLockController, KEY_PATTERN } = require("./lock.controller");
+const { protectHall } = require("../../middleware/loadActor");
+const locks = require("./lock.controller");
 
-function createLockRouter({ requireAuth, loadActor, locks, requireHall = (req, res, next) => next() }) {
-  const c = createLockController({ locks });
-  const router = express.Router();
-  router.post("/acquire", requireAuth, loadActor, requireHall, c.keyFromBody, c.acquire);
-  router.post("/heartbeat", requireAuth, loadActor, requireHall, c.keyFromBody, c.heartbeat);
-  router.post("/release", c.beaconHeaders, requireAuth, loadActor, requireHall, c.keyFromBody, c.release);
-  router.get("/:key", requireAuth, loadActor, requireHall, c.keyFromParam, c.holder);
-  return router;
-}
-
-const locks = createLocks({ model: require("./lock.model").LockModelDef, hub: liveHub });
-const router = createLockRouter({ requireAuth, loadActor, locks, requireHall: require("../../middleware/loadActor").requireHall });
+const router = express.Router();
+router.post("/acquire", ...protectHall, locks.keyFromBody, locks.acquire);
+router.post("/heartbeat", ...protectHall, locks.keyFromBody, locks.heartbeat);
+router.post("/release", locks.beaconHeaders, ...protectHall, locks.keyFromBody, locks.release);
+router.get("/:key", ...protectHall, locks.keyFromParam, locks.holder);
 
 module.exports = router;
-module.exports.locks = locks;
-module.exports.createLockRouter = createLockRouter;
-module.exports.KEY_PATTERN = KEY_PATTERN;

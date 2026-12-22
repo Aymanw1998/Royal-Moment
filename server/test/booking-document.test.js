@@ -1,14 +1,15 @@
 // The event's document for the customer to sign (design ה): tables per
 // subject, food and tables apart, the logo printed; signed on paper or on screen.
 const assert = require("node:assert/strict");
-const http = require("node:http");
 const test = require("node:test");
-const express = require("express");
 const { documentHtml } = require("../services/bookingDocument");
-const { createBookingsRouter } = require("../Entities/Bookings/bookings.route");
+const { useApp } = require("./helpers/app");
+const { SettingsModelDef } = require("../Entities/Settings/settings.model");
 const { withTotals } = require("../services/bookings");
-const { memoryBookings, memoryPayments, memorySlots } = require("./helpers/memoryBookings");
 const { SIGNATURE_MARK } = require("../services/signatureFields");
+
+const app = useApp(test);
+let dana;
 
 const NOW = new Date("2026-12-21T10:00:00Z");
 const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
@@ -70,32 +71,29 @@ test("document: signed on screen shows the signature and its date; signed by han
   assert.ok(!manual.includes('class="signature"') && !manual.includes(SIGNATURE_MARK));
 });
 
+// A new hall and its user Dana, one booking made through the route; the PDF
+// tool and the signing fields replaced as given. The clock stands at NOW.
 async function startApp({ renderPdf, addFields = async (pdf) => pdf } = {}) {
-  const bookings = memoryBookings();
-  const router = createBookingsRouter({
-    model: bookings, payments: memoryPayments(), slots: memorySlots(), bin: { async put() {}, async drop() {} },
-    settings: { get: async () => ({ vat: { rate: 18, included: true }, eventTypes: [{ id: "wedding", name: "חתונה" }] }) },
-    protect: [(req, res, next) => { req.actor = { id: "u1", name: "דנה" }; next(); }],
-    holderOf: async () => null, now: () => NOW, renderPdf, logo: async () => PNG, addFields,
-  });
-  const app = express();
-  app.use(express.json());
-  app.use("/api/bookings", router);
-  const server = http.createServer(app);
-  await new Promise((r) => server.listen(0, r));
-  const base = `http://127.0.0.1:${server.address().port}/api/bookings`;
-  const call = async (method, path, body) => {
-    const res = await fetch(base + path, { method, headers: { "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+  const hall = await app.hall();
+  await SettingsModelDef.forHall(hall._id).save({ vat: { rate: 18, included: true }, eventTypes: [{ id: "wedding", name: "חתונה" }] });
+  dana = await app.user({ hallId: hall._id, role: "manager", firstName: "דנה", lastName: "לוי" });
+  app.swap(require("../utils/clock"), "now", () => NOW);
+  app.swap(require("../services/renderReportPdf"), "renderReportPdf", renderPdf);
+  app.swap(require("../services/signatureFields"), "addSignatureFields", addFields);
+  const call = async (method, path, body, headers = {}) => {
+    const res = await app.call(method, "/api/bookings" + path, { as: dana, body, headers });
     const type = res.headers.get("content-type") || "";
-    return { status: res.status, type, headers: Object.fromEntries(res.headers), body: type.includes("json") ? await res.json() : Buffer.from(await res.arrayBuffer()) };
+    return { status: res.status, type, headers: Object.fromEntries(res.headers), body: type.includes("json") ? res.body : res.buffer };
   };
   const b = (await call("POST", "", { requestId: "r1", customer: { fullName: "דנה לוי", phone: "0501234567" },
     event: { typeId: "wedding", date: "2026-12-24", startTime: "19:00", endTime: "23:00" },
     foodItems: [{ description: "מנה", quantity: 10, unitPrice: 1000 }] })).body.booking;
+  const server = { close() {} };
   return { server, call, b };
 }
 
-test("GET /:id/document answers the PDF; no PDF tool says so in Hebrew", async () => {
+test("GET /:id/document answers the PDF; no PDF tool says so in Hebrew", async (t) => {
+  if (!app.available(t)) return;
   let html = "";
   const { server, call, b } = await startApp({ renderPdf: async (input) => { html = input.html; return Buffer.from("%PDF-1.7 test"); } });
   try {
@@ -113,7 +111,8 @@ test("GET /:id/document answers the PDF; no PDF tool says so in Hebrew", async (
   } finally { off.server.close(); }
 });
 
-test("signature: by hand or on screen, with a date (not after today); the image never goes back; changing the event's details removes it", async () => {
+test("signature: by hand or on screen, with a date (not after today); the image never goes back; changing the event's details removes it", async (t) => {
+  if (!app.available(t)) return;
   const { server, call, b } = await startApp({ renderPdf: async () => Buffer.from("%PDF") });
   try {
     for (const [body, field] of [
@@ -132,10 +131,10 @@ test("signature: by hand or on screen, with a date (not after today); the image 
     }
     const manual = await call("POST", "/" + b.id + "/signature", { method: "manual", date: "2026-12-19" });
     assert.equal(manual.status, 200);
-    assert.deepEqual(manual.body.booking.signature, { method: "manual", date: "2026-12-19", signedAt: NOW.toISOString(), signedBy: "u1" });
+    assert.deepEqual(manual.body.booking.signature, { method: "manual", date: "2026-12-19", signedAt: NOW.toISOString(), signedBy: dana._id });
     const screen = await call("POST", "/" + b.id + "/signature", { method: "screen", image: PNG, date: "2026-12-21", accepted: true, signerName: " דנה לוי " });
     assert.equal(screen.status, 200);
-    assert.deepEqual(screen.body.booking.signature, { method: "screen", date: "2026-12-21", signerName: "דנה לוי", signedAt: NOW.toISOString(), signedBy: "u1" }, "no image");
+    assert.deepEqual(screen.body.booking.signature, { method: "screen", date: "2026-12-21", signerName: "דנה לוי", signedAt: NOW.toISOString(), signedBy: dana._id }, "no image");
     const status = await call("PUT", "/" + b.id + "/status", { status: "draft" });
     assert.ok(status.body.booking.signature, "a status change keeps it");
     const edited = await call("PUT", "/" + b.id, { event: { ...b.event, endTime: "23:30" } });
@@ -144,7 +143,8 @@ test("signature: by hand or on screen, with a date (not after today); the image 
   } finally { server.close(); }
 });
 
-test("document: unsigned, the PDF gets the fields to sign in it; signed (by hand or on screen), it does not", async () => {
+test("document: unsigned, the PDF gets the fields to sign in it; signed (by hand or on screen), it does not", async (t) => {
+  if (!app.available(t)) return;
   const seen = [];
   const { server, call, b } = await startApp({ renderPdf: async () => Buffer.from("%PDF"), addFields: async (pdf) => { seen.push(pdf.toString()); return Buffer.from("%PDF with fields"); } });
   try {
@@ -157,17 +157,19 @@ test("document: unsigned, the PDF gets the fields to sign in it; signed (by hand
   } finally { server.close(); }
 });
 
-test("no upload of a signed PDF", async () => {
+test("no upload of a signed PDF", async (t) => {
+  if (!app.available(t)) return;
   const { server, call, b } = await startApp({ renderPdf: async () => Buffer.from("%PDF") });
   try {
     assert.equal((await call("GET", "/" + b.id + "/signed-pdf")).status, 404);
-    const up = await fetch(server.address && `http://127.0.0.1:${server.address().port}/api/bookings/${b.id}/signed-pdf`, { method: "POST", headers: { "content-type": "application/pdf" }, body: "%PDF-1.7" });
+    const up = await call("POST", "/" + b.id + "/signed-pdf", undefined, { "content-type": "application/pdf" });
     assert.equal(up.status, 404);
     assert.equal(b.signedPdf, undefined);
   } finally { server.close(); }
 });
 
-test("document: when adding the fields fails, the PDF still comes, without them", async () => {
+test("document: when adding the fields fails, the PDF still comes, without them", async (t) => {
+  if (!app.available(t)) return;
   const { server, call, b } = await startApp({ renderPdf: async () => Buffer.from("%PDF plain"), addFields: async () => { throw new Error("broken"); } });
   try {
     const res = await call("GET", "/" + b.id + "/document");
@@ -177,7 +179,8 @@ test("document: when adding the fields fails, the PDF still comes, without them"
   } finally { server.close(); }
 });
 
-test("signature: a cancelled event is not signed", async () => {
+test("signature: a cancelled event is not signed", async (t) => {
+  if (!app.available(t)) return;
   const { server, call, b } = await startApp({ renderPdf: async () => Buffer.from("%PDF") });
   try {
     assert.equal((await call("POST", "/" + b.id + "/cancel", { reason: "" })).status, 200);
@@ -188,7 +191,7 @@ test("signature: a cancelled event is not signed", async () => {
 });
 
 test("the PDF's logo: the hall's own, else the system's - for every hall, not only the first", async () => {
-  const { hallLogoFor } = require("../Entities/Bookings/bookings.route");
+  const { hallLogoFor } = require("../Entities/Bookings/booking.controller");
   const halls = { findById: async (id) => ({ own: { logoExt: "png" }, plain: { logoExt: "" }, first: { legacyLogo: true } })[id] || null };
   const logos = { dataUrl: async (id, ext) => `data:own-${id}.${ext}` };
   const logoOf = hallLogoFor({ halls, logos, systemLogo: async () => "data:system" });
