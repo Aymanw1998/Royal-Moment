@@ -81,7 +81,7 @@ function createBookingsRouter(deps) {
   const { model, settings, payments, protect, bin, random = () => randomInt(100000, 1000000),
     renderPdf = renderReportPdf, logo = logoDataUrl, addFields = addSignatureFields } = deps;
   const router = express.Router();
-  router.use(...protect);
+  if (protect.length) router.use(...protect);
   const operations = bookingWrites(deps);
   const { load, write, save, view, underLock, tell, now } = operations;
   mountPayments(router, payments, operations);
@@ -269,16 +269,27 @@ function createBookingsRouter(deps) {
   return router;
 }
 
-function mountBookings() {
+// /api/bookings: signed in, inside the hall in effect; each hall gets its own
+// router over its own models (perHall). deps: for tests.
+function mountBookings(deps = {}) {
   const { recycleBin, registerTrashKind } = require("../../services/recycleBin");
   const { SettingsModelDef } = require("../Settings/Settings.model");
   const { normalizeSettings } = require("../../services/businessSettings");
-  const router = createBookingsRouter({
-    model: BookingModelDef, payments: PaymentModelDef, slots: createSlots(), holderOf,
-    protect: require("../../middleware/loadActor").protect, notify: notifyChange, bin: recycleBin,
-    settings: { get: async () => normalizeSettings(await SettingsModelDef.get()).value },
-  });
-  registerTrashKind("booking", router.trashHooks);
+  const { perHall, trashHooksPerHall, slotsOf } = require("../perHall");
+  const {
+    protect = require("../../middleware/loadActor").protectHall, bookings = BookingModelDef, payments = PaymentModelDef,
+    settings = SettingsModelDef, slots = createSlots(), holderOf: holder = holderOf, notify = notifyChange,
+    bin = recycleBin, register = registerTrashKind, ...rest
+  } = deps;
+  const routers = perHall((hallId) => createBookingsRouter({
+    ...rest,
+    model: bookings.forHall(hallId), payments: payments.forHall(hallId), slots: slotsOf(slots, hallId), holderOf: holder,
+    protect: [], notify: (entity, id) => notify(entity, id, hallId), bin: bin.forHall(hallId),
+    settings: { get: async () => normalizeSettings(await settings.forHall(hallId).get()).value },
+  }));
+  register("booking", trashHooksPerHall(routers));
+  const router = express.Router();
+  router.use(...protect, routers);
   return router;
 }
 

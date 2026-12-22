@@ -1,5 +1,5 @@
 const express = require("express");
-const { protect } = require("../../middleware/loadActor");
+const { protectHall } = require("../../middleware/loadActor");
 const { logWithSource } = require("../../middleware/logger");
 const { buildDashboard, isMonth } = require("../../services/dashboard");
 
@@ -10,7 +10,7 @@ const INVALID_MONTH = { ok: false, code: "INVALID_MONTH", message: "חודש ל�
 
 function createDashboardRouter({ bookings, payments, protect: signedIn, now = () => new Date() }) {
   const router = express.Router();
-  router.use(...signedIn);
+  if (signedIn.length) router.use(...signedIn);
   router.get("/", async (req, res) => {
     const { month } = req.query;
     if (month !== undefined && !isMonth(month)) return res.status(400).json(INVALID_MONTH);
@@ -25,9 +25,17 @@ function createDashboardRouter({ bookings, payments, protect: signedIn, now = ()
   return router;
 }
 
-module.exports = createDashboardRouter({
-  bookings: require("../Bookings/Booking.model").BookingModelDef,
-  payments: require("../Payments/Payment.model").PaymentModelDef,
-  protect,
-});
-module.exports.createDashboardRouter = createDashboardRouter;
+// Inside the hall in effect: the hall's own figures.
+function mountDashboard(deps = {}) {
+  const { perHall } = require("../perHall");
+  const {
+    protect: signedIn = protectHall, bookings = require("../Bookings/Booking.model").BookingModelDef,
+    payments = require("../Payments/Payment.model").PaymentModelDef, now,
+  } = deps;
+  const routers = perHall((hallId) => createDashboardRouter({ bookings: bookings.forHall(hallId), payments: payments.forHall(hallId), protect: [], ...(now ? { now } : {}) }));
+  const router = express.Router();
+  router.use(...signedIn, routers);
+  return router;
+}
+
+module.exports = { createDashboardRouter, mountDashboard };

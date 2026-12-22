@@ -1,0 +1,133 @@
+// Two halls, one server: a hall user sees and touches only their own hall,
+// even with the other hall's ids; root works in the hall it names, and in
+// none without one (409). The real routers and models run over an in-memory
+// data layer.
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const http = require("node:http");
+const express = require("express");
+const { memoryApi } = require("./helpers/memoryApi");
+const { memorySlots } = require("./helpers/memoryBookings");
+const { requireHall } = require("../middleware/loadActor");
+const { createBookingModel } = require("../Entities/Bookings/Booking.model");
+const { createPaymentModel } = require("../Entities/Payments/Payment.model");
+const { createCatalogModel } = require("../Entities/Catalog/Catalog.model");
+const { createSettingsModel } = require("../Entities/Settings/Settings.model");
+const { createTrashModel } = require("../Entities/Trash/Trash.model");
+const { createRecycleBin } = require("../services/recycleBin");
+const { mountBookings } = require("../Entities/Bookings/Bookings.route");
+const { mountCatalog } = require("../Entities/Catalog/Catalog.route");
+const { mountSettings } = require("../Entities/Settings/Settings.route");
+const { mountDashboard } = require("../Entities/Dashboard/Dashboard.route");
+const { mountTrash } = require("../Entities/Trash/Trash.route");
+
+const A = "a".repeat(24), B = "b".repeat(24);
+const NOW = new Date("2026-12-01T10:00:00Z");
+const PEOPLE = {
+  a: { actor: { id: "ua", name: "אור", role: "manager", root: false }, hallId: A },
+  b: { actor: { id: "ub", name: "בן", role: "manager", root: false }, hallId: B },
+  rootA: { actor: { id: "r", name: "", hidden: true, root: true }, hallId: A },
+  root: { actor: { id: "r", name: "", hidden: true, root: true }, hallId: "" },
+};
+
+async function startApp() {
+  const db = memoryApi({ unique: { bookings: [["bookingNumber"], ["hallId", "requestId"]], food_items: [["hallId", "descriptionKey"]], tables: [["hallId", "descriptionKey"]] } });
+  const kinds = {};
+  const deps = {
+    protect: [(req, res, next) => { const p = PEOPLE[req.get("x-as")]; req.actor = p.actor; req.hallId = p.hallId; next(); }, requireHall],
+    bin: createRecycleBin({ model: createTrashModel(db), hooks: kinds, now: () => NOW }),
+    register: (kind, hooks) => { kinds[kind] = hooks; },
+    holderOf: async () => null,
+    notify: () => {},
+    now: () => NOW,
+  };
+  let n = 100000;
+  const app = express();
+  app.use(express.json());
+  app.use("/api/bookings", mountBookings({ ...deps, bookings: createBookingModel(db), payments: createPaymentModel(db), settings: createSettingsModel(db), slots: memorySlots(), random: () => ++n }));
+  app.use("/api/food-items", mountCatalog("food-item", createCatalogModel("food_items", db), deps));
+  app.use("/api/settings", mountSettings({ ...deps, settings: createSettingsModel(db) }));
+  app.use("/api/dashboard", mountDashboard({ ...deps, bookings: createBookingModel(db), payments: createPaymentModel(db) }));
+  app.use("/api/trash", mountTrash(deps));
+  const server = http.createServer(app);
+  await new Promise((r) => server.listen(0, r));
+  const base = `http://127.0.0.1:${server.address().port}/api`;
+  const call = async (as, method, path, body) => {
+    const res = await fetch(base + path, { method, headers: { "content-type": "application/json", "x-as": as, "x-client-id": "t" }, body: body ? JSON.stringify(body) : undefined });
+    return { status: res.status, body: res.headers.get("content-type")?.includes("json") ? await res.json() : null };
+  };
+  return { server, call };
+}
+
+const booking = (name) => ({ requestId: "req-" + name, customer: { fullName: name, phone: "050-1234567" },
+  event: { typeId: "wedding", date: "2027-01-10", startTime: "19:00", endTime: "23:00", guests: 100 },
+  foodItems: [], tables: [], extras: [], pricing: { discountType: "none", discountValue: 0 } });
+const payment = { paymentDate: "2026-12-01", amount: 1000, method: "cash", type: "deposit" };
+
+test("a hall user sees only their hall, and the other hall's ids answer 404", async (t) => {
+  const { server, call } = await startApp();
+  t.after(() => server.close());
+  // The same date and time in both halls: each hall checks overlaps in itself only.
+  const a = (await call("a", "POST", "/bookings", booking("אלון"))).body.booking;
+  const b = (await call("b", "POST", "/bookings", booking("ברק"))).body.booking;
+  assert.ok(a && b, "both halls book the same evening");
+  assert.equal((await call("a", "POST", `/bookings/${a.id}/payments`, payment)).status, 201);
+  const food = (await call("a", "POST", "/food-items", { description: "בשר", unitPrice: 5000 })).body.item;
+  assert.equal((await call("b", "POST", "/food-items", { description: "בשר", unitPrice: 6000 })).status, 201, "the same dish in another hall");
+  await call("a", "PUT", "/settings", { hallPrice: 123400 });
+
+  const names = (await call("b", "GET", "/bookings?tab=upcoming")).body.items.map((x) => x.customer.fullName);
+  assert.deepEqual(names, ["ברק"]);
+  assert.equal((await call("b", "GET", "/bookings?tab=upcoming")).body.counts.upcoming, 1);
+  assert.deepEqual((await call("b", "GET", "/bookings/alerts")).body.upcoming.map((x) => x.customerName), ["ברק"]);
+  assert.deepEqual((await call("b", "GET", "/food-items")).body.items.map((i) => i.unitPrice), [6000]);
+  assert.equal((await call("b", "GET", "/settings")).body.settings.hallPrice, 0);
+  assert.equal((await call("a", "GET", "/settings")).body.settings.hallPrice, 123400);
+  const dashB = (await call("b", "GET", "/dashboard?month=2027-01")).body.dashboard;
+  assert.equal(JSON.stringify(dashB).includes("אלון"), false);
+
+  for (const [method, path, body] of [
+    ["GET", `/bookings/${a.id}`], ["GET", `/bookings/${a.bookingNumber}`], ["PUT", `/bookings/${a.id}`, { ...booking("x"), baseVersion: a.updatedAt }],
+    ["PUT", `/bookings/${a.id}/status`, { status: "draft" }], ["POST", `/bookings/${a.id}/cancel`, {}], ["GET", `/bookings/${a.id}/payments`],
+    ["POST", `/bookings/${a.id}/payments`, payment], ["DELETE", `/bookings/${a.id}`], ["GET", `/bookings/${a.id}/document`],
+    ["GET", `/food-items/${food.id}`], ["PUT", `/food-items/${food.id}`, { description: "דג", unitPrice: 1, baseVersion: food.updatedAt }], ["DELETE", `/food-items/${food.id}`],
+  ]) {
+    assert.equal((await call("b", method, path, body)).status, 404, `${method} ${path} from the other hall`);
+  }
+  assert.equal((await call("a", "GET", `/bookings/${a.id}`)).body.booking.customer.fullName, "אלון", "untouched");
+});
+
+test("the same request id in two halls makes two bookings", async (t) => {
+  const { server, call } = await startApp();
+  t.after(() => server.close());
+  const a = await call("a", "POST", "/bookings", { ...booking("אלון"), requestId: "same" });
+  const b = await call("b", "POST", "/bookings", { ...booking("ברק"), requestId: "same" });
+  assert.equal(b.status, 201);
+  assert.notEqual(b.body.booking.id, a.body.booking.id);
+  assert.equal(b.body.booking.customer.fullName, "ברק");
+});
+
+test("the recycle bin: each hall sees its own, and an entry goes back to its own hall", async (t) => {
+  const { server, call } = await startApp();
+  t.after(() => server.close());
+  const food = (await call("a", "POST", "/food-items", { description: "אורז", unitPrice: 100 })).body.item;
+  assert.equal((await call("a", "DELETE", `/food-items/${food.id}`)).status, 200);
+  assert.deepEqual((await call("b", "GET", "/trash")).body.items, []);
+  const [entry] = (await call("a", "GET", "/trash")).body.items;
+  assert.equal((await call("b", "POST", `/trash/${entry.id}/restore`)).status, 404);
+  assert.equal((await call("b", "DELETE", `/trash/${entry.id}`)).status, 404);
+  assert.equal((await call("rootA", "POST", `/trash/${entry.id}/restore`)).status, 200);
+  assert.deepEqual((await call("a", "GET", "/food-items")).body.items.map((i) => i.description), ["אורז"]);
+  assert.deepEqual((await call("b", "GET", "/food-items")).body.items, []);
+});
+
+test("root works in the hall it named, and in none without one", async (t) => {
+  const { server, call } = await startApp();
+  t.after(() => server.close());
+  await call("a", "POST", "/bookings", booking("אלון"));
+  assert.deepEqual((await call("rootA", "GET", "/bookings?tab=upcoming")).body.items.map((x) => x.customer.fullName), ["אלון"]);
+  for (const path of ["/bookings", "/bookings/alerts", "/food-items", "/settings", "/dashboard", "/trash"]) {
+    const r = await call("root", "GET", path);
+    assert.deepEqual([r.status, r.body.code], [409, "NO_HALL"], path);
+  }
+});

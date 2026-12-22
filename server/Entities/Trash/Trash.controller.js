@@ -1,5 +1,5 @@
-// The recycle bin's screen: list, restore and delete for good. Every user is
-// a manager, so every signed-in user sees and acts on every kind.
+// The recycle bin's screen: list, restore and delete for good, for one hall
+// (bin: that hall's recycle bin). Every user of the hall acts on every kind.
 const { recycleBin: defaultBin } = require("../../services/recycleBin");
 const { logWithSource } = require("../../middleware/logger");
 

@@ -27,7 +27,7 @@ const byDescription = new Intl.Collator("he", { sensitivity: "base", numeric: tr
 
 function createCatalogRouter({ kind, model, protect, notify = () => {}, bin, holderOf, now = () => new Date() }) {
   const router = express.Router();
-  router.use(...protect);
+  if (protect.length) router.use(...protect);
   const tell = (id) => { try { notify(kind, String(id)); } catch { /* live updates are best effort */ } };
   const guard = (name, fn) => async (req, res) => {
     try { return await fn(req, res); } catch (err) {
@@ -114,18 +114,21 @@ function createCatalogRouter({ kind, model, protect, notify = () => {}, bin, hol
   return router;
 }
 
-function mountCatalog(kind, model) {
-  const { protect } = require("../../middleware/loadActor");
+// /api/food-items and /api/tables: inside the hall in effect, a router per hall.
+function mountCatalog(kind, model, deps = {}) {
   const { recycleBin, registerTrashKind } = require("../../services/recycleBin");
-  const router = createCatalogRouter({
-    kind,
-    model,
-    protect,
-    bin: recycleBin,
-    holderOf: require("../../middleware/lockGuard").holderOf,
-    notify: require("../../services/liveHub").notifyChange,
-  });
-  registerTrashKind(kind, router.trashHooks);
+  const { perHall, trashHooksPerHall } = require("../perHall");
+  const {
+    protect = require("../../middleware/loadActor").protectHall, bin = recycleBin, register = registerTrashKind,
+    holderOf = require("../../middleware/lockGuard").holderOf, notify = require("../../services/liveHub").notifyChange, now,
+  } = deps;
+  const routers = perHall((hallId) => createCatalogRouter({
+    kind, model: model.forHall(hallId), protect: [], bin: bin.forHall(hallId), holderOf,
+    notify: (entity, id) => notify(entity, id, hallId), ...(now ? { now } : {}),
+  }));
+  register(kind, trashHooksPerHall(routers));
+  const router = express.Router();
+  router.use(...protect, routers);
   return router;
 }
 

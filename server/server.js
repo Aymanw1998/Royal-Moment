@@ -116,11 +116,11 @@ function createApp() {
   app.use('/api/auth', require('./Entities/User/Auth.route'));
   app.use('/api/live', require('./Entities/Live/Live.route'));
   app.use('/api/locks', require('./Entities/Lock/Lock.route'));
-  app.use('/api/trash', require('./Entities/Trash/Trash.route'));
+  app.use('/api/trash', require('./Entities/Trash/Trash.route').mountTrash());
   app.use('/api/push', require('./Entities/Push/Push.route'));
   app.use('/api/users', require('./Entities/Users/Users.route'));
-  app.use('/api/settings', require('./Entities/Settings/Settings.route'));
-  app.use('/api/dashboard', require('./Entities/Dashboard/Dashboard.route'));
+  app.use('/api/settings', require('./Entities/Settings/Settings.route').mountSettings());
+  app.use('/api/dashboard', require('./Entities/Dashboard/Dashboard.route').mountDashboard());
   const { mountCatalog } = require('./Entities/Catalog/Catalog.route');
   const { FoodItemModel, TableModel } = require('./Entities/Catalog/Catalog.model');
   app.use('/api/food-items', mountCatalog('food-item', FoodItemModel));

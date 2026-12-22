@@ -1,5 +1,5 @@
 const express = require("express");
-const { protect } = require("../../middleware/loadActor");
+const { protectHall } = require("../../middleware/loadActor");
 const { logWithSource } = require("../../middleware/logger");
 const { normalizeSettings } = require("../../services/businessSettings");
 
@@ -10,7 +10,7 @@ const SERVER_ERROR = { ok: false, code: "SERVER_ERROR", message: "אירעה ש�
 
 function createSettingsRouter({ store, protect: signedIn, notify = () => {}, now = () => new Date() }) {
   const router = express.Router();
-  router.use(...signedIn);
+  if (signedIn.length) router.use(...signedIn);
   const guard = (name, fn) => async (req, res) => {
     try { return await fn(req, res); } catch (err) {
       logWithSource(`Settings.${name}`, err);
@@ -34,9 +34,14 @@ function createSettingsRouter({ store, protect: signedIn, notify = () => {}, now
   return router;
 }
 
-module.exports = createSettingsRouter({
-  store: require("./Settings.model").SettingsModelDef,
-  protect,
-  notify: require("../../services/liveHub").notifyChange,
-});
-module.exports.createSettingsRouter = createSettingsRouter;
+// Inside the hall in effect: each hall's own settings.
+function mountSettings(deps = {}) {
+  const { perHall } = require("../perHall");
+  const { protect: signedIn = protectHall, settings = require("./Settings.model").SettingsModelDef, notify = require("../../services/liveHub").notifyChange } = deps;
+  const routers = perHall((hallId) => createSettingsRouter({ store: settings.forHall(hallId), protect: [], notify: (entity, id) => notify(entity, id, hallId) }));
+  const router = express.Router();
+  router.use(...signedIn, routers);
+  return router;
+}
+
+module.exports = { createSettingsRouter, mountSettings };

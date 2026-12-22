@@ -32,7 +32,7 @@ function createBookingModel(db = api) {
   async restore(doc) { return this.create(doc); },
   ensureIndexes: () => ensureIndexes(collectionOf(store), [
     { key: { bookingNumber: 1 }, options: { unique: true } },
-    { key: { requestId: 1 }, options: { unique: true, partialFilterExpression: { requestId: { $type: "string" } } } },
+    { key: { hallId: 1, requestId: 1 }, options: { unique: true, partialFilterExpression: { requestId: { $type: "string" } } } },
     { key: { hallId: 1, "event.date": 1, status: 1 } },
   ]),
   };

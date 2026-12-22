@@ -90,7 +90,10 @@ function createRecycleBin({ model = TrashModelDef, hooks = TRASH_KINDS, now = ()
 
   const expiresAt = (entry) => new Date(new Date(entry.deletedAt).getTime() + KEEP_DAYS * DAY_MS);
 
-  return { put, drop, get, list, restore, purge, purgeExpired, expiresAt };
+  // One hall's bin: its entries only, and new entries carry the hall (Trash.model forHall).
+  const forHall = (hallId) => createRecycleBin({ model: model.forHall(hallId), hooks, now, log });
+
+  return { put, drop, get, list, restore, purge, purgeExpired, expiresAt, forHall };
 }
 
 const recycleBin = createRecycleBin();
