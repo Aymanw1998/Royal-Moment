@@ -10,16 +10,22 @@ const api = require("../api");
 //   deletedAt (Date), deletedBy ({ tz, name }).
 const KEEP_DAYS = 30;
 
-const TrashModelDef = { dbName: process.env.DB_NAME || "royal_moment", collection: "recycle_bin" };
+const { scopedApi } = require("../hallScope");
 
-TrashModelDef.create = async function (data) {
-  return await api.create({ dbName: this.dbName, collection: this.collection, data });
-};
-TrashModelDef.get = async function (filter = {}) {
-  return await api.read({ dbName: this.dbName, collection: this.collection, filter });
-};
-TrashModelDef.delete = async function (filter) {
-  return await api.delete({ dbName: this.dbName, collection: this.collection, filter });
-};
+const store = { dbName: process.env.DB_NAME || "royal_moment", collection: "recycle_bin" };
 
-module.exports = { TrashModelDef, KEEP_DAYS };
+// Each entry carries its hall (hallId); forHall(hallId) for one hall, the
+// model itself (every hall) for the daily purge.
+function createTrashModel(db = api) {
+  return {
+    ...store,
+    forHall: (hallId) => createTrashModel(scopedApi(db, hallId)),
+    create: (data) => db.create({ ...store, data }),
+    get: (filter = {}) => db.read({ ...store, filter }),
+    delete: (filter) => db.delete({ ...store, filter }),
+  };
+}
+
+const TrashModelDef = createTrashModel();
+
+module.exports = { TrashModelDef, createTrashModel, KEEP_DAYS };
