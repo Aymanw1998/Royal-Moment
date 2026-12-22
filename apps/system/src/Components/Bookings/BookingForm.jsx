@@ -16,6 +16,7 @@ import { bookingPath } from "../../utils/bookingPath";
 import { toast } from "../../ALERT/SystemToasts";
 import s from "./Bookings.module.css";
 import { todayIL } from "../../utils/dates";
+import { phoneError } from "../../utils/fieldChecks";
 
 const kinds = Object.keys(sections);
 // "HH:mm" an hour after `time`, at most 23:59 (an event ends on its own day).
@@ -132,6 +133,11 @@ export default function BookingForm({ id = null }) {
   const submit = async (draft) => {
     if (busy) return;
     if (mathError) return fail(mathError);
+    // The customer's phones: Israeli numbers (a landline too), checked before sending.
+    for (const [key, optional] of [["phone", false], ["phone2", true]]) {
+      const wrong = phoneError(input.customer[key], { optional });
+      if (wrong) return fail(Object.assign(new Error(wrong), { field: "customer." + key }));
+    }
     const when = whenError(input.event, booking?.event);
     if (when) return fail(when);
     if (input.pricing.discountValue === null) return fail(new Error("יש להזין סכום הנחה תקין"));

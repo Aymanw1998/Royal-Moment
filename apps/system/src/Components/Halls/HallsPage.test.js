@@ -138,3 +138,21 @@ test("an employee sees no users link, and /users and /halls go home", async () =
   expect(links).not.toContain("משתמשים");
   expect(links).toContain("הגדרות");
 });
+
+test("a new hall: a wrong ID number or phone of the manager is caught before sending; the password has an eye", async () => {
+  rememberSessionUser({ id: "r", root: true });
+  const q = await app("/halls");
+  await click(byText(view.container, "＋ אולם חדש"));
+  expect(q("button[aria-controls=manager-password]")).not.toBeNull();
+  await typeInto(q("#hall-name"), "אולם חדש");
+  await typeInto(q("#manager-firstName"), "דנה");
+  await typeInto(q("#manager-lastName"), "כהן");
+  await typeInto(q("#manager-phone"), "12345");
+  await typeInto(q("#manager-tz"), "123456789");
+  await typeInto(q("#manager-password"), "Strong-Pass-1");
+  await click(byText(view.container, "יצירת האולם"));
+  await settle();
+  expect(q("#manager-phone-error").textContent).toBe("יש להזין מספר נייד ישראלי, למשל 050-1234567");
+  expect(q("#manager-tz-error").textContent).toBe("מספר תעודת הזהות אינו תקין");
+  expect(createHall).not.toHaveBeenCalled();
+});

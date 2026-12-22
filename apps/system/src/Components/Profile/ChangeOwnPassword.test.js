@@ -55,3 +55,14 @@ test("cancel is off while the form is empty, and empties a filled form without s
   ["currentPassword", "newPassword", "confirmPassword"].forEach((n) => expect(q(`input[name=${n}]`).value).toBe(""));
   expect(changePassword).not.toHaveBeenCalled();
 });
+
+test("every password field has its own eye", async () => {
+  const { render: r } = require("../../testing/render");
+  const { I18nProvider } = require("../../i18n/I18nContext");
+  const ChangeOwnPassword = require("./ChangeOwnPassword").default;
+  const v = await r(<I18nProvider><ChangeOwnPassword /></I18nProvider>);
+  const ids = [...v.container.querySelectorAll("input")].map((i) => i.id);
+  expect(ids.length).toBe(3);
+  for (const id of ids) expect(v.container.querySelector(`button[aria-controls="${id}"]`)).not.toBeNull();
+  await v.unmount();
+});

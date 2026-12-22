@@ -9,6 +9,7 @@ import { ask } from "../Provides/confirmBus";
 import styles from "./SettingsForm.module.css";
 import box from "./HallLogo.module.css";
 import systemLogo from "../../images/logo.png";
+import { phoneError } from "../../utils/fieldChecks";
 
 const FIELDS = [
   { name: "name", autoComplete: "organization", maxLength: 80 },
@@ -59,9 +60,11 @@ export default function HallDetails({ onDirty = () => {} }) {
 
   const submit = async (event) => {
     event.preventDefault();
-    setSaving(true);
     setError(null);
     setNotice("");
+    const wrongPhone = phoneError(values.phone, { optional: true });
+    if (wrongPhone) { setError({ field: "phone", message: wrongPhone }); return; }
+    setSaving(true);
     try {
       const saved = await saveHall(values);
       setHall(saved);

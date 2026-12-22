@@ -7,6 +7,7 @@ import { getMe } from '../../WebServer/services/auth/fuctionsAuth';
 import { saveProfile } from '../../WebServer/services/me';
 import { rememberSessionUser } from '../../utils/session';
 import styles from '../Settings/SettingsForm.module.css';
+import { mobileError } from '../../utils/fieldChecks';
 
 const EDITABLE = [
   { name: 'firstName' }, { name: 'lastName' },
@@ -38,8 +39,10 @@ export default function MyDetails() {
   const dirty = JSON.stringify(draft) !== JSON.stringify(draftOf(me));
   const submit = async (event) => {
     event.preventDefault();
-    setStatus('saving');
     setError(null);
+    const wrongPhone = mobileError(draft.phone, { optional: true });
+    if (wrongPhone) { setError({ field: 'phone', message: wrongPhone }); return; }
+    setStatus('saving');
     try {
       const saved = await saveProfile({ ...draft, birth_date: draft.birth_date || '' });
       const next = { ...me, ...saved };

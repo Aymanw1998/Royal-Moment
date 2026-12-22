@@ -92,3 +92,17 @@ test("the logo sits in its own framed box, with its buttons beside it", async ()
   expect(box.textContent).toContain("החלפת לוגו");
   expect(box.textContent).toContain("הסרת לוגו");
 });
+
+test("the hall's phone: any Israeli number (a landline too); a wrong one is caught at its field before saving", async () => {
+  const q = await open();
+  await typeInto(q("#hall-phone"), "12345");
+  await click(byText(view.container, "שמירה"));
+  await settle();
+  expect(q("#hall-phone-error").textContent).toBe("מספר הטלפון אינו תקין, למשל 050-1234567 או 04-1234567");
+  expect(saveHall).not.toHaveBeenCalled();
+  saveHall.mockImplementation(async (d) => ({ ...HALL, ...d }));
+  await typeInto(q("#hall-phone"), "04-8123456");
+  await click(byText(view.container, "שמירה"));
+  await settle();
+  expect(saveHall).toHaveBeenCalled();
+});

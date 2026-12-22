@@ -42,12 +42,20 @@ test("edit and save: only the details are sent, never the ID; a refusal shows ne
   expect("tz" in sent).toBe(false);
   expect(view.container.textContent).toContain("נשמר");
 
+  // A phone that is not an Israeli mobile is caught here, before sending.
+  const calls = saveProfile.mock.calls.length;
   await typeInto(q("input[name=phone]"), "123");
-  saveProfile.mockRejectedValueOnce(Object.assign(new Error("מספר טלפון לא תקין"), { field: "phone" }));
   await click(byText(view.container, "שמירה"));
   await settle();
+  expect(saveProfile.mock.calls.length).toBe(calls);
   expect(q("input[name=phone]").getAttribute("aria-invalid")).toBe("true");
-  expect(q("input[name=phone]").closest("label").textContent).toContain("מספר טלפון לא תקין");
+  expect(q("input[name=phone]").closest("label").textContent).toContain("יש להזין מספר נייד ישראלי, למשל 050-1234567");
+  // The server's own refusal still shows next to its field.
+  await typeInto(q("input[name=phone]"), "0509999999");
+  saveProfile.mockRejectedValueOnce(Object.assign(new Error("מספר הטלפון כבר רשום"), { field: "phone" }));
+  await click(byText(view.container, "שמירה"));
+  await settle();
+  expect(q("input[name=phone]").closest("label").textContent).toContain("מספר הטלפון כבר רשום");
 });
 
 test("a failed load says so", async () => {

@@ -36,6 +36,21 @@ const open = async (path) => {
 };
 afterEach(async () => { await view.unmount(); jest.clearAllMocks(); mockCatalog["/food-items"] = []; mockCatalog["/tables"] = []; });
 
+test("the customer's phone must be an Israeli number; a wrong one is caught at its field before saving", async () => {
+  await open("/bookings/new?date=2030-04-01");
+  await typeInto(q('[name="customer.fullName"]'), "דנה לוי");
+  await typeInto(q('[name="customer.phone"]'), "12345");
+  await press("שמירת טיוטה");
+  expect(saveBooking).not.toHaveBeenCalled();
+  expect(q('[name="customer.phone"]').getAttribute("aria-invalid")).toBe("true");
+  expect(view.container.textContent).toContain("מספר הטלפון אינו תקין, למשל 050-1234567 או 04-1234567");
+  await typeInto(q('[name="customer.phone"]'), "050-1234567");
+  await typeInto(q('[name="customer.phone2"]'), "1");
+  await press("שמירת טיוטה");
+  expect(saveBooking).not.toHaveBeenCalled();
+  expect(q('[name="customer.phone2"]').getAttribute("aria-invalid")).toBe("true");
+});
+
 test("picking a dish or a table already chosen says so in a pop-up and adds no second row", async () => {
   mockCatalog["/food-items"] = [{ id: "f1", description: "בשר", unitPrice: 20000 }];
   mockCatalog["/tables"] = [{ id: "t1", description: "שולחן מרובע", unitPrice: 1000 }];
@@ -57,6 +72,7 @@ test("picking a dish or a table already chosen says so in a pop-up and adds no s
 
 test("prefills a calendar date, updates totals in agorot, links to a conflict and retries the same request", async () => {
   await open("/bookings/new?date=2030-04-01");
+  await typeInto(q('[name="customer.phone"]'), "0501234567");
   expect(q('[name="event.date"]').value).toBe("2030-04-01");
   expect(q('[name="terms.notes"]').value).toBe("");
   expect(byText(view.container, "הערות")).toBeTruthy();
@@ -145,6 +161,7 @@ test("each status has its own colour mark", async () => {
 
 test("a new booking starts with the hall's base price from the settings, counted in the total", async () => {
   await open("/bookings/new?date=2030-04-01");
+  await typeInto(q('[name="customer.phone"]'), "0501234567");
   expect(q('[name="pricing.hallPrice"]').value).toBe("5000");
   expect(view.container.textContent).toContain("אולם");
   const total = [...view.container.querySelectorAll("[aria-live] strong")].find((d) => d.textContent.includes("סכום העסקה"));

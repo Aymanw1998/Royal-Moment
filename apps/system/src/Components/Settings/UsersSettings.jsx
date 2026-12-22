@@ -9,6 +9,8 @@ import { getStoredUserId } from "../../utils/session";
 import styles from "./SettingsForm.module.css";
 import { ListTabs, SearchField, SortField, matches } from "../UI/ListTools";
 import table from "../UI/DataTable.module.css";
+import PasswordInput from "../UI/PasswordInput";
+import { idError, mobileError } from "../../utils/fieldChecks";
 
 const EMPTY = { birth_date: "", gender: "", city: "", street: "", firstName: "", lastName: "", phone: "", tz: "", email: "", password: "" };
 const FIELDS = [
@@ -33,6 +35,9 @@ function useReportDirty(dirty, onDirty) {
 
 export const showPhone = (phone) => (phone && phone.length === 10 ? `${phone.slice(0, 3)}-${phone.slice(3)}` : phone || "");
 
+// A password field gets its own show/hide button.
+const Input = ({ type, ...props }) => (type === "password" ? <PasswordInput {...props} /> : <input type={type} {...props} />);
+
 function UserForm({ user, onSaved, onCancel, onDirty }) {
   const { t } = useI18n();
   const isNew = !user;
@@ -47,6 +52,9 @@ function UserForm({ user, onSaved, onCancel, onDirty }) {
     setSaving(true);
     setError(null);
     const profile = Object.fromEntries(FIELDS.filter((f) => isNew || !f.newOnly).map(({ name }) => [name, values[name]]));
+    // An Israeli ID number and mobile, checked here before sending (the server checks again).
+    const wrong = [["tz", idError(values.tz)], ["phone", mobileError(values.phone, { optional: true })]].find(([, m]) => m);
+    if (wrong) { setError({ field: wrong[0], message: wrong[1] }); setSaving(false); return; }
     try {
       const saved = isNew
         ? await createUser(profile)
@@ -70,7 +78,7 @@ function UserForm({ user, onSaved, onCancel, onDirty }) {
               <label htmlFor={`user-${f.name}`}>
                 {t(`settings.users.fields.${f.name}`)}{f.optional ? ` (${t("common.optional")})` : ""}
               </label>
-              <input id={`user-${f.name}`} name={f.name} type={f.type || "text"} dir={f.ltr ? "ltr" : undefined}
+              <Input id={`user-${f.name}`} name={f.name} type={f.type || "text"} dir={f.ltr ? "ltr" : undefined}
                 required={!f.optional} inputMode={f.inputMode} autoComplete={f.autoComplete} value={values[f.name]}
                 aria-invalid={invalid || undefined} aria-describedby={invalid ? `user-${f.name}-error` : undefined}
                 onChange={(e) => setValues((v) => ({ ...v, [f.name]: e.target.value }))} />
@@ -111,7 +119,7 @@ function PasswordForm({ user, onDone, onDirty }) {
       <h3>{t("settings.users.passwordTitle", { name: `${user.firstName} ${user.lastName}` })}</h3>
       <div className={styles.field}>
         <label htmlFor="user-new-password">{t("settings.users.fields.password")}</label>
-        <input id="user-new-password" name="newPassword" type="password" dir="ltr" autoComplete="new-password"
+        <PasswordInput id="user-new-password" name="newPassword" autoComplete="new-password"
           value={password} onChange={(e) => setPassword(e.target.value)} aria-invalid={Boolean(error) || undefined} />
         <span className={styles.hint}>{t("settings.users.passwordHint")}</span>
       </div>

@@ -151,3 +151,26 @@ test("users: active and inactive as tabs, free search, and an order beside it", 
   await act(async () => { sort.value = "-name"; sort.dispatchEvent(new Event("change", { bubbles: true })); });
   expect([...view.container.querySelectorAll("tbody tr")].map((tr) => tr.querySelector("td span").textContent)).toEqual(["יוסי לוי", "דנה כהן"]);
 });
+
+test("a wrong ID number or phone is caught at its field before anything is sent; the password fields have an eye", async () => {
+  const q = await open();
+  await click(byText(view.container, "משתמש חדש"));
+  expect(q("button[aria-controls=user-password]")).not.toBeNull();
+  await typeInto(q("input[name=tz]"), "123456789");
+  await typeInto(q("input[name=firstName]"), "רונית");
+  await typeInto(q("input[name=lastName]"), "שמש");
+  await typeInto(q("input[name=password]"), "Strong-Pass-1");
+  await click(byText(view.container, "שמירה"));
+  await settle();
+  expect(q("#user-tz-error").textContent).toBe("מספר תעודת הזהות אינו תקין");
+  await typeInto(q("input[name=tz]"), "000000018");
+  await typeInto(q("input[name=phone]"), "04-1234567");
+  await click(byText(view.container, "שמירה"));
+  await settle();
+  expect(q("#user-phone-error").textContent).toBe("יש להזין מספר נייד ישראלי, למשל 050-1234567");
+  expect(createUser).not.toHaveBeenCalled();
+  await click(byText(view.container, "ביטול"));
+  await settle();
+  await click(buttonIn(rowOf("יוסי לוי"), "סיסמה חדשה"));
+  expect(q("button[aria-controls=user-new-password]")).not.toBeNull();
+});

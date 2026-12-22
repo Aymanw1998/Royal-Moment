@@ -492,3 +492,20 @@ test("a date or start time that has passed is refused, also for a draft; an old 
     assert.equal(moved.body.field, "event.date");
   } finally { server.close(); }
 });
+
+test("the customer's phones: Israeli numbers only - a mobile, 07X or a landline, written any usual way", () => {
+  const withPhone = (phone, phone2) => normalizeBooking({ customer: { fullName: "דנה", phone, ...(phone2 !== undefined ? { phone2 } : {}) }, event: { date: "2026-12-24", startTime: "19:00", endTime: "23:00" } }, { draft: true, settings: SETTINGS });
+  for (const [given, stored] of [["050-123-4567", "0501234567"], ["+972 4 812 3456", "048123456"], ["00972-77-1234567", "0771234567"], ["\u200e02-6234567", "026234567"]]) {
+    const r = withPhone(given);
+    assert.equal(r.ok, true, given);
+    assert.equal(r.value.customer.phone, stored, given);
+  }
+  for (const bad of ["01-1234567", "0612345678", "050-12345678", "12345", "abc"]) {
+    const r = withPhone(bad);
+    assert.equal(r.ok, false, bad);
+    assert.equal(r.field, "customer.phone");
+    assert.equal(r.message, "מספר טלפון לא תקין, למשל 050-1234567 או 04-1234567");
+  }
+  assert.equal(withPhone("0501234567", "1").field, "customer.phone2");
+  assert.equal(withPhone("0501234567", "").ok, true, "the second phone may stay empty");
+});

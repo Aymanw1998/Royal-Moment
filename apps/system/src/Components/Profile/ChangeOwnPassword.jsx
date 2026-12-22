@@ -2,19 +2,18 @@
 // password; the server signs out every other device and starts a new session here.
 import React, { useState } from "react";
 import RequiredMark from "../UI/RequiredMark";
-import EyeIcon from "../UI/EyeIcon";
 import styles from "./Profile.module.css";
 import { toast } from "../../ALERT/SystemToasts.jsx";
 import { changePassword } from "../../WebServer/services/auth/fuctionsAuth";
 import { newPasswordError } from "../../utils/passwordChange";
 import { useI18n } from "../../i18n/I18nContext";
+import PasswordInput from "../UI/PasswordInput";
 
 const PROBLEM_KEYS = { BAD_INPUT: "common.required", TOO_SHORT: "auth.change.tooShort", SAME: "auth.change.same", MISMATCH: "auth.change.mismatch" };
 
 export default function ChangeOwnPassword() {
   const { t } = useI18n();
   const [values, setValues] = useState({ currentPassword: "", newPassword: "", confirmPassword: "" });
-  const [show, setShow] = useState(false);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const set = (name) => (e) => setValues((v) => ({ ...v, [name]: e.target.value }));
@@ -44,29 +43,19 @@ export default function ChangeOwnPassword() {
   const cancel = () => {
     reset();
     setError("");
-    setShow(false);
   };
   const filled = Object.values(values).some(Boolean);
 
-  const field = (name, label, autoComplete, toggle = false) => (
+  const field = (name, label, autoComplete) => (
     <>
       <label htmlFor={`own-${name}`}>{label}<RequiredMark /></label>
-      <div className={styles.passwordWrapper}>
-        <input id={`own-${name}`} name={name} type={show ? "text" : "password"} autoComplete={autoComplete} dir="ltr"
-          value={values[name]} onChange={set(name)} disabled={saving} />
-        {toggle && (
-          <button type="button" className={styles.togglePassword} onClick={() => setShow((v) => !v)}
-            aria-label={t(show ? "common.hidePassword" : "common.showPassword")} aria-pressed={show}>
-            <EyeIcon open={show} />
-          </button>
-        )}
-      </div>
+      <PasswordInput id={`own-${name}`} name={name} autoComplete={autoComplete} value={values[name]} onChange={set(name)} disabled={saving} />
     </>
   );
 
   return (
     <form className={styles.form} onSubmit={submit} noValidate>
-      {field("currentPassword", t("auth.change.current"), "current-password", true)}
+      {field("currentPassword", t("auth.change.current"), "current-password")}
       {field("newPassword", t("auth.change.next"), "new-password")}
       {field("confirmPassword", t("auth.change.confirm"), "new-password")}
       <small>{t("auth.change.tooShort")}</small>

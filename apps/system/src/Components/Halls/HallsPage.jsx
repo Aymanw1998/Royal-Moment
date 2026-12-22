@@ -13,6 +13,8 @@ import { setUnsavedChanges } from "../../utils/unsavedChanges";
 import page from "../Settings/SettingsPage.module.css";
 import form from "../Settings/SettingsForm.module.css";
 import table from "../UI/DataTable.module.css";
+import PasswordInput from "../UI/PasswordInput";
+import { idError, mobileError } from "../../utils/fieldChecks";
 
 const MANAGER_FIELDS = [
   { name: "firstName", autoComplete: "off" },
@@ -25,10 +27,11 @@ const NO_MANAGER = Object.fromEntries(MANAGER_FIELDS.map((f) => [f.name, ""]));
 
 function Field({ id, label, value, onChange, error, ...input }) {
   const invalid = Boolean(error);
+  const Input = input.type === "password" ? PasswordInput : "input";
   return (
     <div className={form.field}>
       <label htmlFor={id}>{label}</label>
-      <input id={id} value={value} onChange={(e) => onChange(e.target.value)} aria-invalid={invalid || undefined}
+      <Input id={id} value={value} onChange={(e) => onChange(e.target.value)} aria-invalid={invalid || undefined}
         aria-describedby={invalid ? `${id}-error` : undefined} {...input} />
       {invalid && <p id={`${id}-error`} className={form.fieldError}>{error}</p>}
     </div>
@@ -45,12 +48,17 @@ function HallForm({ hall, onSaved, onCancel }) {
   const dirty = Boolean(name) || Object.values(manager).some(Boolean);
   useEffect(() => { setUnsavedChanges(dirty); }, [dirty]);
   useEffect(() => () => setUnsavedChanges(false), []);
-  const errorOf = (part, field) => (error && error.part === part && error.field === field ? error.message : "");
+  // The manager's ID number and mobile are checked here first (every wrong one shown at once).
+  const [checks, setChecks] = useState({});
+  const errorOf = (part, field) => (part === "manager" && checks[field]) || (error && error.part === part && error.field === field ? error.message : "");
 
   const submit = async (event) => {
     event.preventDefault();
-    setSaving(true);
     setError(null);
+    const found = Object.fromEntries([["phone", mobileError(manager.phone)], ["tz", idError(manager.tz)]].filter(([, m]) => m));
+    setChecks(found);
+    if (Object.keys(found).length) return;
+    setSaving(true);
     try {
       if (hall) await addManager(hall.id, manager);
       else await createHall({ hall: { name }, manager });

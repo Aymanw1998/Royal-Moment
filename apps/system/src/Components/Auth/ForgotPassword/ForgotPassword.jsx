@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import { useI18n } from '../../../i18n/I18nContext';
 import { forgotPassword, resetPassword } from '../../../WebServer/services/auth/fuctionsAuth';
 import styles from '../LoginPage/LoginPage.module.css';
+import PasswordInput from '../../UI/PasswordInput';
 
 const MIN_PASSWORD = 8;
 
@@ -64,10 +65,10 @@ export default function ForgotPassword() {
             <input id="forgot-code" name="code" inputMode="numeric" autoComplete="one-time-code" dir="ltr" className={styles.input}
               value={code} onChange={(e) => setCode(e.target.value)} disabled={busy} />
             <label htmlFor="forgot-new" className={styles.label}>{t('auth.forgot.newPassword')}</label>
-            <input id="forgot-new" name="password" type="password" autoComplete="new-password" dir="ltr" className={styles.input}
+            <PasswordInput id="forgot-new" name="password" autoComplete="new-password" className={styles.input}
               value={password} onChange={(e) => setPassword(e.target.value)} disabled={busy} />
             <label htmlFor="forgot-confirm" className={styles.label}>{t('auth.forgot.confirmPassword')}</label>
-            <input id="forgot-confirm" name="confirm" type="password" autoComplete="new-password" dir="ltr" className={styles.input}
+            <PasswordInput id="forgot-confirm" name="confirm" autoComplete="new-password" className={styles.input}
               value={confirm} onChange={(e) => setConfirm(e.target.value)} disabled={busy} />
           </>
         )}
