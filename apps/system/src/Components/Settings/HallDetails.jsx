@@ -7,6 +7,8 @@ import { useI18n } from "../../i18n/I18nContext";
 import { getHall, saveHall, uploadLogo, removeLogo, logoUrl, MAX_LOGO_BYTES } from "../../WebServer/services/halls";
 import { ask } from "../Provides/confirmBus";
 import styles from "./SettingsForm.module.css";
+import box from "./HallLogo.module.css";
+import systemLogo from "../../images/logo.png";
 
 const FIELDS = [
   { name: "name", autoComplete: "organization", maxLength: 80 },
@@ -134,20 +136,28 @@ export default function HallDetails({ onDirty = () => {} }) {
         </div>
       </form>
 
-      <h3>{t("settings.hall.logo")}</h3>
-      <p className={styles.hint}>{t("settings.hall.logoHint")}</p>
-      {hall.hasLogo && logo && (
-        <img data-testid="hall-logo" src={logo} alt={t("settings.hall.logoAlt", { name: hall.name })}
-          style={{ display: "block", maxHeight: 96, maxWidth: 240, objectFit: "contain", margin: "var(--space-3) 0", background: "#FFFFFF", border: "1px solid #E6D9C5", borderRadius: 8, padding: 8 }} />
-      )}
-      {logoError && <p role="alert" className={styles.alert}>{logoError}</p>}
-      <div className={styles.actions}>
-        <label className={styles.secondary} style={{ cursor: logoBusy ? "default" : "pointer" }}>
-          {t(hall.hasLogo ? "settings.hall.replace" : "settings.hall.upload")}
-          <input type="file" accept="image/png,image/jpeg" className="sr-only" onChange={upload} disabled={logoBusy} />
-        </label>
-        {hall.hasLogo && <button type="button" className={`${styles.small} ${styles.danger}`} onClick={remove} disabled={logoBusy}>{t("settings.hall.remove")}</button>}
-      </div>
+      <section className={box.section} aria-labelledby="hall-logo-title">
+        <h3 id="hall-logo-title">{t("settings.hall.logo")}</h3>
+        <p className={styles.hint}>{t("settings.hall.logoHint")}</p>
+        <div className={box.box} data-testid="logo-box">
+          <div className={box.frame}>
+            {hall.hasLogo && logo
+              ? <img data-testid="hall-logo" src={logo} alt={t("settings.hall.logoAlt", { name: hall.name })} />
+              : !hall.hasLogo && <img data-testid="system-logo" src={systemLogo} alt={t("settings.hall.systemLogoAlt")} />}
+          </div>
+          <div className={box.side}>
+            {!hall.hasLogo && <p className={box.caption}>{t("settings.hall.systemLogo")}</p>}
+            {logoError && <p role="alert" className={styles.alert}>{logoError}</p>}
+            <div className={box.buttons}>
+              <label className={styles.secondary} style={{ cursor: logoBusy ? "default" : "pointer" }}>
+                {logoBusy ? t("common.saving") : t(hall.hasLogo ? "settings.hall.replace" : "settings.hall.upload")}
+                <input type="file" accept="image/png,image/jpeg" className="sr-only" onChange={upload} disabled={logoBusy} />
+              </label>
+              {hall.hasLogo && <button type="button" className={`${styles.small} ${styles.danger}`} onClick={remove} disabled={logoBusy}>{t("settings.hall.remove")}</button>}
+            </div>
+          </div>
+        </div>
+      </section>
     </div>
   );
 }

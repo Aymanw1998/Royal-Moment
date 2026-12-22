@@ -79,4 +79,16 @@ test("removing the logo asks first", async () => {
   await settle();
   expect(removeLogo).toHaveBeenCalled();
   expect(q("img[data-testid=hall-logo]")).toBeNull();
+  // Without its own logo the hall shows the system's, and says so.
+  expect(q("img[data-testid=system-logo]")).not.toBeNull();
+  expect(view.container.textContent).toContain("מוצג לוגו המערכת");
+  expect(view.container.textContent).toContain("העלאת לוגו");
+});
+
+test("the logo sits in its own framed box, with its buttons beside it", async () => {
+  const q = await open();
+  const box = q("[data-testid=logo-box]");
+  expect(box.querySelector("img[data-testid=hall-logo]")).not.toBeNull();
+  expect(box.textContent).toContain("החלפת לוגו");
+  expect(box.textContent).toContain("הסרת לוגו");
 });

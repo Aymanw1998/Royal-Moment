@@ -12,17 +12,19 @@ import AlertsBell from './AlertsBell';
 import logo from '../../images/logo.png';
 import { useSessionRole } from '../../utils/useSessionRole';
 import { getHall, logoUrl } from '../../WebServer/services/halls';
+import { setTabIcon } from '../../utils/tabIcon';
 import styles from './Header.module.css';
 
 // The hall in effect: its name, and its own logo when it has one (else the
-// system's). Read again when the hall changes or its details are saved.
+// system's); the same logo is the browser tab's icon. Read again when the hall
+// changes or its details are saved.
 function useHallBrand(hallId) {
   const [brand, setBrand] = useState({ name: '', logo: '' });
   useEffect(() => {
     let live = true;
     let url = '';
     const load = async () => {
-      if (!hallId) { setBrand({ name: '', logo: '' }); return; }
+      if (!hallId) { setBrand({ name: '', logo: '' }); setTabIcon(''); return; }
       try {
         const hall = await getHall();
         const next = hall?.hasLogo ? await logoUrl(hall) : '';
@@ -30,6 +32,7 @@ function useHallBrand(hallId) {
         if (url && url.startsWith('blob:')) URL.revokeObjectURL?.(url);
         url = next;
         setBrand({ name: hall?.name || '', logo: next });
+        setTabIcon(next);
       } catch { /* the bar keeps what it shows */ }
     };
     load();
@@ -37,6 +40,7 @@ function useHallBrand(hallId) {
     return () => {
       live = false;
       window.removeEventListener('hall-details', load);
+      setTabIcon('');
       if (url && url.startsWith('blob:')) URL.revokeObjectURL?.(url);
     };
   }, [hallId]);
