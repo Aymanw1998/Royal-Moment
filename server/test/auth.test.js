@@ -13,6 +13,7 @@ const { createAuthController } = require("../Entities/User/Auth.controller");
 const { createAuthRouter } = require("../Entities/User/Auth.route");
 const { requireAuth } = require("../middleware/authMiddleware");
 const { createLoadActor } = require("../middleware/loadActor");
+const { testHalls } = require("./helpers/testHall");
 const { memoryUsers } = require("./helpers/memoryUsers");
 
 const TZ = "123456782";
@@ -33,7 +34,7 @@ async function startApp(rows = [dana()], { now } = {}) {
   const users = memoryUsers(rows);
   const mailer = fakeMailer();
   const controller = createAuthController({ users, mailer, ...(now ? { now } : {}) });
-  const loadActor = createLoadActor({ users });
+  const loadActor = createLoadActor({ users, halls: testHalls() });
   const app = express();
   app.use(express.json());
   app.use(cookieParser());

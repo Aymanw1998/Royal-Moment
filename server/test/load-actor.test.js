@@ -1,10 +1,12 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { createLoadActor } = require("../middleware/loadActor");
+const { createLoadActor: make } = require("../middleware/loadActor");
+const HALL = "a".repeat(24);
+const createLoadActor = (deps) => make({ halls: { findById: async (id) => (id === HALL ? { _id: HALL, active: true } : null) }, ...deps });
 
 const users = (rows) => ({ findById: async (id) => rows.find((u) => String(u._id) === String(id)) || null });
 
-const dana = { _id: "u1", tz: "123456782", firstName: "דנה", lastName: "כהן", email: "d@example.com", active: true, credentialVersion: 1, password: "hash" };
+const dana = { _id: "u1", tz: "123456782", firstName: "דנה", lastName: "כהן", email: "d@example.com", active: true, credentialVersion: 1, password: "hash", hallId: HALL, role: "manager" };
 
 const run = async (loadActor, user) => {
   const req = { user };
@@ -17,7 +19,7 @@ const run = async (loadActor, user) => {
 test("loadActor sets req.actor for an active user", async () => {
   const { req, nextCalled } = await run(createLoadActor({ users: users([dana]) }), { id: "u1", cv: 1 });
   assert.equal(nextCalled, true);
-  assert.deepEqual(req.actor, { id: "u1", phone: "", tz: "123456782", firstName: "דנה", lastName: "כהן", name: "דנה כהן", email: "d@example.com", credentialVersion: 1, notify: {}, preferences: {} });
+  assert.deepEqual(req.actor, { id: "u1", phone: "", tz: "123456782", firstName: "דנה", lastName: "כהן", name: "דנה כהן", email: "d@example.com", credentialVersion: 1, notify: {}, preferences: {}, root: false, role: "manager", hallId: HALL });
 });
 
 test("loadActor rejects inactive user", async () => {

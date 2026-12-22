@@ -11,6 +11,7 @@ process.env.JWT_REFRESH_SECRET = "test-refresh-secret";
 const { createUsersRouter } = require("../Entities/Users/Users.route");
 const { requireAuth } = require("../middleware/authMiddleware");
 const { createLoadActor } = require("../middleware/loadActor");
+const { testHalls } = require("./helpers/testHall");
 const { signAccessToken } = require("../utils/jwt");
 const { memoryUsers } = require("./helpers/memoryUsers");
 
@@ -24,7 +25,7 @@ async function startApp(rows = [row(1), row(2)]) {
   const changes = [];
   const app = express();
   app.use(express.json());
-  app.use("/api/users", createUsersRouter({ users, protect: [requireAuth, createLoadActor({ users })], notify: (entity, id) => changes.push([entity, id]) }));
+  app.use("/api/users", createUsersRouter({ users, protect: [requireAuth, createLoadActor({ users, halls: testHalls() })], notify: (entity, id) => changes.push([entity, id]) }));
   const server = http.createServer(app);
   await new Promise((resolve) => server.listen(0, resolve));
   const base = `http://127.0.0.1:${server.address().port}/api/users`;

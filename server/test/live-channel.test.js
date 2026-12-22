@@ -8,6 +8,7 @@ const test = require("node:test");
 const express = require("express");
 
 const { createLoadActor } = require("../middleware/loadActor");
+const { testHalls, TEST_HALL } = require("./helpers/testHall");
 const { createLiveRouter } = require("../Entities/Live/Live.route");
 const { LIVE_TICKET_INDEXES } = require("../Entities/Live/LiveTicket.model");
 const { LIVE_EVENT_INDEXES } = require("../Entities/Live/LiveEvent.model");
@@ -51,8 +52,8 @@ async function startApp({ users, clock = { now: Date.now() }, options = {} }) {
   const tickets = ticketStore();
   const events = eventStore();
   const bus = createLiveBus({ model: events, now: () => new Date(clock.now) });
-  const findById = async (id) => Object.values(users).find((u) => u._id === id) || null;
-  const loadActor = createLoadActor({ users: { findById } });
+  const findById = async (id) => { const u = Object.values(users).find((x) => x._id === id); return u ? { hallId: TEST_HALL, role: "manager", ...u } : null; };
+  const loadActor = createLoadActor({ users: { findById }, halls: testHalls() });
   const requireAuth = (req, res, next) => {
     const tz = req.headers["x-tz"];
     if (!tz) return res.status(401).json({ code: "NO_TOKEN" });

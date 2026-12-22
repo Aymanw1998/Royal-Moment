@@ -1,7 +1,9 @@
 // Test helper: an in-memory stand-in for Entities/User/User.model's UserModelDef,
 // with the same methods and the same atomic semantics (one write per call).
+// Rows given here (not root) work in the test hall (testHall.js) as managers.
+const { TEST_HALL } = require("./testHall");
 function memoryUsers(rows = []) {
-  const docs = rows.map((r, i) => ({ _id: r._id || `u${i + 1}`, ...r }));
+  const docs = rows.map((r, i) => ({ _id: r._id || `u${i + 1}`, ...(r.systemAdmin ? {} : { hallId: TEST_HALL, role: "manager" }), ...r }));
   let next = docs.length + 1;
   const copy = (d) => (d ? JSON.parse(JSON.stringify(d)) : null);
   const matches = (doc, filter) => Object.entries(filter).every(([k, v]) => String(doc[k] ?? "") === String(v ?? ""));
