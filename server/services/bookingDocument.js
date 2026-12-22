@@ -74,8 +74,8 @@ function documentHtml(booking, payments = [], { logo = "", now = new Date() } = 
 <style>${fontFaces()}${CSS}</style></head><body>
 <div class="head">${logo ? `<img class="logo" src="${esc(logo)}" alt="ROYAL MOMENT">` : ""}
 <div class="meta"><h1>הזמנת אירוע ${esc(b.bookingNumber)}</h1>הופק ${made.date}</div></div>
-<table><caption>פרטי לקוח ואירוע</caption><tr><th>לקוח</th><th>טלפון</th><th>סוג אירוע</th><th>מועד</th><th class="n">אורחים</th></tr>
-<tr><td>${esc(c.fullName)}</td><td class="n">${esc(phones)}</td><td>${esc(e.typeName)}</td><td>${day(e.date)} · <bdi dir="ltr">${esc(e.startTime)}–${esc(e.endTime)}</bdi></td><td class="n">${esc(e.guests ?? "")}</td></tr></table>
+<table><caption>פרטי לקוח ואירוע</caption><tr><th>לקוח</th><th>טלפון</th><th>סוג אירוע</th><th>מועד</th></tr>
+<tr><td>${esc(c.fullName)}</td><td class="n">${esc(phones)}</td><td>${esc(e.typeName)}</td><td>${day(e.date)} · <bdi dir="ltr">${esc(e.startTime)}–${esc(e.endTime)}</bdi></td></tr></table>
 <table><caption>אולם</caption><tr><th>פריט</th><th class="n">סה"כ</th></tr><tr><td>מחיר אולם</td><td class="n">${money(s.hallTotal)}</td></tr></table>
 ${lineTable("תפריט אוכל", lines.foodItems)}${lineTable("סוגי שולחנות", lines.tables)}${lineTable("תוספות", lines.extras)}
 <table><caption>סיכום מחיר</caption>

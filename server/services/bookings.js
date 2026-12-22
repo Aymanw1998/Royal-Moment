@@ -112,14 +112,9 @@ function normalizeBooking(body = {}, { draft = false, settings = {}, now = null,
     if (!isTime(e.startTime)) throw new Invalid("event.startTime", "יש להזין שעת התחלה תקינה");
     if (!isTime(e.endTime)) throw new Invalid("event.endTime", "יש להזין שעת סיום תקינה");
     checkWhen(e, now, previous);
-    let guests = null;
-    if (e.guests !== undefined && e.guests !== null && e.guests !== "") {
-      if (!intIn(e.guests, 1, 100000)) throw new Invalid("event.guests", "מספר האורחים צריך להיות מספר שלם, 1 ומעלה");
-      guests = e.guests;
-    } else if (!draft) throw new Invalid("event.guests", "יש להזין מספר אורחים");
     const event = {
       typeId: type ? type.id : "", typeName: type ? type.name : "",
-      date: e.date, startTime: e.startTime, endTime: e.endTime, guests,
+      date: e.date, startTime: e.startTime, endTime: e.endTime,
       specialNotes: text("event.specialNotes", e.specialNotes, { label: "ההערות המיוחדות", max: MAX_TEXT }),
     };
 
@@ -163,7 +158,7 @@ function canTransition(from, to) {
 // What the customer signs: when it changes, an on-screen signature no longer stands.
 const signedView = (b) => JSON.stringify([
   [b.customer?.fullName, b.customer?.phone, b.customer?.phone2 || ""],
-  [b.event?.typeName, b.event?.date, b.event?.startTime, b.event?.endTime, b.event?.guests ?? null],
+  [b.event?.typeName, b.event?.date, b.event?.startTime, b.event?.endTime],
   LINE_KINDS.map((k) => (b[k] || []).map((l) => [l.description, l.quantity, l.unitPrice])),
   [b.pricing?.hallPrice || 0, b.pricing?.discountType, b.pricing?.discountValue || 0, b.pricing?.vatIncluded, b.pricing?.vatRate],
   b.terms?.customerNotes || "",

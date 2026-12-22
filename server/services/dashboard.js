@@ -27,7 +27,6 @@ const item = (b) => ({
   startTime: b.event.startTime || "",
   endTime: b.event.endTime || "",
   status: b.status,
-  guests: b.event?.guests ?? null,
 });
 
 function buildDashboard({ bookings = [], payments = [], month, now = new Date() }) {

@@ -139,7 +139,7 @@ export default function BookingView() {
     </section>
     <div className={s.grid}>
       <section className={s.card}><h2>לקוח ואירוע</h2><p>{[customer.fullName, customer.phone, customer.phone2, customer.email, customer.address].filter(Boolean).join(" · ")}</p>
-        <p>{event.guests && event.guests + " אורחים"}</p><p className={s.details}>{customer.notes}</p><p className={s.details}>{event.specialNotes}</p></section>
+        <p className={s.details}>{customer.notes}</p><p className={s.details}>{event.specialNotes}</p></section>
       <section className={s.card}><h2>פירוט המחיר</h2>{pricing.vatRate !== undefined && <p>מע״מ {pricing.vatRate}% · {pricing.vatIncluded ? "כלול במחיר" : "נוסף למחיר"}</p>}<Summary summary={b.summary} /></section>
     </div>
     {Object.entries(sections).map(([k, title]) => b[k]?.length ? <section key={k} className={s.card}><h2>{title}</h2>

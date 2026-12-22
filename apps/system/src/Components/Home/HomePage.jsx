@@ -22,7 +22,7 @@ function EventRow({ event, showDate = false }) {
       <span className={styles.what}>
         <span className={styles.name}>{event.customerName}</span>
         <span className={styles.meta}>
-          {[event.eventType, event.guests ? t("home.day.guests", { count: event.guests }) : ""].filter(Boolean).join(" · ")}
+          {event.eventType}
         </span>
       </span>
       <BookingStatus status={event.status}>{t(`home.status.${event.status}`)}</BookingStatus>

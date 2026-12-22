@@ -68,11 +68,13 @@ test("status transitions: draft/pending/approved freely, all to cancelled, cance
   ]) assert.equal(canTransition(from, to), ok, `${from}→${to}`);
 });
 
-test("normalize: a draft needs name, phone, date and times; a booking needs type and guests too", () => {
+test("normalize: a draft needs name, phone, date and times; a booking needs the type too; no guest count", () => {
   const draft = normalizeBooking({ customer: { fullName: "דנה", phone: "0501234567" }, event: { date: "2026-12-24", startTime: "19:00", endTime: "23:00" } }, { draft: true, settings: SETTINGS });
   assert.equal(draft.ok, true);
-  const noGuests = normalizeBooking({ ...full(), event: { ...full().event, guests: 0 } }, { draft: false, settings: SETTINGS });
-  assert.deepEqual([noGuests.ok, noGuests.field], [false, "event.guests"]);
+  const noGuests = normalizeBooking({ ...full(), event: { ...full().event, guests: undefined } }, { draft: false, settings: SETTINGS });
+  assert.equal(noGuests.ok, true, "a booking is saved without a guest count");
+  const sent = normalizeBooking(full(), { draft: false, settings: SETTINGS });
+  assert.equal("guests" in sent.value.event, false, "a guest count sent anyway is not kept");
   for (const [path, value] of [["customer.fullName", ""], ["customer.phone", "12"], ["event.date", "2026-13-01"], ["event.startTime", "25:00"], ["event.typeId", "nope"]]) {
     const body = JSON.parse(JSON.stringify(full()));
     const [a, b] = path.split(".");

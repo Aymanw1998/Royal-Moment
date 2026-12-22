@@ -38,6 +38,7 @@ test("document: the sections in order, food and tables in their own tables, the 
   assert.ok(!html.includes("סוד פנימי"), "internal notes stay inside");
   assert.ok(!html.includes("תוספות"), "no extras table when there are none");
   assert.ok(!html.includes("<script"));
+  assert.ok(!html.includes("אורחים"), "no guest count");
 });
 
 test("document: signed on screen shows the signature and when; unsigned leaves the cells empty to sign by pen", () => {
@@ -105,7 +106,7 @@ test("signature: saved on screen, never sent back as an image; a bad image is re
     assert.equal(signed.body.booking.signature.image, undefined);
     const status = await call("PUT", "/" + b.id + "/status", { status: "approved" });
     assert.ok(status.body.booking.signature, "a status change keeps it");
-    const edited = await call("PUT", "/" + b.id, { event: { ...b.event, guests: 20 } });
+    const edited = await call("PUT", "/" + b.id, { event: { ...b.event, endTime: "23:30" } });
     assert.equal(edited.status, 200);
     assert.equal(edited.body.booking.signature, undefined, "the customer signed other details");
   } finally { server.close(); }

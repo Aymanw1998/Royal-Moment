@@ -11,7 +11,7 @@ import { bookingPath } from "../../utils/bookingPath";
 import BookingStatus from "./BookingStatus";
 
 const initial = { tab: "upcoming", q: "", from: "", to: "", status: "", paymentStatus: "", sort: "date", page: 1 };
-const headings = ["מס׳", "לקוח", "מועד", "סוג אירוע", "אורחים", "סטטוס", "סכום", "שולם", "יתרה", "מצב תשלום"];
+const headings = ["מס׳", "לקוח", "מועד", "סוג אירוע", "סטטוס", "סכום", "שולם", "יתרה", "מצב תשלום"];
 const NUMERIC = new Set([4, 6, 7, 8]);
 const PAID_TONE = { paid: "toneGold", partial: "toneAmber", unpaid: "toneGrey", refund_due: "toneRed" };
 export default function BookingsList() {
@@ -62,7 +62,6 @@ export default function BookingsList() {
               ? <span className={table.nowrap}>{formatShortDate(b.event.date)}<span className={table.sub}><bdi>{b.event.startTime}–{b.event.endTime}</bdi></span></span>
               : <span className={table.muted}>טרם נקבע</span>,
             b.event.typeName || <span className={table.muted}>—</span>,
-            b.event.guests || <span className={table.muted}>—</span>,
             <span><BookingStatus status={b.status}>{statuses[b.status]}</BookingStatus>{b.pastDate && <span className={table.sub}>עבר התאריך</span>}</span>,
             <span className={table.strong}>{formatMoney(b.summary.total)}</span>,
             formatMoney(b.summary.paidNet),

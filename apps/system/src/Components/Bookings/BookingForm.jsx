@@ -56,7 +56,8 @@ export function bookingInput(values) {
   const { pricing, event } = values;
   const discountValue = pricing.discountType === "none" ? 0 :
     pricing.discountType === "percent" ? Number(pricing.discountValue) : parseMoney(pricing.discountValue);
-  const result = { ...values, event: { ...event, guests: event.guests ? Number(event.guests) : null },
+  const { guests, ...when } = event;
+  const result = { ...values, event: when,
     pricing: { ...pricing, hallPrice: parseMoney(pricing.hallPrice), discountValue, vatRate: Number(pricing.vatRate) } };
   for (const k of kinds) result[k] = values[k].map((line) => ({ ...line, quantity: Number(line.quantity), unitPrice: parseMoney(line.unitPrice) }));
   return result;
@@ -160,7 +161,6 @@ export default function BookingForm({ id = null }) {
             onChange={(e) => { const startTime = e.target.value; const { endTime } = values.event;
               update("event", { ...values.event, startTime, endTime: !endTime || endTime <= startTime ? hourAfter(startTime) : endTime }); }} />
           <Field label="שעת סיום *" type="time" disabled={locked} {...field("event", "endTime")} />
-          <Field label="מספר אורחים" type="number" min={1} {...field("event", "guests")} />
           <Field label="הערות מיוחדות" {...field("event", "specialNotes")} />
         </div></section>
         {kinds.map((k) => <Lines key={k} title={sections[k]} lines={values[k]} catalog={context[k]} locked={locked} change={(rows) => update(k, rows)} />)}

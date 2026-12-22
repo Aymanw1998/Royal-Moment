@@ -89,7 +89,7 @@ test("calendar: the requested month, not cancelled, by date and start; items car
   ], [], "2027-01");
   assert.equal(d.month, "2027-01");
   assert.deepEqual(d.calendar.map((i) => `${i.date} ${i.startTime}`), ["2027-01-10 12:00", "2027-01-10 20:00"]);
-  assert.deepEqual(Object.keys(d.calendar[0]).sort(), ["bookingNumber", "customerName", "date", "endTime", "eventType", "guests", "id", "startTime", "status"]);
+  assert.deepEqual(Object.keys(d.calendar[0]).sort(), ["bookingNumber", "customerName", "date", "endTime", "eventType", "id", "startTime", "status"]);
 });
 
 test("a busy day: six events on one date are all in the calendar", () => {
