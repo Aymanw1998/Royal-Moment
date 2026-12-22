@@ -61,7 +61,7 @@ const publicUser = (user) => ({
   preferences: normalizePreferences(user.preferences),
 });
 
-function createAuthController({ users = UserModelDef, mailer = require("../../utils/sendEmail"), now = () => new Date() } = {}) {
+function createAuthController({ users = UserModelDef, halls = require("../Halls/Hall.model").HallModelDef, mailer = require("../../utils/sendEmail"), now = () => new Date() } = {}) {
   const guard = (name, fn) => async (req, res) => {
     try {
       return await fn(req, res);
@@ -90,6 +90,12 @@ function createAuthController({ users = UserModelDef, mailer = require("../../ut
       return res.status(401).json(BAD_CREDENTIALS);
     }
     if (isLocked(user, now())) return res.status(423).json(LOCKED);
+    // A user of a closed hall (or of none) is told so, after the password is checked below.
+    const hallClosed = async () => {
+      if (user.systemAdmin === true) return false;
+      const hall = user.hallId ? await halls.findById(user.hallId) : null;
+      return !hall || hall.active !== true;
+    };
     if (!(await bcrypt.compare(password, String(user.password || "")))) {
       // An active lock was answered above; a lock that has ended starts a new count.
       if (user.lockedAt) await users.update(user._id, afterSuccess());
@@ -99,6 +105,7 @@ function createAuthController({ users = UserModelDef, mailer = require("../../ut
       await users.update(user._id, { lockedAt });
       return res.status(423).json(LOCKED);
     }
+    if (await hallClosed()) return res.status(401).json({ ok: false, code: "HALL_INACTIVE", message: "האולם אינו פעיל" });
     const fresh = await users.update(user._id, afterSuccess());
     return res.status(200).json(await issueSession(res, fresh || user));
   });
@@ -142,9 +149,13 @@ function createAuthController({ users = UserModelDef, mailer = require("../../ut
   });
 
   // The whole profile (the actor carries only what the other routes need).
+  // Also who the user is to the screens: root (the whole system) or a hall's
+  // manager or employee, and the hall the request works in (null for root
+  // before it enters one).
   const me = guard("me", async (req, res) => {
     const user = (await users.findById(req.actor.id)) || req.actor;
-    res.status(200).json({ ok: true, user: publicUser({ ...user, _id: req.actor.id }) });
+    const hall = req.hall ? { id: String(req.hall._id), name: String(req.hall.name || ""), hasLogo: Boolean(req.hall.logoExt), logoVersion: Number(req.hall.logoVersion || 0) } : null;
+    res.status(200).json({ ok: true, user: { ...publicUser({ ...user, _id: req.actor.id }), root: req.actor.root === true, role: req.actor.role || "" }, hall });
   });
 
   const forgotPassword = guard("forgotPassword", async (req, res) => {

@@ -1,5 +1,8 @@
-// User management. Every user is a manager and may manage the others, with two
-// limits: nobody deactivates themselves, and at least one user stays active.
+// The users of the hall in effect (req.hallId), managed by its manager (or by
+// root inside the hall). A new user is always an employee of that hall: only
+// root makes a hall's manager (Halls.route). Two limits: nobody deactivates
+// themselves, and at least one of the hall's users stays active. A user of
+// another hall, and root, do not exist here (404).
 const mongoose = require("mongoose");
 const bcrypt = require("bcryptjs");
 const { logWithSource } = require("../../middleware/logger");
@@ -24,6 +27,7 @@ const managedUser = (user) => ({
   birth_date: user.birth_date ? new Date(user.birth_date).toISOString().slice(0, 10) : null,
   gender: user.gender || "", city: user.city || "", street: user.street || "",
   active: user.active === true,
+  role: user.role === "manager" ? "manager" : "employee",
   createdAt: user.createdAt || null,
 });
 
@@ -41,11 +45,13 @@ function createUsersController({ users, notify = () => {}, now = () => new Date(
   };
   // The root user (systemAdmin, created at setup) is shown nowhere: not listed,
   // and to these routes it does not exist. It edits itself on its own profile.
-  const load = async (id) => {
+  const ofHall = (user, req) => user && user.systemAdmin !== true && String(user.hallId || "") === String(req.hallId);
+  const load = async (id, req) => {
     const user = mongoose.isValidObjectId(id) ? await users.findById(id) : null;
-    return user && user.systemAdmin !== true ? user : null;
+    return ofHall(user, req) ? user : null;
   };
-  const changed = (id) => { try { notify("user", String(id)); } catch { /* live updates are best effort */ } };
+  const activeInHall = (req) => users.countActive({ hallId: String(req.hallId) });
+  const changed = (id, req) => { try { notify("user", String(id), String(req.hallId)); } catch { /* live updates are best effort */ } };
   // The new password, the sessions ended and the lock cleared.
   const newCredentials = async (user, password) => ({
     password: await bcrypt.hash(password, BCRYPT_COST),
@@ -56,12 +62,12 @@ function createUsersController({ users, notify = () => {}, now = () => new Date(
   });
 
   const list = guard("list", async (req, res) => {
-    const rows = (await users.list()).filter((u) => u.systemAdmin !== true).map(managedUser).sort(byName);
+    const rows = (await users.list()).filter((u) => ofHall(u, req)).map(managedUser).sort(byName);
     return res.status(200).json({ ok: true, users: rows });
   });
 
   const get = guard("get", async (req, res) => {
-    const user = await load(req.params.id);
+    const user = await load(req.params.id, req);
     return user ? res.status(200).json({ ok: true, user: managedUser(user) }) : res.status(404).json(NOT_FOUND);
   });
 
@@ -78,8 +84,9 @@ function createUsersController({ users, notify = () => {}, now = () => new Date(
         password: await bcrypt.hash(String(req.body.password), BCRYPT_COST),
         active: true, credentialVersion: 0, passwordChangedAt: now(),
         notify: { push: true, email: false },
+        hallId: String(req.hallId), role: "employee",
       });
-      changed(user._id);
+      changed(user._id, req);
       return res.status(201).json({ ok: true, user: managedUser(user) });
     } catch (err) {
       const duplicate = conflictFromDuplicate(err);
@@ -89,7 +96,7 @@ function createUsersController({ users, notify = () => {}, now = () => new Date(
   });
 
   const update = guard("update", async (req, res) => {
-    const user = await load(req.params.id);
+    const user = await load(req.params.id, req);
     if (!user) return res.status(404).json(NOT_FOUND);
     const checked = validateUser(req.body, { partial: true });
     if (!checked.ok) return send(res, checked);
@@ -99,7 +106,7 @@ function createUsersController({ users, notify = () => {}, now = () => new Date(
 
     if (patch.active === false && user.active === true) {
       if (String(user._id) === String(req.actor.id)) return res.status(409).json(SELF_DEACTIVATE);
-      if ((await users.countActive()) <= 1) return res.status(409).json(LAST_ACTIVE);
+      if ((await activeInHall(req)) <= 1) return res.status(409).json(LAST_ACTIVE);
       // The user's tokens and devices end with the deactivation.
       patch.credentialVersion = Number(user.credentialVersion || 0) + 1;
       Object.assign(patch, endAllSessions());
@@ -108,11 +115,11 @@ function createUsersController({ users, notify = () => {}, now = () => new Date(
       const saved = await users.update(user._id, patch);
       // Two managers deactivating each other at once could both pass the count
       // above; whoever finds nobody active afterwards puts their user back as it was.
-      if (patch.active === false && user.active === true && (await users.countActive()) === 0) {
+      if (patch.active === false && user.active === true && (await activeInHall(req)) === 0) {
         await users.update(user._id, { active: true, credentialVersion: user.credentialVersion, refreshHashes: user.refreshHashes || [] });
         return res.status(409).json(LAST_ACTIVE);
       }
-      changed(user._id);
+      changed(user._id, req);
       return res.status(200).json({ ok: true, user: managedUser(saved) });
     } catch (err) {
       const duplicate = conflictFromDuplicate(err);
@@ -122,12 +129,12 @@ function createUsersController({ users, notify = () => {}, now = () => new Date(
   });
 
   const setPassword = guard("setPassword", async (req, res) => {
-    const user = await load(req.params.id);
+    const user = await load(req.params.id, req);
     if (!user) return res.status(404).json(NOT_FOUND);
     const weak = validatePassword(req.body?.password);
     if (weak) return send(res, weak);
     await users.update(user._id, await newCredentials(user, String(req.body.password)));
-    changed(user._id);
+    changed(user._id, req);
     return res.status(200).json({ ok: true, message: "הסיסמה עודכנה" });
   });
 

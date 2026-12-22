@@ -79,7 +79,7 @@ function alertsOf(rows, all, now) {
 
 function createBookingsRouter(deps) {
   const { model, settings, payments, protect, bin, random = () => randomInt(100000, 1000000),
-    renderPdf = renderReportPdf, logo = logoDataUrl, addFields = addSignatureFields } = deps;
+    renderPdf = renderReportPdf, logo = logoDataUrl, hall = async () => null, addFields = addSignatureFields } = deps;
   const router = express.Router();
   if (protect.length) router.use(...protect);
   const operations = bookingWrites(deps);
@@ -201,7 +201,7 @@ function createBookingsRouter(deps) {
   // The document for the customer to sign, as a PDF.
   router.get("/:id/document", route(async (req, res) => {
     const booking = await load(req.params.id);
-    const html = documentHtml(booking, await payments.listFor(String(booking._id)), { logo: await logo(), now: now() });
+    const html = documentHtml(booking, await payments.listFor(String(booking._id)), { logo: await logo(), hall: await hall(), now: now() });
     let pdf, fieldsMissing = false;
     try {
       pdf = await renderPdf({ html });
@@ -279,14 +279,23 @@ function mountBookings(deps = {}) {
   const {
     protect = require("../../middleware/loadActor").protectHall, bookings = BookingModelDef, payments = PaymentModelDef,
     settings = SettingsModelDef, slots = createSlots(), holderOf: holder = holderOf, notify = notifyChange,
-    bin = recycleBin, register = registerTrashKind, ...rest
+    bin = recycleBin, register = registerTrashKind, halls = require("../Halls/Hall.model").HallModelDef,
+    logos = require("../../services/hallLogo").hallLogo, ...rest
   } = deps;
+  // The PDF shows the hall's own logo; the first hall (made from the data before
+  // halls) keeps the bundled logo until it has one of its own.
+  const hallLogoOf = async (hallId) => {
+    const hall = await halls.findById(hallId);
+    if (hall?.logoExt) return logos.dataUrl(hallId, hall.logoExt);
+    return hall?.legacyLogo ? logoDataUrl() : "";
+  };
   const routers = perHall((hallId) => createBookingsRouter({
     ...rest,
     model: bookings.forHall(hallId), payments: payments.forHall(hallId), slots: slotsOf(slots, hallId),
     holderOf: (key, clientId) => holder(`${hallId}:${key}`, clientId),
     protect: [], notify: (entity, id) => notify(entity, id, hallId), bin: bin.forHall(hallId),
     settings: { get: async () => normalizeSettings(await settings.forHall(hallId).get()).value },
+    logo: () => hallLogoOf(hallId), hall: () => halls.findById(hallId),
   }));
   register("booking", trashHooksPerHall(routers));
   const router = express.Router();

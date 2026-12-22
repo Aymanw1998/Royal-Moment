@@ -13,7 +13,7 @@ const { createAuthController } = require("../Entities/User/Auth.controller");
 const { createAuthRouter } = require("../Entities/User/Auth.route");
 const { requireAuth } = require("../middleware/authMiddleware");
 const { createLoadActor } = require("../middleware/loadActor");
-const { testHalls } = require("./helpers/testHall");
+const { testHalls, TEST_HALL } = require("./helpers/testHall");
 const { memoryUsers } = require("./helpers/memoryUsers");
 
 const TZ = "123456782";
@@ -33,7 +33,7 @@ function fakeMailer() {
 async function startApp(rows = [dana()], { now } = {}) {
   const users = memoryUsers(rows);
   const mailer = fakeMailer();
-  const controller = createAuthController({ users, mailer, ...(now ? { now } : {}) });
+  const controller = createAuthController({ users, halls: testHalls(), mailer, ...(now ? { now } : {}) });
   const loadActor = createLoadActor({ users, halls: testHalls() });
   const app = express();
   app.use(express.json());
@@ -206,7 +206,9 @@ test("me: returns the actor without password or reset fields", async () => {
     const { body } = await login();
     const me = await call("/me", { token: body.accessToken });
     assert.equal(me.status, 200);
-    assert.deepEqual(me.body, { ok: true, user: PUBLIC_DANA });
+    // Also who the user is to the screens, and the hall they work in.
+    assert.deepEqual(me.body, { ok: true, user: { ...PUBLIC_DANA, root: false, role: "manager" },
+      hall: { id: TEST_HALL, name: "אולם בדיקה", hasLogo: false, logoVersion: 0 } });
     assert.equal((await call("/me", {})).status, 401);
   } finally { server.close(); }
 });
@@ -342,5 +344,14 @@ test("publicUser: stored preferences are normalized, notify defaults to push onl
     const { user } = (await login()).body;
     assert.deepEqual(user.preferences, { preset: "black-gold", primary: "", accent: "", mode: "dark", textSize: "normal" });
     assert.deepEqual(user.notify, { push: true, email: true });
+  } finally { server.close(); }
+});
+
+test("login: a user of a deactivated hall is told so (after the password); a wrong password still says nothing more", async () => {
+  const { server, login } = await startApp([{ ...dana(), hallId: "e".repeat(24) }]);
+  try {
+    const closed = await login();
+    assert.deepEqual([closed.status, closed.body.code, closed.body.message], [401, "HALL_INACTIVE", "האולם אינו פעיל"]);
+    assert.equal((await login(TZ, "Wrong-Password-9")).body.code, "BAD_CREDENTIALS");
   } finally { server.close(); }
 });

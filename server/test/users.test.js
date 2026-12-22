@@ -1,4 +1,5 @@
-// /api/users: user management. Every user is a manager and may manage the others.
+// /api/users: the users of the hall in effect, managed by its manager (here
+// every row is a manager of the test hall) or by root inside the hall.
 const assert = require("node:assert/strict");
 const http = require("node:http");
 const test = require("node:test");
@@ -11,7 +12,7 @@ process.env.JWT_REFRESH_SECRET = "test-refresh-secret";
 const { createUsersRouter } = require("../Entities/Users/Users.route");
 const { requireAuth } = require("../middleware/authMiddleware");
 const { createLoadActor } = require("../middleware/loadActor");
-const { testHalls } = require("./helpers/testHall");
+const { testHalls, TEST_HALL } = require("./helpers/testHall");
 const { signAccessToken } = require("../utils/jwt");
 const { memoryUsers } = require("./helpers/memoryUsers");
 
@@ -31,7 +32,8 @@ async function startApp(rows = [row(1), row(2)]) {
   const base = `http://127.0.0.1:${server.address().port}/api/users`;
   const tokenFor = (n) => signAccessToken({ id: ID(n), cv: users.docs.find((d) => d._id === ID(n))?.credentialVersion ?? 0 });
   const call = async (method, path = "", { body, as = 1 } = {}) => {
-    const headers = { "content-type": "application/json" };
+    // Root works in the test hall (a hall user's hall header is ignored).
+    const headers = { "content-type": "application/json", "x-hall-id": TEST_HALL };
     if (as) headers.authorization = `Bearer ${tokenFor(as)}`;
     const res = await fetch(base + path, { method, headers, body: body && method !== "GET" ? JSON.stringify(body) : undefined });
     return { status: res.status, body: await res.json() };
@@ -55,7 +57,7 @@ test("list: every user, by name, without passwords or sessions", async () => {
     assert.equal(res.status, 200);
     assert.deepEqual(res.body.users.map((u) => u.firstName), ["אבי", "תמר"]);
     for (const u of res.body.users) {
-      assert.deepEqual(Object.keys(u).sort(), ["active", "birth_date", "city", "createdAt", "email", "firstName", "gender", "id", "lastName", "phone", "street", "tz"]);
+      assert.deepEqual(Object.keys(u).sort(), ["active", "birth_date", "city", "createdAt", "email", "firstName", "gender", "id", "lastName", "phone", "role", "street", "tz"]);
     }
   } finally { server.close(); }
 });

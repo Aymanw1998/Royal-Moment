@@ -52,8 +52,9 @@ UserModelDef.list = async function () {
   const res = await api.read({ ...where(this), filter: {} });
   return (res?.result || []).map(profile);
 };
-UserModelDef.countActive = async function () {
-  const res = await api.read({ ...where(this), filter: { active: true } });
+// filter: e.g. { hallId } for one hall's active users.
+UserModelDef.countActive = async function (filter = {}) {
+  const res = await api.read({ ...where(this), filter: { ...filter, active: true } });
   return (res?.result || []).length;
 };
 // One atomic +1, so two failed sign-ins at once both count. Returns the user after it.

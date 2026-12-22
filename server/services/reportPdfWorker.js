@@ -50,7 +50,7 @@ process.on("message", async (message) => {
     const page = await browser.newPage();
     await page.setJavaScriptEnabled(false);
     await page.setRequestInterception(true);
-    page.on("request", (request) => /^data:(image\/png|font\/woff2);base64,/.test(request.url()) ? request.continue() : request.abort());
+    page.on("request", (request) => /^data:(image\/png|image\/jpeg|font\/woff2);base64,/.test(request.url()) ? request.continue() : request.abort());
     if (typeof message.html !== "string" || !message.html) throw new Error("no html");
     await page.setContent(message.html, { waitUntil: "load", timeout: 20000 });
     const pdf = await pinned(page, () => page.pdf({ format: "A4", printBackground: true, preferCSSPageSize: true, timeout: 60000,

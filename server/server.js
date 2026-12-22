@@ -127,6 +127,8 @@ function createApp() {
   app.use('/api/bookings', require('./Entities/Bookings/Bookings.route').mountBookings());
   app.use('/api/tables', mountCatalog('table', TableModel));
   app.use('/api/me', require('./Entities/Me/Me.route'));
+  app.use('/api/hall', require('./Entities/Halls/Hall.route').mountHall());
+  app.use('/api/halls', require('./Entities/Halls/Halls.route').mountHalls());
   app.use('/api', (req, res) => res.status(404).json({ ok: false, code: 'NOT_FOUND', message: 'הכתובת לא נמצאה' }));
 
   // errorPublisher (logs server errors) runs before errorHandler, which sends

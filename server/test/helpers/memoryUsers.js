@@ -28,7 +28,7 @@ function memoryUsers(rows = []) {
       return copy(doc);
     },
     async list() { return docs.map(copy); },
-    async countActive() { return docs.filter((d) => d.active === true).length; },
+    async countActive(filter = {}) { return docs.filter((d) => d.active === true && matches(d, filter)).length; },
     async unset(id, fields) {
       const doc = byId(id);
       if (!doc) return null;

@@ -36,3 +36,6 @@ rs-start.out.log
 # deploy/update.sh builds aside before swapping
 apps/*/build.new
 apps/*/build.old
+
+# Halls' logos, kept on the server itself (back this folder up)
+server/uploads/

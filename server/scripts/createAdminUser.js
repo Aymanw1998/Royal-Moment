@@ -6,9 +6,10 @@ const bcrypt = require("bcryptjs");
 const { validateUser, validatePassword, findConflict, conflictFromDuplicate } = require("../Entities/Users/userInput");
 
 const BCRYPT_COST = 10;
-const fail = ({ message, code = "INVALID" }) => ({ ok: false, code, message });
+const fail = ({ message, code = "INVALID", field, status }) => ({ ok: false, code, message, ...(field ? { field } : {}), ...(status ? { status } : {}) });
 
-async function createAdminUser({ users, input, systemAdmin = false }) {
+// extra: fields set on the new user beyond the form (hallId and role for a hall's manager).
+async function createAdminUser({ users, input, systemAdmin = false, extra = {} }) {
   const checked = validateUser(input);
   if (!checked.ok) return fail(checked);
   const weak = validatePassword(input.password);
@@ -18,7 +19,7 @@ async function createAdminUser({ users, input, systemAdmin = false }) {
   if (conflict) return fail(conflict);
   try {
     const user = await users.create({
-      email: "", ...checked.value, ...(systemAdmin ? { systemAdmin: true } : {}),
+      email: "", ...checked.value, ...(systemAdmin ? { systemAdmin: true } : extra),
       password: await bcrypt.hash(String(input.password), BCRYPT_COST),
       active: true, credentialVersion: 0, passwordChangedAt: new Date(),
       notify: { push: true, email: false },

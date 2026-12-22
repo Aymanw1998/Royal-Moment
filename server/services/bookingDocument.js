@@ -45,7 +45,7 @@ function fontFaces() {
 const CSS = `@page{size:A4;margin:14mm 12mm 16mm}
 *{box-sizing:border-box}body{margin:0;font-family:Heebo,Arial,sans-serif;color:#302820;font-size:11pt;direction:rtl}
 .head{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #D5B36D;padding-bottom:8px;margin-bottom:12px}
-.logo{height:60px}.head .meta{text-align:left;color:#756B60;font-size:10pt}.head h1{margin:0;font-size:15pt;font-weight:500;color:#302820}
+.logo{height:60px}.head .hall{flex:1;margin:0 12px;font-size:10pt;color:#302820}.head .meta{text-align:left;color:#756B60;font-size:10pt}.head h1{margin:0;font-size:15pt;font-weight:500;color:#302820}
 table{width:100%;border-collapse:collapse;table-layout:fixed}tr{break-inside:avoid}
 th,td{border:0;border-bottom:1px solid #EFE6D8;padding:3px 8px;text-align:right;font-weight:400;vertical-align:top;overflow-wrap:anywhere}
 th{background:#fff;color:#756B60;font-size:9.5pt}.band td{background:#FAF6EF;color:#302820;font-weight:500;border-bottom:0;border-right:4px solid #D5B36D;break-after:avoid}.sub td{color:#96702F;font-weight:500}
@@ -65,8 +65,16 @@ function lineRows(title, lines) {
   return `${band(title)}${ITEM_HEAD}${rows}<tr class="sub"><td colspan="3">סה"כ ${title}</td><td class="n">${money(sum)}</td></tr>`;
 }
 
-// booking: as stored; payments: its payments; logo: a data:image/png URL.
-function documentHtml(booking, payments = [], { logo = "", now = new Date() } = {}) {
+// The hall's name and details, beside the logo.
+function hallBlock(hall) {
+  if (!hall?.name) return "";
+  const details = [hall.address, hall.phone, hall.businessNumber ? `ע.מ. ${hall.businessNumber}` : ""].filter(Boolean).map(esc).join(" · ");
+  return `<div class="hall"><strong>${esc(hall.name)}</strong>${details ? `<br><span class="mut">${details}</span>` : ""}</div>`;
+}
+
+// booking: as stored; payments: its payments; logo: a data: URL (png or jpeg);
+// hall: the hall's details for the header ({ name, address, phone, businessNumber }).
+function documentHtml(booking, payments = [], { logo = "", now = new Date(), hall = null } = {}) {
   const b = booking || {};
   const c = b.customer || {}, e = b.event || {}, p = b.pricing || {};
   const { lines, summary: s } = computeBooking({ ...b, payments });
@@ -86,7 +94,7 @@ function documentHtml(booking, payments = [], { logo = "", now = new Date() } = 
   const dateCell = signed ? `${signed}<br><span class="mut">תאריך</span>` : `<span class="blank"></span><span class="mut">תאריך</span>`; // empty: to fill by pen
   return `<!DOCTYPE html><html lang="he" dir="rtl"><head><meta charset="utf-8"><title>אירוע ${esc(b.bookingNumber)}</title>
 <style>${fontFaces()}${CSS}</style></head><body data-bottom-mm="16">
-<div class="head">${logo ? `<img class="logo" src="${esc(logo)}" alt="ROYAL MOMENT">` : ""}
+<div class="head">${logo ? `<img class="logo" src="${esc(logo)}" alt="${esc(hall?.name || "")}">` : ""}${hallBlock(hall)}
 <div class="meta"><h1>הזמנת אירוע ${esc(b.bookingNumber)}</h1>הופק ${made.date}</div></div>
 <table>
 ${band("פרטי לקוח ואירוע")}
