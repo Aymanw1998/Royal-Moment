@@ -139,8 +139,8 @@ function createApp() {
   app.use('/api/users', require('./Entities/Users/users.route'));
   app.use('/api/settings', require('./Entities/Settings/settings.route').mountSettings());
   app.use('/api/dashboard', require('./Entities/Dashboard/Dashboard.route').mountDashboard());
-  const { mountCatalog } = require('./Entities/Catalog/Catalog.route');
-  const { FoodItemModel, TableModel } = require('./Entities/Catalog/Catalog.model');
+  const { mountCatalog } = require('./Entities/Catalog/catalog.route');
+  const { FoodItemModel, TableModel } = require('./Entities/Catalog/catalog.model');
   app.use('/api/food-items', mountCatalog('food-item', FoodItemModel));
   app.use('/api/bookings', require('./Entities/Bookings/Bookings.route').mountBookings());
   app.use('/api/tables', mountCatalog('table', TableModel));
@@ -163,8 +163,8 @@ const INDEXES = [
   ['LiveTicket', () => require('./Entities/Live/LiveTicket.model').ensureLiveTicketIndexes()],
   ['LiveEvent', () => require('./Entities/Live/LiveEvent.model').ensureLiveEventIndexes()],
   ['PushSubscriptions', () => require('./Entities/Push/PushSubscription.model').ensurePushSubscriptionIndexes()],
-  ['FoodItems', () => require('./Entities/Catalog/Catalog.model').FoodItemModel.ensureIndexes()],
-  ['Tables', () => require('./Entities/Catalog/Catalog.model').TableModel.ensureIndexes()],
+  ['FoodItems', () => require('./Entities/Catalog/catalog.model').FoodItemModel.ensureIndexes()],
+  ['Tables', () => require('./Entities/Catalog/catalog.model').TableModel.ensureIndexes()],
   ['ErrorLog', () => require('./utils/errorLog').ensureErrorLogIndexes()],
 ];
 

@@ -6,7 +6,6 @@ const assert = require("node:assert/strict");
 const { scopedApi } = require("../Entities/hallScope");
 const { memoryApi } = require("./helpers/memoryApi");
 const { createBookingModel } = require("../Entities/Bookings/Booking.model");
-const { createCatalogModel } = require("../Entities/Catalog/Catalog.model");
 const { createPaymentModel } = require("../Entities/Payments/Payment.model");
 const { createTrashModel } = require("../Entities/Trash/Trash.model");
 
@@ -32,15 +31,6 @@ test("bookings: each hall sees only its own; ids, numbers, request ids and the o
   assert.equal((await a.takingTime(["2027-01-10"])).length, 1);
   assert.equal(await b.remove(String(inA._id), inA), false);
   assert.equal((await model.listAll()).length, 1, "the timers read every hall");
-});
-
-test("catalog: the same description may exist once in each hall", async () => {
-  const db = memoryApi({ unique: { food_items: [["hallId", "descriptionKey"]] } });
-  const model = createCatalogModel("food_items", db);
-  await model.forHall(A).create({ description: "בשר", unitPrice: 1 });
-  await model.forHall(B).create({ description: "בשר", unitPrice: 2 });
-  await assert.rejects(model.forHall(A).create({ description: " בשר ", unitPrice: 3 }), (e) => e.code === 11000);
-  assert.deepEqual((await model.forHall(B).list()).map((i) => i.unitPrice), [2]);
 });
 
 test("payments are per hall", async () => {

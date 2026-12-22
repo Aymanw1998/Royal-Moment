@@ -1,43 +1,65 @@
-// Catalog.model against a stubbed api.js: what it writes and filters on.
-const assert = require("node:assert/strict");
+// The catalog models (Entities/Catalog/catalog.model.js) on a real MongoDB:
+// the food menu (food_items) and the table types (tables), per hall.
 const test = require("node:test");
-const api = require("../Entities/api");
-const { createCatalogModel } = require("../Entities/Catalog/Catalog.model");
+const assert = require("node:assert/strict");
+const { useTestDb } = require("./helpers/testDb");
+const { FoodItemModel, TableModel, descriptionKey } = require("../Entities/Catalog/catalog.model");
 
-const ID = "6b294ccef66be97edee6efd6";
-function stub(t, name, impl) {
-  const calls = [];
-  t.mock.method(api, name, async (args) => { calls.push(args); return impl ? impl(args) : { result: null }; });
-  return calls;
-}
+const db = useTestDb(test);
+const A = "a".repeat(24), B = "b".repeat(24);
 
-test("create writes the description key (case and spaces folded) and the times", async (t) => {
-  const calls = stub(t, "create", ({ data }) => ({ result: { _id: ID, ...data } }));
+test.before(async () => {
+  await FoodItemModel.ensureIndexes().catch(() => {});
+  await TableModel.ensureIndexes().catch(() => {});
+});
+
+test("create stores the description key (case and spaces folded), the times and the hall; unknown fields dropped", async (t) => {
+  if (!db.available(t)) return;
   const now = new Date("2026-12-21T10:00:00Z");
-  await createCatalogModel("food_items").create({ description: "Salad  Bar", unitPrice: 100 }, now);
-  assert.equal(calls[0].collection, "food_items");
-  assert.equal(calls[0].data.descriptionKey, "salad bar");
-  assert.equal(calls[0].data.createdAt, now);
+  const made = await FoodItemModel.forHall(A).create({ description: "Salad  Bar", unitPrice: 100, updatedBy: "u1", updatedByName: "דנה", junk: 1 }, now);
+  assert.equal(typeof made._id, "string");
+  assert.equal(made.descriptionKey, "salad bar");
+  assert.equal(made.hallId, A);
+  assert.equal(made.createdAt.getTime(), now.getTime());
+  assert.equal("junk" in made, false);
+  assert.equal(descriptionKey("  Round   TABLE "), "round table");
+  await assert.rejects(FoodItemModel.forHall(A).create({ unitPrice: 1 }), /description/);
+  await assert.rejects(FoodItemModel.forHall(A).create({ description: "x", unitPrice: -1 }), /unitPrice/);
 });
 
-test("replace writes only when the stored version is the one that was read, and refreshes the key", async (t) => {
-  const calls = stub(t, "updateExisting", () => ({ result: { _id: ID } }));
-  const read = new Date("2026-12-01T00:00:00Z");
-  await createCatalogModel("tables").replace(ID, { _id: ID, updatedAt: read }, { description: "Round  Table", unitPrice: 5 });
-  assert.deepEqual(calls[0].filter, { _id: ID, updatedAt: read });
-  assert.equal(calls[0].newData.descriptionKey, "round table");
-  const none = await createCatalogModel("tables").replace(ID, { _id: ID }, { description: "x", unitPrice: 1 });
-  assert.equal(calls[1].filter.updatedAt, null, "a record read without updatedAt is written only while it still has none");
-  assert.ok(none);
+test("the same description once per hall; each hall lists, finds and removes only its own", async (t) => {
+  if (!db.available(t)) return;
+  await db.clear();
+  const a = TableModel.forHall(A), b = TableModel.forHall(B);
+  const inA = await a.create({ description: "עגול", unitPrice: 1 });
+  await b.create({ description: "עגול", unitPrice: 2 });
+  await assert.rejects(a.create({ description: " עגול ", unitPrice: 3 }), (e) => e.code === 11000);
+  assert.deepEqual((await b.list()).map((i) => i.unitPrice), [2]);
+  assert.equal(await b.findById(inA._id), null);
+  assert.equal(await a.findById("nope"), null);
+  assert.equal(await b.remove(inA._id), false);
+  assert.equal(await a.remove(inA._id), true);
+  assert.throws(() => TableModel.forHall(""), /hall/);
 });
 
-test("restore puts the copy back under its own ObjectId with a fresh key; bad ids match nothing", async (t) => {
-  const calls = stub(t, "create", () => ({ result: {} }));
-  await createCatalogModel("food_items").restore({ _id: ID, description: "פסטה  ", unitPrice: 1 });
-  assert.equal(String(calls[0].data._id), ID);
-  assert.equal(typeof calls[0].data._id, "object");
-  assert.equal(calls[0].data.descriptionKey, "פסטה");
-  const reads = stub(t, "read", () => ({ result: [] }));
-  assert.equal(await createCatalogModel("food_items").findById("nope"), null);
-  assert.equal(reads.length, 0);
+test("replace writes only on the version that was read, and refreshes the key", async (t) => {
+  if (!db.available(t)) return;
+  const a = FoodItemModel.forHall(A);
+  const item = await a.create({ description: "פסטה", unitPrice: 1 });
+  const saved = await a.replace(item._id, item, { description: "Pasta  Big", unitPrice: 5, updatedAt: new Date(item.updatedAt.getTime() + 1) });
+  assert.equal(saved.descriptionKey, "pasta big");
+  assert.equal(await a.replace(item._id, item, { description: "again", unitPrice: 6 }), null, "the version read is gone");
+  assert.equal(await FoodItemModel.forHall(B).replace(item._id, saved, { description: "x", unitPrice: 1 }), null);
+});
+
+test("restore puts a recycle-bin copy back under its own id, with a fresh key, in its hall", async (t) => {
+  if (!db.available(t)) return;
+  const a = FoodItemModel.forHall(A);
+  const item = await a.create({ description: "מרק", unitPrice: 1 });
+  await a.remove(item._id);
+  await a.restore({ ...item, description: "מרק  חם" });
+  const back = await a.findById(item._id);
+  assert.equal(back.descriptionKey, "מרק חם");
+  assert.equal(back.hallId, A);
+  assert.equal(String((await db.raw("food_items").findOne({ descriptionKey: "מרק חם" }))._id), item._id);
 });

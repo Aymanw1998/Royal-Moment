@@ -3,8 +3,9 @@ const assert = require("node:assert/strict");
 const http = require("node:http");
 const test = require("node:test");
 const express = require("express");
-const { descriptionKey, normalizeCatalogItem } = require("../services/catalog");
-const { createCatalogRouter } = require("../Entities/Catalog/Catalog.route");
+const { descriptionKey } = require("../Entities/Catalog/catalog.model");
+const { normalizeCatalogItem } = require("../Entities/Catalog/catalog.controller");
+const { createCatalogRouter } = require("../Entities/Catalog/catalog.route");
 
 test("descriptionKey: case and surrounding/repeated spaces do not matter", () => {
   assert.equal(descriptionKey("  Salad   Bar "), "salad bar");
@@ -25,7 +26,7 @@ test("normalizeCatalogItem: description required, price whole agorot 0..100,000,
   }
 });
 
-// An in-memory model with the same contract as Catalog.model.
+// An in-memory model with the same contract as catalog.model.
 function memoryModel(rows = []) {
   let seq = 0;
   const docs = rows.map((r) => ({ _id: `${String(++seq).padStart(24, "a")}`, createdAt: new Date(1), updatedAt: new Date(1), ...r }));
