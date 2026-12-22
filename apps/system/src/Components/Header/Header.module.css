@@ -12,6 +12,7 @@
   box-shadow: var(--shadow-sm);
 }
 .logo { display: none; height: 40px; width: auto; }
+.dateShort { display: none; }
 .date {
   flex: 1;
   font-size: var(--fs-h3);
@@ -71,5 +72,11 @@
   .greeting { display: none; }
   .user { padding-inline-start: var(--space-2); }
   .logout { padding: 0 var(--space-2); }
+  .logo { height: 46px; }
   .logoutText { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+/* Phones: the date short and on one line. */
+@media (max-width: 600px) {
+  .dateLong { display: none; }
+  .dateShort { display: inline; white-space: nowrap; font-size: var(--fs-base); }
 }

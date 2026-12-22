@@ -113,3 +113,8 @@
   .actions { flex-wrap: wrap; justify-content: flex-start; }
   .footer { border: 1px solid var(--color-border); border-radius: var(--radius-card); }
 }
+
+/* The card that holds a list: on phones it steps back, so each row card has the full width. */
+@media (max-width: 760px) {
+  section.host, div.host { padding: 0; background: transparent; border: 0; box-shadow: none; }
+}

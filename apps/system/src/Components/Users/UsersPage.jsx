@@ -4,6 +4,7 @@ import { useI18n } from '../../i18n/I18nContext';
 import UsersSettings from '../Settings/UsersSettings';
 import { setUnsavedChanges } from '../../utils/unsavedChanges';
 import styles from '../Settings/SettingsPage.module.css';
+import table from '../UI/DataTable.module.css';
 
 export default function UsersPage() {
   const { t } = useI18n();
@@ -11,7 +12,7 @@ export default function UsersPage() {
   return (
     <div className={styles.page}>
       <h1 className={styles.title}>{t('app.nav.users')}</h1>
-      <section className={styles.section}>
+      <section className={`${styles.section} ${table.host}`}>
         <UsersSettings onDirty={setUnsavedChanges} />
       </section>
     </div>

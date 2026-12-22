@@ -64,7 +64,7 @@ export default function CatalogList({ catalog }) {
       )}
 
       {items && items.length > 0 && (
-        <section className={styles.card}>
+        <section className={`${styles.card} ${table.host}`}>
           <label className={styles.search}>
             <Icon name="search" size={18} />
             <input type="search" value={query} placeholder={t("catalog.search")} aria-label={t("catalog.search")}

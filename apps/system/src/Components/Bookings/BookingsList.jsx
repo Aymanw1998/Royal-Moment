@@ -32,6 +32,8 @@ export default function BookingsList() {
     return () => { clearTimeout(timer); sequence.current++; };
   }, [query, load]);
   useLiveRefresh(["booking", "payment"], load);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const chosen = ["from", "to", "status", "paymentStatus"].filter((k) => query[k]).length + (query.sort !== (query.tab === "history" ? "-date" : "date") ? 1 : 0);
   const filter = (name) => ({ name, value: query[name], onChange: (e) => set({ ...query, [name]: e.target.value, page: 1 }) });
   return <div className={s.page}>
     <div className={s.head}><h1>אירועים</h1><Link className={s.primary} to="/bookings/new">＋ אירוע חדש</Link></div>
@@ -39,7 +41,9 @@ export default function BookingsList() {
       <div className={s.actions}>{["upcoming", "history"].map((tab) => <button key={tab} aria-pressed={tab === query.tab}
         className={tab === query.tab ? s.primary : s.secondary} onClick={() => set({ ...initial, tab, sort: tab === "history" ? "-date" : "date" })}>
         {tab === "history" ? "היסטוריה" : "עתידיות"}</button>)}</div>
-      <div className={s.grid}>
+      <button type="button" className={s.filtersToggle} aria-expanded={filtersOpen} onClick={() => setFiltersOpen(!filtersOpen)}>
+        {filtersOpen ? "הסתרת סינון ומיון" : "סינון ומיון" + (chosen ? ` (${chosen})` : "")}</button>
+      <div className={`${s.grid} ${s.filters} ${filtersOpen ? s.open : ""}`}>
         <Field label="חיפוש" type="search" placeholder="שם, טלפון או מספר אירוע" {...filter("q")} />
         <Field label="מתאריך" type="date" {...filter("from")} /><Field label="עד תאריך" type="date" {...filter("to")} />
         <Field label="סטטוס" options={{ "": "כל האירועים", ...statuses }} {...filter("status")} />

@@ -9,7 +9,7 @@ import { Field, Notice } from "./BookingParts";
 import s from "./Bookings.module.css";
 
 const WIDTH = 600, HEIGHT = 200;
-const METHODS = { manual: "ידנית – הלקוח חתם בעט על מסמך מודפס", screen: "ממוחשבת – הלקוח חותם כאן במסך" };
+const METHODS = { manual: "ידנית (על מסמך מודפס)", screen: "ממוחשבת (במסך)" };
 
 function SignaturePad({ canvas, onDraw }) {
   const drawing = useRef(false);

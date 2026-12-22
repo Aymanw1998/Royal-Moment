@@ -127,3 +127,8 @@
 }
 
 :root[data-theme="dark"] { color-scheme: dark; }
+
+/* Phones: more room for the content. */
+@media (max-width: 600px) {
+  :root { --padding-card: 16px; --fs-h1: 24px; --fs-h2: 20px; }
+}

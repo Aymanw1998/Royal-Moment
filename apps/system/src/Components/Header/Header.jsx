@@ -13,6 +13,9 @@ import logo from '../../images/logo.png';
 import styles from './Header.module.css';
 
 // "שני, 21 בדצמבר 2026"
+// "22.12.2026": the short form for phones.
+export const formatShortToday = (date) =>
+  `${String(date.getDate()).padStart(2, "0")}.${String(date.getMonth() + 1).padStart(2, "0")}.${date.getFullYear()}`;
 export const formatToday = (date) =>
   `${app.weekdays[date.getDay()]}, ${date.getDate()} ${app.months[date.getMonth()]} ${date.getFullYear()}`;
 
@@ -39,7 +42,8 @@ export default function Header({ menuOpen = false, onOpenMenu }) {
         <Icon name="menu" />
       </button>
       <img src={logo} alt={t('common.appName')} className={styles.logo} />
-      <span className={styles.date}>{formatToday(new Date())}</span>
+      <span className={styles.date}><span className={styles.dateLong}>{formatToday(new Date())}</span>
+        <span className={styles.dateShort} aria-hidden="true">{formatShortToday(new Date())}</span></span>
       <AlertsBell />
       <span className={styles.user}>
         <span className={styles.greeting}>{name ? t('common.greeting', { name }) : t('common.appName')}</span>
