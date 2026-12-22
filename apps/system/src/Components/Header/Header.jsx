@@ -10,7 +10,38 @@ import { getStoredUserName } from '../../utils/session';
 import Icon from '../UI/Icon';
 import AlertsBell from './AlertsBell';
 import logo from '../../images/logo.png';
+import { useSessionRole } from '../../utils/useSessionRole';
+import { getHall, logoUrl } from '../../WebServer/services/halls';
 import styles from './Header.module.css';
+
+// The hall in effect: its name, and its own logo when it has one (else the
+// system's). Read again when the hall changes or its details are saved.
+function useHallBrand(hallId) {
+  const [brand, setBrand] = useState({ name: '', logo: '' });
+  useEffect(() => {
+    let live = true;
+    let url = '';
+    const load = async () => {
+      if (!hallId) { setBrand({ name: '', logo: '' }); return; }
+      try {
+        const hall = await getHall();
+        const next = hall?.hasLogo ? await logoUrl(hall.logoVersion) : '';
+        if (!live) return;
+        if (url && url.startsWith('blob:')) URL.revokeObjectURL?.(url);
+        url = next;
+        setBrand({ name: hall?.name || '', logo: next });
+      } catch { /* the bar keeps what it shows */ }
+    };
+    load();
+    window.addEventListener('hall-details', load);
+    return () => {
+      live = false;
+      window.removeEventListener('hall-details', load);
+      if (url && url.startsWith('blob:')) URL.revokeObjectURL?.(url);
+    };
+  }, [hallId]);
+  return brand;
+}
 
 // "שני, 21 בדצמבר 2026"
 // "22.12.2026": the short form for phones.
@@ -24,6 +55,8 @@ export default function Header({ menuOpen = false, onOpenMenu }) {
   const [name, setName] = useState(getStoredUserName);
   const [leaving, setLeaving] = useState(false);
   const { pathname } = useLocation();
+  const { hallId } = useSessionRole();
+  const brand = useHallBrand(hallId);
   // A page with unsaved edits asks first.
   const signOut = async () => {
     if (!(await confirmLeave(pathname))) return;
@@ -41,7 +74,8 @@ export default function Header({ menuOpen = false, onOpenMenu }) {
         aria-label={t('app.nav.open')} aria-expanded={menuOpen} aria-controls="main-menu">
         <Icon name="menu" />
       </button>
-      <img src={logo} alt={t('common.appName')} className={styles.logo} />
+      <img src={brand.logo || logo} alt={brand.name || t('common.appName')} className={styles.logo} />
+      {brand.name && <span className={styles.hallName}>{brand.name}</span>}
       <span className={styles.date}><span className={styles.dateLong}>{formatToday(new Date())}</span>
         <span className={styles.dateShort}>{formatShortToday(new Date())}</span></span>
       <AlertsBell />

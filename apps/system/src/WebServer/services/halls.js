@@ -18,3 +18,19 @@ export const addManager = async (id, manager) => (await call(() => api.post(`/ha
 const forget = () => { clearTraffic(); clearApiCache(); };
 export function enterHall(hall) { forget(); hallChoice.enter(hall.id, hall.name); }
 export function leaveHall() { forget(); hallChoice.leave(); }
+
+// The hall in effect: its details and logo (any of its users, and root inside it).
+export const getHall = async () => (await call(() => api.get("/hall"))).hall;
+export const saveHall = async (details) => (await call(() => api.put("/hall", details))).hall;
+export const uploadLogo = async (file) => (await call(() => api.put("/hall/logo", file, { headers: { "Content-Type": file.type } }))).hall;
+export const removeLogo = async () => (await call(() => api.delete("/hall/logo"))).hall;
+// The logo for an <img>: it needs the sign-in, so it comes as a blob URL ("" when there is none).
+export async function logoUrl(version) {
+  try {
+    const { data } = await api.get(`/hall/logo?v=${encodeURIComponent(version || 0)}`, { responseType: "blob" });
+    return URL.createObjectURL(data);
+  } catch {
+    return "";
+  }
+}
+export const MAX_LOGO_BYTES = 1024 * 1024;

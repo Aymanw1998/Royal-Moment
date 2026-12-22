@@ -12,6 +12,7 @@ const settings = {
   appearance: "מראה",
   notifications: "התראות",
   tabs: {
+    hall: "פרטי אולם",
     account: "החשבון שלי",
     money: "מחירים",
     reminders: "תזכורות",
@@ -56,6 +57,20 @@ const settings = {
     },
     add: "הוספה",
     remove: "הסרת {name}",
+  },
+  hall: {
+    title: "פרטי האולם",
+    fields: { name: "שם האולם", address: "כתובת", phone: "טלפון", businessNumber: "מספר עוסק / ח.פ." },
+    logo: "לוגו",
+    logoHint: "PNG או JPG, עד 1MB. הלוגו מופיע בראש המסך ובמסמך ההזמנה. לוגו חדש מחליף את הקודם.",
+    logoAlt: "הלוגו של {name}",
+    upload: "העלאת לוגו",
+    replace: "החלפת לוגו",
+    remove: "הסרת לוגו",
+    removeTitle: "הסרת הלוגו",
+    removeMessage: "הלוגו יימחק מהשרת ולא יופיע במסך ובמסמכים. אפשר להעלות לוגו חדש בכל עת.",
+    logoTooBig: "הקובץ גדול מ-1MB",
+    logoType: "יש לבחור תמונה מסוג PNG או JPG",
   },
   users: {
     new: "משתמש חדש",

@@ -32,9 +32,9 @@ const tab = (name) => [...view.container.querySelectorAll("[role=tab]")].find((b
 beforeEach(() => jest.resetAllMocks());
 afterEach(async () => { await view.unmount(); });
 
-test("three tabs, my account first: my details, password and notifications", async () => {
+test("four tabs, the hall's details first; the page opens on my account: my details, password and notifications", async () => {
   const q = await open();
-  expect([...view.container.querySelectorAll("[role=tab]")].map((b) => b.textContent)).toEqual(["החשבון שלי", "מחירים", "תזכורות"]);
+  expect([...view.container.querySelectorAll("[role=tab]")].map((b) => b.textContent)).toEqual(["פרטי אולם", "החשבון שלי", "מחירים", "תזכורות"]);
   expect(tab("החשבון שלי").getAttribute("aria-selected")).toBe("true");
   expect(q("[data-testid=my-details]")).not.toBeNull();
   expect(q("[data-testid=change-password]")).not.toBeNull();

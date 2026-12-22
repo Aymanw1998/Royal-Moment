@@ -1,4 +1,4 @@
-// Settings, in tabs: my account (my details to read, password and notifications), prices and
+// Settings, in tabs: the hall's details and logo, my account (my details to read, password and notifications), prices and
 // reminders. The open tab is kept in the address (?tab=…); leaving a tab with
 // unsaved edits asks first. Users and event types have their own pages.
 import { useEffect } from 'react';
@@ -8,12 +8,14 @@ import ChangeOwnPassword from '../Profile/ChangeOwnPassword';
 import MyDetails from '../Profile/MyDetails';
 import PhoneNotifications from '../Profile/PhoneNotifications';
 import BusinessSettings from './BusinessSettings';
+import HallDetails from './HallDetails';
 import NotifyChoices from './NotifyChoices';
 import { ask } from '../Provides/confirmBus';
 import { getUnsavedChanges, setUnsavedChanges } from '../../utils/unsavedChanges';
 import styles from './SettingsPage.module.css';
 
-const TABS = ['account', 'money', 'reminders'];
+// The hall's details come first; the page still opens on my account.
+const TABS = ['hall', 'account', 'money', 'reminders'];
 const BUSINESS_TABS = new Set(['money', 'reminders']);
 
 export default function SettingsPage() {
@@ -61,6 +63,12 @@ export default function SettingsPage() {
             <h2>{t('settings.notifications')}</h2>
             <NotifyChoices />
             <PhoneNotifications />
+          </>
+        )}
+        {current === 'hall' && (
+          <>
+            <h2>{t('settings.hall.title')}</h2>
+            <HallDetails onDirty={onDirty} />
           </>
         )}
         {BUSINESS_TABS.has(current) && (

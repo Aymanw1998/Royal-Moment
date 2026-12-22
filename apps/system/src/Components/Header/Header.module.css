@@ -80,3 +80,7 @@
   .dateLong { display: none; }
   .dateShort { display: inline; white-space: nowrap; font-size: var(--fs-base); }
 }
+
+/* The hall's name beside its logo (hidden on phones, where the bar is short). */
+.hallName { font-weight: 700; color: #96702F; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px; }
+@media (max-width: 640px) { .hallName { display: none; } }

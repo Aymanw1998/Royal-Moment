@@ -26,7 +26,8 @@ async function open({ enabled = false, supported = true, homeScreen = false, min
   view = await render(<I18nProvider><PhoneNotifications /></I18nProvider>);
   await settle();
 }
-beforeEach(() => jest.clearAllMocks());
+// The system switch is root's (a hall user gets only the device toggle).
+beforeEach(() => { jest.clearAllMocks(); window.localStorage.setItem("user_root", "1"); });
 afterEach(async () => { await view.unmount(); });
 
 test("system off: the system switch shows, the device toggle does not", async () => {
@@ -67,4 +68,10 @@ test("iPhone in the browser: a hint to add the app to the home screen instead of
   await open({ enabled: true, supported: false, homeScreen: true });
   expect(q("push-mine")).toBeNull();
   expect(q("push-home-hint")).not.toBeNull();
+});
+
+test("a hall's user does not see the system-wide switch", async () => {
+  window.localStorage.setItem("user_root", "");
+  await open({ enabled: true });
+  expect(q("push-system")).toBeNull();
 });

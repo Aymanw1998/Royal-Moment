@@ -1,10 +1,11 @@
-// Phone notifications: the system-wide switch (every user is a manager) and,
+// Phone notifications: the system-wide switch (root's only: it is for every hall) and,
 // while it is on, this device's own toggle. iPhone gets notifications only
 // from the app added to the home screen, so there it shows how instead.
 import React, { useEffect, useState } from "react";
 import styles from "./Profile.module.css";
 import { toast } from "../../ALERT/SystemToasts.jsx";
 import { useI18n } from "../../i18n/I18nContext";
+import { isStoredRoot } from "../../utils/session";
 import {
   getPushSettings, setPushSettings, isSubscribed, needsHomeScreen, pushSupported,
   resyncDevice, subscribeDevice, unsubscribeDevice,
@@ -48,10 +49,12 @@ export default function PhoneNotifications() {
   const supported = pushSupported();
   return (
     <div className={styles.form} data-testid="phone-notifications">
-      <label className={styles.check}>
-        <input type="checkbox" checked={enabled} disabled={systemBusy} onChange={toggleSystem} data-testid="push-system" />
-        {t("settings.push.system")}
-      </label>
+      {isStoredRoot() && (
+        <label className={styles.check}>
+          <input type="checkbox" checked={enabled} disabled={systemBusy} onChange={toggleSystem} data-testid="push-system" />
+          {t("settings.push.system")}
+        </label>
+      )}
       {!enabled && <p className={styles.status}>{t("settings.push.unavailable")}</p>}
       {enabled && supported && (
         <>
