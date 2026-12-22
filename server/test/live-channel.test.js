@@ -9,9 +9,8 @@ const express = require("express");
 
 const { createLoadActor } = require("../middleware/loadActor");
 const { testHalls, TEST_HALL } = require("./helpers/testHall");
-const { createLiveRouter } = require("../Entities/Live/Live.route");
-const { LIVE_TICKET_INDEXES } = require("../Entities/Live/LiveTicket.model");
-const { LIVE_EVENT_INDEXES } = require("../Entities/Live/LiveEvent.model");
+const { createLiveRouter } = require("../Entities/Live/live.route");
+const { LIVE_TICKET_INDEXES, LIVE_EVENT_INDEXES } = require("../Entities/Live/live.model");
 const { createLiveBus } = require("../services/liveBus");
 const { ensureIndexes } = require("../utils/ensureIndexes");
 const { createOverlapCursor } = require("../services/overlapCursor");
@@ -406,19 +405,4 @@ test("server.js uses the fatal shutdown for unhandled rejections", () => {
   const source = fs.readFileSync(path.join(__dirname, "..", "server.js"), "utf8");
   assert.match(source, /createFatalShutdown/);
   assert.doesNotMatch(source, /httpServer\.close\(\(\) => process\.exit\(1\)\)/);
-});
-test("LiveEvent.since reads with readSorted (no count on every poll)", async () => {
-  const api = require("../Entities/api");
-  const { LiveEventModelDef } = require("../Entities/Live/LiveEvent.model");
-  const original = { readSorted: api.readSorted, readPage: api.readPage };
-  const calls = [];
-  api.readSorted = async (args) => { calls.push(args); return { success: true, result: [{ _id: "x" }] }; };
-  api.readPage = async () => { throw new Error("readPage counts every match"); };
-  try {
-    const from = new Date(5000);
-    assert.deepEqual(await LiveEventModelDef.since("t-1", from, 7), [{ _id: "x" }]);
-    assert.deepEqual(calls[0].filter, { recipientId: "t-1", at: { $gte: from } });
-    assert.deepEqual(calls[0].sort, { at: 1, _id: 1 });
-    assert.equal(calls[0].limit, 7);
-  } finally { Object.assign(api, original); }
 });

@@ -1,19 +1,14 @@
 const crypto = require("crypto");
-const express = require("express");
-const { requireAuth } = require("../../middleware/authMiddleware");
-const { loadActor } = require("../../middleware/loadActor");
 const { logWithSource } = require("../../middleware/logger");
-const { LIVE_TICKET_TTL_SECONDS } = require("./LiveTicket.model");
+const { LIVE_TICKET_TTL_SECONDS } = require("./live.model");
 const { createOverlapCursor } = require("../../services/overlapCursor");
 const { liveHub } = require("../../services/liveHub");
 const { mayReceive } = require("../../services/liveAudience");
 
-// The signed-in live channel.
-//   POST /ticket          requireAuth + loadActor -> { ok, ticket } (single use, 60 s)
-//   GET  /stream?ticket=  SSE of the ticket owner's LiveEvents, plus the instant
-//                         `change` / `lock` events of this process (liveHub)
-// router.endAllStreams() ends every open stream (used by the fatal shutdown).
-// EventSource cannot send the Authorization header, hence the ticket. The
+// The signed-in live channel: a single-use ticket (60 s), and the stream (SSE)
+// of the ticket owner's LiveEvents plus the instant `change` / `lock` events
+// of this process (liveHub). endAllStreams() ends every open stream (used by
+// the fatal shutdown). EventSource cannot send the Authorization header, hence the ticket. The
 // stream reads new rows from MongoDB every pollMs (any server process may have
 // written them), sends a ": ping" comment every pingMs, re-checks the user
 // every recheckEveryPolls polls and ends after maxStreamMs.
@@ -32,8 +27,8 @@ const SERVER_ERROR = "אירעה שגיאה בלתי צפויה. נסו שוב";
 
 const hashTicket = (ticket) => crypto.createHash("sha256").update(ticket).digest("hex");
 
-function createLiveRouter({
-  requireAuth,
+// loadActor: the same check as every request, run again on an open stream.
+function createLiveController({
   loadActor,
   tickets,
   events,
@@ -48,28 +43,27 @@ function createLiveRouter({
   // Lower bound (ms) for the first read; tests pass 0 to read everything.
   startAt = now,
 }) {
-  const router = express.Router();
   // finish() of every open stream, so a shutdown can end them all at once.
   const openStreams = new Set();
-  router.endAllStreams = () => { for (const finish of [...openStreams]) finish(); };
+  const endAllStreams = () => { for (const finish of [...openStreams]) finish(); };
 
-  router.post("/ticket", requireAuth, loadActor, async (req, res) => {
+  const ticket = async (req, res) => {
     try {
-      const ticket = crypto.randomBytes(32).toString("base64url");
+      const issued = crypto.randomBytes(32).toString("base64url");
       await tickets.create({
-        ticketHash: hashTicket(ticket),
+        ticketHash: hashTicket(issued),
         userId: req.actor.id,
         // The hall the screen works in (root names it; for a hall user it is their own).
         hallId: req.hallId || "",
         cv: typeof req.user?.cv === "number" ? req.user.cv : null,
         createdAt: new Date(now()),
       });
-      return res.status(200).json({ ok: true, ticket });
+      return res.status(200).json({ ok: true, ticket: issued });
     } catch (error) {
       logWithSource("Live.ticket", error);
       return res.status(500).json({ ok: false, message: SERVER_ERROR });
     }
-  });
+  };
 
   // Redeems the ticket, then checks the user exactly as loadActor does
   // (still active, token's credentials still current).
@@ -187,18 +181,7 @@ function createLiveRouter({
     res.on("close", finish);
   }
 
-  router.get("/stream", redeemTicket, loadActor, stream);
-
-  return router;
+  return { ticket, redeemTicket, stream, endAllStreams };
 }
 
-const router = createLiveRouter({
-  requireAuth,
-  loadActor,
-  tickets: require("./LiveTicket.model").LiveTicketModelDef,
-  events: require("./LiveEvent.model").LiveEventModelDef,
-});
-
-module.exports = router;
-module.exports.createLiveRouter = createLiveRouter;
-// (router.endAllStreams is exported with the router itself.)
+module.exports = { createLiveController };

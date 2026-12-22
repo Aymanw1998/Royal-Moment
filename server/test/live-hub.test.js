@@ -6,7 +6,7 @@ const test = require("node:test");
 const express = require("express");
 
 const { createLiveHub } = require("../services/liveHub");
-const { createLiveRouter } = require("../Entities/Live/Live.route");
+const { createLiveRouter } = require("../Entities/Live/live.route");
 
 const collector = () => {
   const got = [];

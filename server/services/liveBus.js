@@ -2,7 +2,7 @@
 // user's open stream (in whichever server process) picks them up within a
 // poll interval. Blank recipients are skipped and duplicates written once.
 function createLiveBus({ model, now = () => new Date() } = {}) {
-  const getModel = () => model || require("../Entities/Live/LiveEvent.model").LiveEventModelDef;
+  const getModel = () => model || require("../Entities/Live/live.model").LiveEventModelDef;
 
   // recipientId: the user id (every user has one; the ID number is optional).
   async function publish(recipientId, type, payload = {}) {

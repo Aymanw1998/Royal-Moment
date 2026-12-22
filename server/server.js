@@ -132,7 +132,7 @@ function createApp() {
 
   app.get('/api/health', (req, res) => res.json({ ok: true, ts: Date.now() }));
   app.use('/api/auth', require('./Entities/Auth/auth.route'));
-  app.use('/api/live', require('./Entities/Live/Live.route'));
+  app.use('/api/live', require('./Entities/Live/live.route'));
   app.use('/api/locks', require('./Entities/Lock/lock.route'));
   app.use('/api/trash', require('./Entities/Trash/trash.route').mountTrash());
   app.use('/api/push', require('./Entities/Push/Push.route'));
@@ -160,8 +160,8 @@ function createApp() {
 // and the server goes on: the records still work without them.
 const INDEXES = [
   ['Locks', () => require('./Entities/Lock/lock.model').ensureLockIndexes()],
-  ['LiveTicket', () => require('./Entities/Live/LiveTicket.model').ensureLiveTicketIndexes()],
-  ['LiveEvent', () => require('./Entities/Live/LiveEvent.model').ensureLiveEventIndexes()],
+  ['LiveTicket', () => require('./Entities/Live/live.model').ensureLiveTicketIndexes()],
+  ['LiveEvent', () => require('./Entities/Live/live.model').ensureLiveEventIndexes()],
   ['PushSubscriptions', () => require('./Entities/Push/PushSubscription.model').ensurePushSubscriptionIndexes()],
   ['FoodItems', () => require('./Entities/Catalog/catalog.model').FoodItemModel.ensureIndexes()],
   ['Tables', () => require('./Entities/Catalog/catalog.model').TableModel.ensureIndexes()],
@@ -205,7 +205,7 @@ async function start() {
   // exit follows after 5 s even if closing hangs.
   const fatalShutdown = createFatalShutdown({
     server: httpServer,
-    endStreams: () => require('./Entities/Live/Live.route').endAllStreams(),
+    endStreams: () => require('./Entities/Live/live.route').endAllStreams(),
   });
   process.on('unhandledRejection', (err) => {
     console.error('Unhandled rejection:', err?.message);
