@@ -25,10 +25,16 @@ const booking = (over = {}) => withTotals({
 }, [{ type: "deposit", method: "bit", paymentDate: "2026-12-21", amount: 500000 }]);
 const PAYMENTS = [{ paymentNumber: 1, type: "deposit", method: "bit", paymentDate: "2026-12-21", amount: 500000 }];
 
-test("document: the sections in order, food and tables in their own tables, the logo, money and escaping", () => {
+test("document: one table for everything (design A inside C): a gold heading row per part, a total per part; the logo, money and escaping", () => {
   const html = documentHtml(booking(), PAYMENTS, { logo: PNG, now: NOW });
   const at = (s) => { const i = html.indexOf(s); assert.ok(i >= 0, s); return i; };
-  const order = ["פרטי לקוח ואירוע", "מחיר אולם", "תפריט אוכל", "סוגי שולחנות", "סיכום מחיר", "תשלומים", "<caption>הערות</caption>", "חתימת הלקוח"].map(at);
+  const band = (t) => `<tr class="band"><td colspan="4">${t}</td></tr>`;
+  const order = [band("פרטי לקוח ואירוע"), band("אולם"), "מחיר אולם", band("תפריט אוכל"), "סה\"כ תפריט אוכל", band("סוגי שולחנות"), "סה\"כ סוגי שולחנות", band("סיכום מחיר"), band("תשלומים"), band("הערות"), "חתימת הלקוח"].map(at);
+  assert.equal(html.match(/<table/g).length, 2, "one table for everything, and the signature apart");
+  assert.ok(/<\/table>\s*<div data-pin-spacer><\/div>\s*<table class="sign" data-pin-bottom>[\s\S]*?<\/table>\s*<a class="pin" data-pin-mark href="https:\/\/royal-moment.invalid\/pin">/.test(html), "the signature and date: a table of their own, pinned to the bottom of the last page");
+  assert.ok(html.includes('<body data-bottom-mm="16">'), "the bottom margin, for pinning");
+  assert.ok(!html.includes("<caption"));
+  assert.ok(html.includes("סה\"כ אולם"));
   assert.deepEqual(order, [...order].sort((a, b) => a - b));
   assert.ok(html.includes(`<img class="logo" src="${PNG}"`));
   assert.ok(html.includes("משפחת &lt;b&gt;כהן&lt;/b&gt;"));
@@ -36,10 +42,10 @@ test("document: the sections in order, food and tables in their own tables, the 
   assert.ok(html.includes("45,000 ₪") && html.includes("3,000 ₪") && html.includes("63,000 ₪") && html.includes("58,000 ₪"));
   assert.ok(html.includes("14.01.2027") && html.includes("ביט") && html.includes("מקדמה"));
   assert.ok(html.includes("אין להכניס אוכל מבחוץ"));
-  assert.ok(html.includes("<th>תאריך</th><th>שעת התחלה</th><th>שעת סיום</th>"), "a cell for each");
-  assert.ok(html.includes("<td>14.01.2027</td><td class=\"n\">19:00</td><td class=\"n\">23:00</td>"));
+  assert.ok(html.includes("<th>תאריך</th><td>14.01.2027</td>"), "a cell for each");
+  assert.ok(html.includes("<th>שעת התחלה</th><td class=\"n\">19:00</td><th>שעת סיום</th><td class=\"n\">23:00</td>"));
   const empty = documentHtml(booking({ terms: {} }), PAYMENTS, { logo: PNG, now: NOW });
-  assert.ok(empty.includes('<td class="notes">אין</td>'), "no notes: אין");
+  assert.ok(empty.includes('<td colspan="4" class="notes">אין</td>'), "no notes: אין");
   assert.ok(!html.includes("תוספות"), "no extras table when there are none");
   assert.ok(!html.includes("<script"));
   assert.ok(!html.includes("אורחים"), "no guest count");

@@ -1,6 +1,9 @@
-// The event's document for the customer to sign (design ה, chosen by the
-// owner 2026-12-21): a table per subject, food and tables apart, the logo at
-// the top, and the customer's signature and date at the end. Not signed in the
+// The event's document for the customer to sign: the logo at the top, then
+// everything in one table (design A inside C, chosen by the owner 2026-12-22):
+// a gold heading row per part, each list of items with its own total, and the
+// signature and date in a table of their own, at the bottom of the last page
+// (the PDF worker sizes data-pin-spacer for that, down to the 16mm bottom
+// margin of @page; data-pin-mark is the link it finds the table's end by). Not signed in the
 // system: empty cells (and fields to sign in the PDF itself); signed by hand on
 // the printed copy: says so, with its date; signed on screen: the signature and
 // its date. Every value is
@@ -41,22 +44,24 @@ function fontFaces() {
 const CSS = `@page{size:A4;margin:14mm 12mm 16mm}
 *{box-sizing:border-box}body{margin:0;font-family:Heebo,Arial,sans-serif;color:#302820;font-size:11pt;direction:rtl}
 .head{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #D5B36D;padding-bottom:8px;margin-bottom:12px}
-.logo{height:70px}.head .meta{text-align:left;color:#756B60;font-size:10pt}.head h1{margin:0;font-size:15pt;font-weight:500;color:#302820}
-table{width:100%;border-collapse:collapse;margin-bottom:10px;page-break-inside:avoid}
-th,td{border:1px solid #CDBB9C;padding:5px 8px;text-align:right;font-weight:400;vertical-align:top}
-th{background:#F3E8D5}caption{text-align:right;font-weight:500;color:#96702F;padding:0 0 4px}
+.logo{height:60px}.head .meta{text-align:left;color:#756B60;font-size:10pt}.head h1{margin:0;font-size:15pt;font-weight:500;color:#302820}
+table{width:100%;border-collapse:collapse;table-layout:fixed}tr{break-inside:avoid}
+th,td{border:1px solid #CDBB9C;padding:3px 8px;text-align:right;font-weight:400;vertical-align:top;overflow-wrap:anywhere}
+th{background:#F3E8D5}.band td{background:#96702F;color:#fff;font-weight:500;break-after:avoid}.sub td{background:#FAF6EF;font-weight:500}
 .n{text-align:left;white-space:nowrap;direction:ltr}.total td{background:#F3E8D5;font-weight:500}.due{color:#96702F}
-.mut{color:#756B60}.notes{white-space:pre-wrap}.sign td{height:70px;vertical-align:bottom;width:50%}
+.mut{color:#756B60}.notes{white-space:pre-wrap}.sign{table-layout:auto;margin-top:12px}.sign td{height:64px;vertical-align:bottom;width:50%}
 .signature{max-height:60px;max-width:100%;display:block}
 .hand{font-weight:600}
-.field{display:block;color:transparent;text-decoration:none;height:48px}.blank{display:block;height:24px}`;
+.field{display:block;color:transparent;text-decoration:none;height:48px}.blank{display:block;height:24px}.pin{display:block;height:1px;font-size:1px;line-height:1px;color:transparent;text-decoration:none}`;
 
-function lineTable(title, lines) {
+// Every row has 4 columns; a part starts with a gold heading row.
+const band = (title) => `<tr class="band"><td colspan="4">${title}</td></tr>`;
+const ITEM_HEAD = `<tr><th>פריט</th><th class="n">כמות</th><th class="n">מחיר</th><th class="n">סה"כ</th></tr>`;
+function lineRows(title, lines) {
   if (!lines.length) return "";
   const rows = lines.map((l) => `<tr><td>${esc(l.description)}</td><td class="n">${l.quantity}</td><td class="n">${money(l.unitPrice)}</td><td class="n">${money(l.lineTotal)}</td></tr>`).join("");
   const sum = lines.reduce((s, l) => s + l.lineTotal, 0);
-  return `<table><caption>${title}</caption><tr><th>פריט</th><th class="n">כמות</th><th class="n">מחיר</th><th class="n">סה"כ</th></tr>${rows}
-<tr class="total"><td colspan="3">סה"כ ${title}</td><td class="n">${money(sum)}</td></tr></table>`;
+  return `${band(title)}${ITEM_HEAD}${rows}<tr class="sub"><td colspan="3">סה"כ ${title}</td><td class="n">${money(sum)}</td></tr>`;
 }
 
 // booking: as stored; payments: its payments; logo: a data:image/png URL.
@@ -69,7 +74,7 @@ function documentHtml(booking, payments = [], { logo = "", now = new Date() } = 
   const discount = s.discount ? `<tr><td colspan="3">הנחה</td><td class="n">-${money(s.discount)}</td></tr>` : "";
   const vat = p.vatIncluded !== false ? `מע"מ ${esc(p.vatRate || 0)}% (כלול)` : `מע"מ ${esc(p.vatRate || 0)}%`;
   const paid = [...payments].sort((a, z) => (a.paymentNumber || 0) - (z.paymentNumber || 0))
-    .map((x) => `<tr><td>${esc(TYPES[x.type] || x.type)}</td><td>${esc(METHODS[x.method] || x.method)}</td><td>${day(x.paymentDate)}</td><td>${esc(x.reference)}</td><td class="n">${x.type === "refund" ? "-" : ""}${money(x.amount)}</td></tr>`).join("");
+    .map((x) => `<tr><td>${esc(TYPES[x.type] || x.type)} · ${esc(METHODS[x.method] || x.method)}</td><td>${day(x.paymentDate)}</td><td>${esc(x.reference)}</td><td class="n">${x.type === "refund" ? "-" : ""}${money(x.amount)}</td></tr>`).join("");
   // Signed in the system: on screen (the image) or by hand on paper, with its date.
   const sig = b.signature?.signedAt ? b.signature : null;
   const signed = sig ? (sig.date ? day(sig.date) : israel(sig.signedAt).date) : null;
@@ -79,23 +84,30 @@ function documentHtml(booking, payments = [], { logo = "", now = new Date() } = 
     : `<a class="field" href="${SIGNATURE_MARK}">&#8203;</a><span class="mut">חתימת הלקוח</span>`;
   const dateCell = signed ? `${signed}<br><span class="mut">תאריך</span>` : `<span class="blank"></span><span class="mut">תאריך</span>`; // empty: to fill by pen
   return `<!DOCTYPE html><html lang="he" dir="rtl"><head><meta charset="utf-8"><title>אירוע ${esc(b.bookingNumber)}</title>
-<style>${fontFaces()}${CSS}</style></head><body>
+<style>${fontFaces()}${CSS}</style></head><body data-bottom-mm="16">
 <div class="head">${logo ? `<img class="logo" src="${esc(logo)}" alt="ROYAL MOMENT">` : ""}
 <div class="meta"><h1>הזמנת אירוע ${esc(b.bookingNumber)}</h1>הופק ${made.date}</div></div>
-<table><caption>פרטי לקוח ואירוע</caption><tr><th>לקוח</th><th>טלפון</th><th>סוג אירוע</th><th>תאריך</th><th>שעת התחלה</th><th>שעת סיום</th></tr>
-<tr><td>${esc(c.fullName)}</td><td class="n">${esc(phones)}</td><td>${esc(e.typeName)}</td><td>${day(e.date)}</td><td class="n">${esc(e.startTime)}</td><td class="n">${esc(e.endTime)}</td></tr></table>
-<table><caption>אולם</caption><tr><th>פריט</th><th class="n">סה"כ</th></tr><tr><td>מחיר אולם</td><td class="n">${money(s.hallTotal)}</td></tr></table>
-${lineTable("תפריט אוכל", lines.foodItems)}${lineTable("סוגי שולחנות", lines.tables)}${lineTable("תוספות", lines.extras)}
-<table><caption>סיכום מחיר</caption>
+<table>
+${band("פרטי לקוח ואירוע")}
+<tr><th>לקוח</th><td>${esc(c.fullName)}</td><th>טלפון</th><td class="n">${esc(phones)}</td></tr>
+<tr><th>סוג אירוע</th><td>${esc(e.typeName)}</td><th>תאריך</th><td>${day(e.date)}</td></tr>
+<tr><th>שעת התחלה</th><td class="n">${esc(e.startTime)}</td><th>שעת סיום</th><td class="n">${esc(e.endTime)}</td></tr>
+${band("אולם")}<tr><td colspan="3">מחיר אולם</td><td class="n">${money(s.hallTotal)}</td></tr>
+<tr class="sub"><td colspan="3">סה"כ אולם</td><td class="n">${money(s.hallTotal)}</td></tr>
+${lineRows("תפריט אוכל", lines.foodItems)}${lineRows("סוגי שולחנות", lines.tables)}${lineRows("תוספות", lines.extras)}
+${band("סיכום מחיר")}
 <tr><td colspan="3">סכום לפני הנחה</td><td class="n">${money(s.subtotal)}</td></tr>${discount}
 <tr><td colspan="3">${vat}</td><td class="n">${money(s.vat)}</td></tr>
-<tr class="total"><td colspan="3">סה"כ לתשלום</td><td class="n">${money(s.total)}</td></tr></table>
-<table><caption>תשלומים</caption><tr><th>סוג</th><th>אמצעי</th><th>תאריך</th><th>אסמכתא</th><th class="n">סכום</th></tr>
-${paid || `<tr><td colspan="5" class="mut">טרם נרשמו תשלומים</td></tr>`}
-<tr><td colspan="4">שולם</td><td class="n">${money(s.paidNet)}</td></tr>
-<tr class="total"><td colspan="4">יתרה לתשלום</td><td class="n due">${money(s.balance)}</td></tr></table>
-<table><caption>הערות</caption><tr><td class="notes">${esc(b.terms?.notes?.trim()) || "אין"}</td></tr></table>
-<table class="sign"><tr><td>${signCell}</td><td>${dateCell}</td></tr></table>
+<tr class="total"><td colspan="3">סה"כ לתשלום</td><td class="n">${money(s.total)}</td></tr>
+${band("תשלומים")}<tr><th>סוג ואמצעי</th><th>תאריך</th><th>אסמכתא</th><th class="n">סכום</th></tr>
+${paid || `<tr><td colspan="4" class="mut">טרם נרשמו תשלומים</td></tr>`}
+<tr><td colspan="3">שולם</td><td class="n">${money(s.paidNet)}</td></tr>
+<tr class="total"><td colspan="3">יתרה לתשלום</td><td class="n due">${money(s.balance)}</td></tr>
+${band("הערות")}<tr><td colspan="4" class="notes">${esc(b.terms?.notes?.trim()) || "אין"}</td></tr>
+</table>
+<div data-pin-spacer></div>
+<table class="sign" data-pin-bottom><tr><td>${signCell}</td><td>${dateCell}</td></tr></table>
+<a class="pin" data-pin-mark href="https://royal-moment.invalid/pin">&#8203;</a>
 </body></html>`;
 }
 
