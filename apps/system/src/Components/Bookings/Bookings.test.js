@@ -178,7 +178,7 @@ test("the document for the customer to sign: no print button; open the PDF; sign
   const tab = { location: null, close: jest.fn() };
   const opened = jest.spyOn(window, "open").mockReturnValue(tab);
   global.URL.createObjectURL = jest.fn(() => "blob:doc");
-  getBookingDocument.mockResolvedValue(new Blob(["%PDF"], { type: "application/pdf" }));
+  getBookingDocument.mockResolvedValue({ blob: new Blob(["%PDF"], { type: "application/pdf" }), fieldsMissing: false });
   await press("פתיחת PDF");
   expect(getBookingDocument).toHaveBeenCalledWith("a".repeat(24));
   expect(tab.location).toBe("blob:doc");
@@ -234,4 +234,40 @@ test("a cancelled event: the document opens, but there is nothing to sign", asyn
   expect(view.container.textContent).toContain("פתיחת PDF");
   expect(byText(view.container, "חתימה")).toBeNull();
   expect(view.container.textContent).toContain("האירוע בוטל, ולכן אין צורך בחתימה");
+});
+
+test("drawing, switching to by hand and back to on screen: the pad is empty again, so it asks to sign", async () => {
+  getBooking.mockResolvedValue(stored());
+  bookingAction.mockResolvedValue({ ok: true });
+  await open("/bookings/346880");
+  await press("מסמך (לחתימת לקוח)");
+  await press("חתימה");
+  const { act } = require("react");
+  const choose = async (value) => { const sel = q("select"); await act(async () => { sel.value = value; sel.dispatchEvent(new Event("change", { bubbles: true })); }); };
+  const ctx = { beginPath: jest.fn(), moveTo: jest.fn(), lineTo: jest.fn(), stroke: jest.fn(), clearRect: jest.fn() };
+  jest.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx);
+  await choose("screen");
+  const pad = q("canvas");
+  pad.getBoundingClientRect = () => ({ left: 0, top: 0, width: 600, height: 200 });
+  for (const [type, x, y] of [["pointerdown", 10, 10], ["pointermove", 60, 40], ["pointerup", 60, 40]]) {
+    await act(async () => { pad.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: x, clientY: y })); });
+  }
+  await choose("manual");
+  await choose("screen");
+  await press("אישור חתימה");
+  expect(q('[role="alert"]').textContent).toBe("יש לחתום במסגרת לפני האישור");
+  expect(bookingAction).not.toHaveBeenCalled();
+  jest.restoreAllMocks();
+});
+
+test("a document that came without its sign fields says so", async () => {
+  getBooking.mockResolvedValue(stored());
+  await open("/bookings/346880");
+  await press("מסמך (לחתימת לקוח)");
+  jest.spyOn(window, "open").mockReturnValue({ location: null, close: jest.fn() });
+  global.URL.createObjectURL = jest.fn(() => "blob:doc");
+  getBookingDocument.mockResolvedValue({ blob: new Blob(["%PDF"]), fieldsMissing: true });
+  await press("פתיחת PDF");
+  expect(view.container.textContent).toContain("במסמך הזה אין שדות חתימה. אפשר להדפיס ולחתום בעט, או לחתום כאן");
+  jest.restoreAllMocks();
 });

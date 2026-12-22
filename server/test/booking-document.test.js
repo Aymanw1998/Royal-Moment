@@ -72,7 +72,7 @@ async function startApp({ renderPdf, addFields = async (pdf) => pdf } = {}) {
   const call = async (method, path, body) => {
     const res = await fetch(base + path, { method, headers: { "content-type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
     const type = res.headers.get("content-type") || "";
-    return { status: res.status, type, body: type.includes("json") ? await res.json() : Buffer.from(await res.arrayBuffer()) };
+    return { status: res.status, type, headers: Object.fromEntries(res.headers), body: type.includes("json") ? await res.json() : Buffer.from(await res.arrayBuffer()) };
   };
   const b = (await call("POST", "", { requestId: "r1", customer: { fullName: "דנה לוי", phone: "0501234567" },
     event: { typeId: "wedding", date: "2026-12-24", startTime: "19:00", endTime: "23:00" },
@@ -105,6 +105,7 @@ test("signature: by hand or on screen, with a date (not after today); the image 
       [{ date: "2026-12-20" }, "method"], [{ method: "pen", date: "2026-12-20" }, "method"],
       [{ method: "screen", image: "", date: "2026-12-20" }, "image"], [{ method: "screen", image: "data:image/jpeg;base64,AAAA", date: "2026-12-20" }, "image"],
       [{ method: "screen", image: "data:image/png;base64," + "A".repeat(95000), date: "2026-12-20" }, "image"],
+      [{ method: "screen", image: "data:image/png;base64,AAAA", date: "2026-12-20" }, "image"], [{ method: "screen", image: PNG.slice(0, 60), date: "2026-12-20" }, "image"],
       [{ method: "manual", date: "2026-13-01" }, "date"], [{ method: "manual" }, "date"], [{ method: "manual", date: "2026-12-22" }, "date"],
     ]) {
       const bad = await call("POST", "/" + b.id + "/signature", body);
@@ -130,7 +131,9 @@ test("document: unsigned, the PDF gets the fields to sign in it; signed (by hand
   const seen = [];
   const { server, call, b } = await startApp({ renderPdf: async () => Buffer.from("%PDF"), addFields: async (pdf) => { seen.push(pdf.toString()); return Buffer.from("%PDF with fields"); } });
   try {
-    assert.equal((await call("GET", "/" + b.id + "/document")).body.toString(), "%PDF with fields");
+    const withFields = await call("GET", "/" + b.id + "/document");
+    assert.equal(withFields.body.toString(), "%PDF with fields");
+    assert.equal(withFields.headers["x-sign-fields"], undefined);
     await call("POST", "/" + b.id + "/signature", { method: "manual", date: "2026-12-21" });
     assert.equal((await call("GET", "/" + b.id + "/document")).body.toString(), "%PDF");
     assert.equal(seen.length, 1);
@@ -153,6 +156,7 @@ test("document: when adding the fields fails, the PDF still comes, without them"
     const res = await call("GET", "/" + b.id + "/document");
     assert.equal(res.status, 200);
     assert.equal(res.body.toString(), "%PDF plain");
+    assert.equal(res.headers["x-sign-fields"], "missing", "the screen is told the fields are missing");
   } finally { server.close(); }
 });
 

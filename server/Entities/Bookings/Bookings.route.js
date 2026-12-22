@@ -38,6 +38,15 @@ function pageOf(rows, query, now, view) {
   return { ok: true, page, pageSize, total: items.length, items: items.slice((page - 1) * pageSize, page * pageSize).map(view) };
 }
 
+// A real PNG: its signature, its header chunk first and its end chunk last.
+function isPng(dataUrl) {
+  const m = /^data:image\/png;base64,([A-Za-z0-9+/]+=*)$/.exec(dataUrl);
+  if (!m) return false;
+  const bytes = Buffer.from(m[1], "base64");
+  return bytes.length >= 57 && bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+    && bytes.subarray(12, 16).toString("latin1") === "IHDR" && bytes.subarray(bytes.length - 8, bytes.length - 4).toString("latin1") === "IEND";
+}
+
 const UNPAID_STATUSES = ["pending", "approved", "completed"];
 const brief = (b) => ({ id: String(b._id), bookingNumber: b.bookingNumber, customerName: b.customer?.fullName || "",
   date: b.event.date, startTime: b.event.startTime, endTime: b.event.endTime, typeName: b.event.typeName || "", status: b.status });
@@ -183,19 +192,23 @@ function createBookingsRouter(deps) {
   router.get("/:id/document", route(async (req, res) => {
     const booking = await load(req.params.id);
     const html = documentHtml(booking, await payments.listFor(String(booking._id)), { logo: await logo(), now: now() });
-    let pdf;
+    let pdf, fieldsMissing = false;
     try {
       pdf = await renderPdf({ html });
       // Not signed in the system yet: the customer can sign in the PDF itself.
       // If the fields cannot be added, the document still comes, to sign by pen.
       if (!booking.signature) {
-        try { pdf = await addFields(pdf); } catch (err) { require("../../middleware/logger").logWithSource("Bookings.document fields", err); }
+        try { pdf = await addFields(pdf); } catch (err) {
+          fieldsMissing = true;
+          require("../../middleware/logger").logWithSource("Bookings.document fields", err);
+        }
       }
     } catch (err) {
       if (err.code === "PDF_UNAVAILABLE") refuse(503, "PDF_UNAVAILABLE", "לא ניתן להפיק PDF בשרת כרגע. פנו למי שמתחזק את המערכת");
       refuse(500, "PDF_FAILED", "הפקת המסמך נכשלה, נסו שוב");
     }
     res.set({ "Content-Type": "application/pdf", "Content-Disposition": `inline; filename="event-${booking.bookingNumber}.pdf"`, "Cache-Control": "no-store" });
+    if (fieldsMissing) res.set("X-Sign-Fields", "missing"); // the screen says so
     res.send(pdf);
   }));
 
@@ -205,7 +218,7 @@ function createBookingsRouter(deps) {
     if (current.status === "cancelled") refuse(409, "CANCELLED", "האירוע בוטל, ולכן אין צורך בחתימה");
     const { method, image, date } = req.body || {};
     if (!["manual", "screen"].includes(method)) invalid("method", "יש לבחור חתימה ידנית או ממוחשבת");
-    if (method === "screen" && (typeof image !== "string" || !/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(image) || image.length > 90000)) {
+    if (method === "screen" && (typeof image !== "string" || image.length > 90000 || !isPng(image))) {
       invalid("image", "יש לחתום במסגרת לפני האישור");
     }
     if (!isDate(date)) invalid("date", "יש להזין תאריך חתימה תקין");

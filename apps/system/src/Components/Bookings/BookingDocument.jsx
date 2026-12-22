@@ -63,7 +63,7 @@ function SignForm({ save, cancel, busy }) {
   };
   return <div className={s.stack}>
     <div className={s.grid}>
-      <Field label="סוג החתימה" options={METHODS} value={method} onChange={(e) => { setMethod(e.target.value); setMissing(null); }} />
+      <Field label="סוג החתימה" options={METHODS} value={method} onChange={(e) => { setMethod(e.target.value); setDrawn(false); setMissing(null); }} />
       <Field label="תאריך החתימה" type="date" max={today} value={date} onChange={(e) => { setDate(e.target.value); setMissing(null); }} />
     </div>
     {method === "screen" && <SignaturePad canvas={canvas} onDraw={(on) => { setDrawn(on); if (on) setMissing(null); }} />}
@@ -79,14 +79,18 @@ export default function BookingDocument({ booking, run, busy, close, error, relo
   const [signing, setSigning] = useState(false);
   const [problem, setProblem] = useState(null);
   const [opening, setOpening] = useState(false);
+  const [noFields, setNoFields] = useState(false);
   const sig = booking.signature;
   const cancelled = booking.status === "cancelled";
   const openPdf = async () => {
     setProblem(null);
+    setNoFields(false);
     setOpening(true);
     const tab = window.open("", "_blank"); // opened now, while the click still counts
     try {
-      const url = URL.createObjectURL(await getBookingDocument(booking.id));
+      const { blob, fieldsMissing } = await getBookingDocument(booking.id);
+      setNoFields(fieldsMissing);
+      const url = URL.createObjectURL(blob);
       if (tab) tab.location = url;
       else {
         const link = document.createElement("a");
@@ -111,6 +115,7 @@ export default function BookingDocument({ booking, run, busy, close, error, relo
         {!cancelled && <button type="button" className={s.secondary} onClick={() => setSigning(true)}>{sig ? "חתימה מחדש" : "חתימה"}</button>}
         <button type="button" className={s.secondary} onClick={close}>סגירה</button>
       </div>}
+    {noFields && <p role="status" className={s.muted}>במסמך הזה אין שדות חתימה. אפשר להדפיס ולחתום בעט, או לחתום כאן</p>}
     <Notice error={problem || error} reload={reload} />
   </section>;
 }

@@ -9,11 +9,13 @@ export const bookingAction = (id, method, suffix, body) => call(() =>
   api.request({ method, url: base + "/" + id + suffix, data: body }));
 // The bell: { upcoming: the next 3 events, unpaid: past events with a balance left }.
 export const getAlerts = () => call(() => api.get(base + "/alerts"));
-// A PDF of the event as a Blob. A refusal comes back as JSON inside a Blob:
-// read it for the Hebrew message.
+// A PDF of the event: { blob, fieldsMissing } (true when the server could not add
+// the fields to sign in it). A refusal comes back as JSON inside a Blob: read it
+// for the Hebrew message.
 async function pdfOf(id, suffix) {
   try {
-    return (await api.get(base + "/" + id + suffix, { responseType: "blob" })).data;
+    const res = await api.get(base + "/" + id + suffix, { responseType: "blob" });
+    return { blob: res.data, fieldsMissing: String(res.headers?.["x-sign-fields"] || "") === "missing" };
   } catch (err) {
     const data = err?.response?.data;
     if (data && typeof data.text === "function") {
