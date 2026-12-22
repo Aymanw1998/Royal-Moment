@@ -43,7 +43,7 @@ function fontFaces() {
 }
 
 const CSS = `@page{size:A4;margin:14mm 12mm 16mm}
-*{box-sizing:border-box}body{margin:0;font-family:Heebo,Arial,sans-serif;color:#302820;font-size:12.5pt;line-height:1.45;direction:rtl}
+*{box-sizing:border-box}body{margin:0;font-family:Heebo,Arial,sans-serif;color:#302820;font-size:11.5pt;line-height:1.45;direction:rtl}
 .head{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #D5B36D;padding-bottom:8px;margin-bottom:12px}
 .logo{height:72px}.head .hall{flex:1;margin:0 12px;font-size:11pt;color:#302820}.head .meta{text-align:left;color:#756B60;font-size:11pt}.head h1{margin:0;font-size:18pt;font-weight:500;color:#302820}
 table{width:100%;border-collapse:collapse;table-layout:fixed}tr{break-inside:avoid}

@@ -46,7 +46,7 @@ test("document: one table for everything (design A inside C): a gold heading row
   // Every detail sits at the right of its own cell, beside its label (not pushed to the far side).
   assert.ok(html.includes("<th>שעת התחלה</th><td class=\"v\">19:00</td><th>שעת סיום</th><td class=\"v\">23:00</td>"));
   assert.ok(html.includes("<th>טלפון</th><td class=\"v\">0501234567</td>"));
-  assert.ok(/body\{[^}]*font-size:12\.5pt/.test(html), "large enough to read on paper");
+  assert.ok(/body\{[^}]*font-size:11\.5pt/.test(html), "large enough to read on paper");
   assert.ok(html.includes(".v{direction:ltr;text-align:right}"));
   const empty = documentHtml(booking({ terms: {} }), PAYMENTS, { logo: PNG, now: NOW });
   assert.ok(empty.includes('<td colspan="4" class="notes">אין</td>'), "no notes: אין");
@@ -185,4 +185,19 @@ test("signature: a cancelled event is not signed", async () => {
     assert.equal(res.status, 409);
     assert.match(res.body.message, /[א-ת]/);
   } finally { server.close(); }
+});
+
+test("the PDF's logo: the hall's own, else the system's - for every hall, not only the first", async () => {
+  const { hallLogoFor } = require("../Entities/Bookings/Bookings.route");
+  const halls = { findById: async (id) => ({ own: { logoExt: "png" }, plain: { logoExt: "" }, first: { legacyLogo: true } })[id] || null };
+  const logos = { dataUrl: async (id, ext) => `data:own-${id}.${ext}` };
+  const logoOf = hallLogoFor({ halls, logos, systemLogo: async () => "data:system" });
+  assert.equal(await logoOf("own"), "data:own-own.png");
+  assert.equal(await logoOf("plain"), "data:system");
+  assert.equal(await logoOf("first"), "data:system");
+});
+
+test("the text is a little smaller than before: 11.5pt", () => {
+  const { documentHtml } = require("../services/bookingDocument");
+  assert.ok(/body\{[^}]*font-size:11\.5pt/.test(documentHtml({ bookingNumber: 1 }, [])));
 });

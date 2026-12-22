@@ -278,6 +278,16 @@ function createBookingsRouter(deps) {
 
 // /api/bookings: signed in, inside the hall in effect; each hall gets its own
 // router over its own models (perHall). deps: for tests.
+// The PDF's logo: the hall's own, else the system's (as in the menu, the top
+// bar and the tab's icon).
+function hallLogoFor({ halls, logos, systemLogo = logoDataUrl }) {
+  return async (hallId) => {
+    const hall = await halls.findById(hallId);
+    if (hall?.logoExt) return logos.dataUrl(hallId, hall.logoExt);
+    return systemLogo();
+  };
+}
+
 function mountBookings(deps = {}) {
   const { recycleBin, registerTrashKind } = require("../../services/recycleBin");
   const { SettingsModelDef } = require("../Settings/Settings.model");
@@ -290,13 +300,7 @@ function mountBookings(deps = {}) {
     logos = require("../../services/hallLogo").hallLogo,
     alerts = require("../../services/hallAlerts").hallAlerts(), ...rest
   } = deps;
-  // The PDF shows the hall's own logo; the first hall (made from the data before
-  // halls) keeps the bundled logo until it has one of its own.
-  const hallLogoOf = async (hallId) => {
-    const hall = await halls.findById(hallId);
-    if (hall?.logoExt) return logos.dataUrl(hallId, hall.logoExt);
-    return hall?.legacyLogo ? logoDataUrl() : "";
-  };
+  const hallLogoOf = hallLogoFor({ halls, logos });
   const routers = perHall((hallId) => createBookingsRouter({
     ...rest,
     model: bookings.forHall(hallId), payments: payments.forHall(hallId), slots: slotsOf(slots, hallId),
@@ -323,4 +327,4 @@ async function prepareBookings() {
   require("node-cron").schedule("*/15 * * * *", complete, { noOverlap: true });
 }
 
-module.exports = { createBookingsRouter, mountBookings, prepareBookings };
+module.exports = { createBookingsRouter, mountBookings, prepareBookings, hallLogoFor };

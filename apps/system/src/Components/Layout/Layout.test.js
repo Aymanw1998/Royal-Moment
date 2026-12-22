@@ -8,6 +8,8 @@ jest.mock("../../WebServer/services/auth/fuctionsAuth", () => ({ logout: jest.fn
 jest.mock("../Provides/confirmBus", () => ({ ask: jest.fn() }));
 jest.mock("../../WebServer/services/bookings", () => ({ getAlerts: jest.fn() }));
 const { getAlerts } = require("../../WebServer/services/bookings");
+jest.mock("../../WebServer/services/halls", () => ({ getHall: jest.fn(), logoUrl: jest.fn() }));
+const { getHall, logoUrl } = require("../../WebServer/services/halls");
 const { logout } = require("../../WebServer/services/auth/fuctionsAuth");
 const { ask } = require("../Provides/confirmBus");
 const { setUnsavedChanges } = require("../../utils/unsavedChanges");
@@ -32,6 +34,27 @@ const open = async (path = "/settings") => {
 };
 beforeEach(() => { window.localStorage.clear(); window.localStorage.setItem("user_name", "דנה כהן"); jest.clearAllMocks(); getAlerts.mockResolvedValue({ upcoming: [], unpaid: [] }); });
 afterEach(async () => { await view.unmount(); });
+
+test("a hall's own logo is in the top bar, the menu and the tab's icon; without one the system's is in all three", async () => {
+  const { settle } = require("../../testing/render");
+  document.head.innerHTML = '<link rel="icon" type="image/png" href="/favicon.png">';
+  window.localStorage.setItem("user_hall", JSON.stringify({ id: "h1", name: "אולם אור" }));
+  getHall.mockResolvedValue({ id: "h1", name: "אולם אור", hasLogo: true, logoVersion: 2 });
+  logoUrl.mockResolvedValue("blob:hall-logo");
+  let q = await open("/settings");
+  await settle();
+  expect(q("header img").getAttribute("src")).toBe("blob:hall-logo");
+  expect(q("nav img").getAttribute("src")).toBe("blob:hall-logo");
+  expect(document.head.querySelector('link[rel="icon"]').getAttribute("href")).toBe("blob:hall-logo");
+  await view.unmount();
+  getHall.mockResolvedValue({ id: "h1", name: "אולם אור", hasLogo: false, logoVersion: 3 });
+  q = await open("/settings");
+  await settle();
+  const system = q("nav img").getAttribute("src");
+  expect(system).not.toBe("blob:hall-logo");
+  expect(q("header img").getAttribute("src")).toBe(system);
+  expect(document.head.querySelector('link[rel="icon"]').getAttribute("href")).toBe("/favicon.png");
+});
 
 test("root before choosing a hall gets no bell (the alerts are a hall's)", async () => {
   window.localStorage.setItem("user_root", "1");

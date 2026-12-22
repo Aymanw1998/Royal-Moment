@@ -22,7 +22,8 @@ const LINKS = [
 // Root before choosing a hall: the halls list only.
 const ROOT_LINKS = [{ to: '/halls', key: 'halls.nav', icon: 'building' }];
 
-export default function NavigationMenu({ open = false, onClose = () => {}, pathname = '' }) {
+// logo: the hall's own logo ('' = the system's).
+export default function NavigationMenu({ open = false, onClose = () => {}, pathname = '', logo: hallLogo = '' }) {
   const { t } = useI18n();
   const navigate = useNavigate();
   const { root, role, hallId } = useSessionRole();
@@ -44,7 +45,7 @@ export default function NavigationMenu({ open = false, onClose = () => {}, pathn
       {open && <div className={styles.backdrop} onClick={onClose} aria-hidden="true" data-testid="menu-backdrop" />}
       <nav id="main-menu" className={`${styles.menu} ${open ? styles.open : ''}`} aria-label={t('app.nav.label')}>
         <div className={styles.brand}>
-          <img src={logo} alt={t('common.appName')} className={styles.logo} />
+          <img src={hallLogo || logo} alt={t('common.appName')} className={styles.logo} />
           <span className={styles.tagline}>{t('app.nav.tagline')}</span>
           <span className={styles.ornament} aria-hidden="true" />
         </div>
