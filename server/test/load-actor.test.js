@@ -47,3 +47,12 @@ test("loadActor answers 500 when the database fails", async () => {
   assert.equal(nextCalled, false);
   assert.equal(res.statusCode, 500);
 });
+
+test("loadActor marks the root user (systemAdmin) hidden; others are not", async () => {
+  const root = { ...dana, _id: "r1", systemAdmin: true };
+  const { req } = await run(createLoadActor({ users: users([root]) }), { id: "r1", cv: 1 });
+  assert.equal(req.actor.hidden, true);
+  assert.equal(req.actor.name, "דנה כהן", "the user still sees their own name");
+  const plain = await run(createLoadActor({ users: users([dana]) }), { id: "u1", cv: 1 });
+  assert.equal("hidden" in plain.req.actor, false);
+});

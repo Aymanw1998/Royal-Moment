@@ -5,7 +5,7 @@
 //     based on an older `updatedAt` than the stored one.
 //   assertFree(key): for callers without a tab (a job): throws an Error with
 //     status 423 and `holder` when anyone holds the key.
-const { actorRef, lockOwner, SYSTEM_ACTOR, SYSTEM_ACTOR_NAME } = require("../utils/actor");
+const { actorRef, lockOwner, shownName, SYSTEM_ACTOR, SYSTEM_ACTOR_NAME } = require("../utils/actor");
 const LOCKED_MESSAGE = "הפריט פתוח כרגע אצל משתמש אחר";
 
 // "<the holder's full name>".
@@ -56,7 +56,7 @@ function editorStamp(req) {
   if (!actor) return {};
   const stamp = {};
   const id = actorRef(actor, String(actor.id ?? ""));
-  const name = id === SYSTEM_ACTOR ? SYSTEM_ACTOR_NAME : String(actor.name ?? "");
+  const name = id === SYSTEM_ACTOR ? SYSTEM_ACTOR_NAME : shownName(actor);
   if (id) stamp.updatedBy = id;
   if (name) stamp.updatedByName = name;
   return stamp;

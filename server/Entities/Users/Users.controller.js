@@ -39,7 +39,12 @@ function createUsersController({ users, notify = () => {}, now = () => new Date(
       return res.status(500).json(SERVER_ERROR);
     }
   };
-  const load = async (id) => (mongoose.isValidObjectId(id) ? users.findById(id) : null);
+  // The root user (systemAdmin, created at setup) is shown nowhere: not listed,
+  // and to these routes it does not exist. It edits itself on its own profile.
+  const load = async (id) => {
+    const user = mongoose.isValidObjectId(id) ? await users.findById(id) : null;
+    return user && user.systemAdmin !== true ? user : null;
+  };
   const changed = (id) => { try { notify("user", String(id)); } catch { /* live updates are best effort */ } };
   // The new password, the sessions ended and the lock cleared.
   const newCredentials = async (user, password) => ({
@@ -51,7 +56,7 @@ function createUsersController({ users, notify = () => {}, now = () => new Date(
   });
 
   const list = guard("list", async (req, res) => {
-    const rows = (await users.list()).map(managedUser).sort(byName);
+    const rows = (await users.list()).filter((u) => u.systemAdmin !== true).map(managedUser).sort(byName);
     return res.status(200).json({ ok: true, users: rows });
   });
 

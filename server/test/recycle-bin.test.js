@@ -149,3 +149,11 @@ test("a refused restore keeps the row and says why; failed files keep it too", a
   assert.equal(purge.statusCode, 502);
   assert.equal(model.all().length, 2);
 });
+
+test("something the root user deleted names nobody", async () => {
+  const model = memoryModel();
+  const { hooks } = fakeHooks();
+  const bin = createRecycleBin({ model, hooks, now: () => NOW });
+  await bin.put("booking", { refId: "b1", label: "x", data: { _id: "b1" }, actor: { ...signedIn.actor, hidden: true } });
+  assert.deepEqual(model.all()[0].deletedBy, { tz: "", name: "" });
+});

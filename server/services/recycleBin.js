@@ -31,7 +31,7 @@ function createRecycleBin({ model = TrashModelDef, hooks = TRASH_KINDS, now = ()
       data,
       extras,
       deletedAt: now(),
-      deletedBy: { tz: String(actor?.tz || ""), name: actor?.name || "" },
+      deletedBy: actor?.hidden ? { tz: "", name: "" } : { tz: String(actor?.tz || ""), name: actor?.name || "" }, // the root user: nobody named
     });
     return String(created?.result?._id || "");
   }

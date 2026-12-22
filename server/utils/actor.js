@@ -7,9 +7,13 @@ const SYSTEM_ACTOR_NAME = "המערכת";
 // The reference stored for the actor (usually their id), or the system's.
 const actorRef = (actor, ref) => (actor ? ref : SYSTEM_ACTOR);
 
-const actorDisplayName = (actor) => (actor ? actor.name || String(actor.phone || "") : SYSTEM_ACTOR_NAME);
+// The root user (systemAdmin, created at setup) is never named to others:
+// loadActor marks it hidden, and its name shows nowhere.
+const shownName = (actor) => (actor?.hidden ? "" : String(actor?.name || ""));
+
+const actorDisplayName = (actor) => (actor ? (actor.hidden ? "" : actor.name || String(actor.phone || "")) : SYSTEM_ACTOR_NAME);
 
 // Who a lock names to others: the name only.
-const lockOwner = (actor) => ({ name: actor ? actor.name : SYSTEM_ACTOR_NAME });
+const lockOwner = (actor) => ({ name: actor ? shownName(actor) : SYSTEM_ACTOR_NAME });
 
-module.exports = { SYSTEM_ACTOR, SYSTEM_ACTOR_NAME, actorRef, actorDisplayName, lockOwner };
+module.exports = { SYSTEM_ACTOR, SYSTEM_ACTOR_NAME, actorRef, actorDisplayName, lockOwner, shownName };

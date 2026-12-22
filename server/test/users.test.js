@@ -228,3 +228,18 @@ test("only ID and password are mandatory, optional profile fields round trip", a
   const { body: { user } } = await call("GET", path);
   for (const [key, value] of Object.entries(profile)) assert.equal(user[key], value);
 });
+
+test("the root user (systemAdmin) is not listed and cannot be opened, edited or given a password; it can manage the others", async () => {
+  const { server, call } = await startApp([row(1, { systemAdmin: true, firstName: "שורש" }), row(2), row(3)]);
+  try {
+    const list = await call("GET", "", { as: 2 });
+    assert.deepEqual(list.body.users.map((u) => u.id).sort(), [ID(2), ID(3)]);
+    assert.equal((await call("GET", `/${ID(1)}`, { as: 2 })).status, 404);
+    assert.equal((await call("PUT", `/${ID(1)}`, { as: 2, body: { active: false } })).status, 404);
+    assert.equal((await call("PUT", `/${ID(1)}/password`, { as: 2, body: { password: "Strong-Pass-9" } })).status, 404);
+    assert.equal((await call("GET", "", { as: 1 })).body.users.length, 2, "not even to itself");
+    const made = await call("POST", "", { as: 1, body: NEW_USER });
+    assert.equal(made.status, 201, "the root user adds a responsible manager");
+    assert.equal((await call("POST", "", { as: 2, body: { ...NEW_USER, tz: "000000026", phone: "052-765-4322" } })).status, 201, "and so does a manager");
+  } finally { server.close(); }
+});

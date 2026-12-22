@@ -23,6 +23,8 @@ const toActor = (user) => {
     credentialVersion: Number(user.credentialVersion || 0),
     notify: user.notify || {},
     preferences: user.preferences || {},
+    // The root user, created at setup: never shown to others (utils/actor).
+    ...(user.systemAdmin === true ? { hidden: true } : {}),
   };
 };
 
