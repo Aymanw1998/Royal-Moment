@@ -3,7 +3,7 @@
 export function serviceError(err) {
   const data = err?.response?.data || {};
   const message = data.message || (err?.response ? "אירעה שגיאה. נסו שוב" : "אין חיבור לשרת. נסו שוב");
-  return Object.assign(new Error(message), { ...(data.conflict && { conflict: data.conflict }), code: data.code || "", field: data.field || "", status: err?.response?.status || 0 });
+  return Object.assign(new Error(message), { ...(data.conflict && { conflict: data.conflict }), code: data.code || "", field: data.field || "", part: data.part || "", status: err?.response?.status || 0 });
 }
 
 export async function call(request) {

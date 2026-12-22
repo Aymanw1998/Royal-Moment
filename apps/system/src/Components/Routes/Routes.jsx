@@ -15,6 +15,8 @@ import BookingEditRoute from '../Bookings/BookingEditRoute';
 import CatalogRoutes from '../Catalog/CatalogRoutes';
 import EventTypesPage from '../EventTypes/EventTypesPage';
 import UsersPage from '../Users/UsersPage';
+import HallsPage from '../Halls/HallsPage';
+import HallGate from './HallGate';
 
 export default function AppRoutes() {
   return (
@@ -25,6 +27,8 @@ export default function AppRoutes() {
       </Route>
       <Route element={<RequireAuth />}>
         <Route element={<Layout />}>
+         <Route element={<HallGate />}>
+          <Route path="/halls" element={<HallsPage />} />
           <Route path="/" element={<HomePage />} />
           <Route path="/bookings" element={<BookingsList />} />
           <Route path="/bookings/new" element={<BookingForm />} />
@@ -35,6 +39,7 @@ export default function AppRoutes() {
           <Route path="/event-types" element={<EventTypesPage />} />
           <Route path="/users" element={<UsersPage />} />
           <Route path="/settings" element={<SettingsPage />} />
+         </Route>
         </Route>
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />

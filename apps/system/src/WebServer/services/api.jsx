@@ -9,6 +9,7 @@ import { getClientId } from '../../locks/clientId';
 import { clearTraffic, wrapTraffic } from './traffic';
 import { clearSignOutPending, finishPendingSignOut } from '../../utils/pendingSignOut';
 import { forgetSessionUser } from '../../utils/session';
+import { hallChoice } from '../../utils/hallChoice';
 
 export const API_BASE_URL = '/api';
 // The server's answers that the session is over: sign in again.
@@ -86,6 +87,8 @@ api.interceptors.request.use((config) => {
   // Names this browser tab as the owner of the locks it takes.
   config.headers['X-Client-Id'] = getClientId();
   if (accessToken) config.headers.Authorization = `Bearer ${accessToken}`;
+  // The hall root works in (hall users have one hall; the server ignores it for them).
+  if (hallChoice.get()) config.headers['X-Hall-Id'] = hallChoice.get();
   return config;
 });
 

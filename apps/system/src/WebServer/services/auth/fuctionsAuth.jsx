@@ -39,7 +39,8 @@ export async function refresh() {
 export async function getMeChecked() {
   try {
     const { data } = await api.post("/auth/me", {});
-    const me = data?.ok ? data.user || null : null;
+    // The hall the user works in rides along (null for root outside a hall).
+    const me = data?.ok && data.user ? { ...data.user, hall: data.hall || null } : null;
     if (me?.preferences) applyAppearance(me.preferences);
     return { me, connectionFailed: false };
   } catch (err) {
