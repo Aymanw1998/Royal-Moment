@@ -1,5 +1,5 @@
-// Test helper: an in-memory lock collection with a unique `key`, as services/locks.js
-// expects. A conditional upsert that does not match an existing key throws
+// Test helper: an in-memory stand-in for Entities/Lock/lock.model.js (a unique
+// `key`), as services/locks.js expects. A conditional upsert that does not match an existing key throws
 // E11000, like MongoDB. A tick between the check and the write lets two
 // concurrent acquires both reach it.
 function lockModel() {
@@ -11,7 +11,7 @@ function lockModel() {
   });
   return {
     rows,
-    async get({ key }) { return { success: true, result: rows.has(key) ? [{ ...rows.get(key) }] : [] }; },
+    async findByKey(key) { return rows.has(key) ? { ...rows.get(key) } : null; },
     async acquire(filter, data) {
       await new Promise((resolve) => setImmediate(resolve));
       const existing = rows.get(filter.key);
@@ -22,19 +22,19 @@ function lockModel() {
       }
       const row = { ...(existing || {}), ...data };
       rows.set(filter.key, row);
-      return { success: true, result: { ...row } };
+      return { ...row };
     },
-    async updateExisting(filter, data) {
+    async refresh(filter, data) {
       const row = rows.get(filter.key);
-      if (!row || row.clientId !== filter.clientId) return { success: true, result: null };
+      if (!row || row.clientId !== filter.clientId) return null;
       Object.assign(row, data);
-      return { success: true, result: { ...row } };
+      return { ...row };
     },
-    async delete(filter) {
+    async remove(filter) {
       const row = rows.get(filter.key);
       const hit = row && (filter.clientId === undefined || row.clientId === filter.clientId);
       if (hit) rows.delete(filter.key);
-      return { success: true, result: { deletedCount: hit ? 1 : 0 } };
+      return hit ? 1 : 0;
     },
   };
 }

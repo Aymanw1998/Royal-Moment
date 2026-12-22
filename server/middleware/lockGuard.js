@@ -108,7 +108,7 @@ const lazyLocks = () => {
   if (!defaultLocks) {
     const { createLocks } = require("../services/locks");
     defaultLocks = createLocks({
-      model: require("../Entities/Lock/Lock.model").LockModelDef,
+      model: require("../Entities/Lock/lock.model").LockModelDef,
       hub: require("../services/liveHub").liveHub,
     });
   }

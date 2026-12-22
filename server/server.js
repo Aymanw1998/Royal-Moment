@@ -133,7 +133,7 @@ function createApp() {
   app.get('/api/health', (req, res) => res.json({ ok: true, ts: Date.now() }));
   app.use('/api/auth', require('./Entities/Auth/auth.route'));
   app.use('/api/live', require('./Entities/Live/Live.route'));
-  app.use('/api/locks', require('./Entities/Lock/Lock.route'));
+  app.use('/api/locks', require('./Entities/Lock/lock.route'));
   app.use('/api/trash', require('./Entities/Trash/trash.route').mountTrash());
   app.use('/api/push', require('./Entities/Push/Push.route'));
   app.use('/api/users', require('./Entities/Users/users.route'));
@@ -159,7 +159,7 @@ function createApp() {
 // Each model creates its own indexes (api.js never does). A failure is logged
 // and the server goes on: the records still work without them.
 const INDEXES = [
-  ['Locks', () => require('./Entities/Lock/Lock.model').ensureLockIndexes()],
+  ['Locks', () => require('./Entities/Lock/lock.model').ensureLockIndexes()],
   ['LiveTicket', () => require('./Entities/Live/LiveTicket.model').ensureLiveTicketIndexes()],
   ['LiveEvent', () => require('./Entities/Live/LiveEvent.model').ensureLiveEventIndexes()],
   ['PushSubscriptions', () => require('./Entities/Push/PushSubscription.model').ensurePushSubscriptionIndexes()],

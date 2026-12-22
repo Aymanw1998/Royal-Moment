@@ -1,5 +1,5 @@
 // Item locks owned by a browser tab (clientId). One row per key in the Locks
-// collection; the unique index on `key` makes acquire atomic: the conditional
+// collection (Entities/Lock/lock.model.js); the unique index on `key` makes acquire atomic: the conditional
 // upsert matches only a free/expired row or the caller's own, so any other
 // holder makes MongoDB raise a duplicate-key error (E11000).
 const LOCK_TTL_MS = 120 * 1000;
@@ -17,11 +17,10 @@ const normalizeKey = (key) => String(key).split(":").map((part) => (OBJECT_ID.te
 function createLocks({ model, hub, now = () => Date.now() }) {
   const at = (ms) => new Date(ms);
   const announce = (stored) => { const { hallId, key } = splitKey(stored); hub.broadcastStaff("lock", { key }, hallId); };
-  const first = (res) => (res?.result || [])[0] || null;
 
   async function currentHolder(key) {
     key = normalizeKey(key);
-    const row = first(await model.get({ key }));
+    const row = await model.findByKey(key);
     return row ? { name: row.name } : null;
   }
 
@@ -29,12 +28,12 @@ function createLocks({ model, hub, now = () => Date.now() }) {
     key = normalizeKey(key);
     // Whether this tab already held the key (a refresh), so a one-shot caller
     // knows not to release a lock it did not create.
-    const prior = first(await model.get({ key }));
+    const prior = await model.findByKey(key);
     const created = !(prior && prior.clientId === owner.clientId && new Date(prior.expiresAt).getTime() >= now());
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const t = now();
       try {
-        const res = await model.acquire(
+        const lock = await model.acquire(
           { key, $or: [{ expiresAt: { $lt: at(t) } }, { clientId: owner.clientId }] },
           {
             key,
@@ -47,7 +46,7 @@ function createLocks({ model, hub, now = () => Date.now() }) {
           },
         );
         announce(key);
-        return { ok: true, lock: res.result, created };
+        return { ok: true, lock, created };
       } catch (error) {
         if (!isDuplicateKey(error)) throw error;
         const holder = await currentHolder(key);
@@ -61,30 +60,28 @@ function createLocks({ model, hub, now = () => Date.now() }) {
   async function heartbeat(key, clientId) {
     key = normalizeKey(key);
     const t = now();
-    const res = await model.updateExisting(
+    const row = await model.refresh(
       { key, clientId },
       { heartbeatAt: at(t), expiresAt: at(t + LOCK_TTL_MS) },
     );
-    return Boolean(res?.result);
+    return Boolean(row);
   }
 
   async function release(key, clientId) {
     key = normalizeKey(key);
-    const res = await model.delete({ key, clientId });
-    if (res?.result?.deletedCount > 0) announce(key);
+    if ((await model.remove({ key, clientId })) > 0) announce(key);
   }
 
   async function forceRelease(key) {
     key = normalizeKey(key);
-    const res = await model.delete({ key });
-    const removed = res?.result?.deletedCount > 0;
+    const removed = (await model.remove({ key })) > 0;
     if (removed) announce(key);
     return removed;
   }
 
   async function holderOf(key, clientId) {
     key = normalizeKey(key);
-    const row = first(await model.get({ key }));
+    const row = await model.findByKey(key);
     if (!row || new Date(row.expiresAt).getTime() < now() || row.clientId === clientId) return null;
     return { name: row.name };
   }

@@ -4,7 +4,7 @@ const test = require("node:test");
 const express = require("express");
 
 const { createLocks } = require("../services/locks");
-const { createLockRouter } = require("../Entities/Lock/Lock.route");
+const { createLockRouter } = require("../Entities/Lock/lock.route");
 const { lockModel } = require("./helpers/lockModel");
 
 const DANA = { id: "a".repeat(24), tz: "t-dana", name: "דנה כהן" };
@@ -245,7 +245,7 @@ test("routes: acquire says whether it created the lock or refreshed this tab's o
 });
 
 test("the Locks collection has a TTL index on expiresAt", () => {
-  const { LOCK_INDEXES } = require("../Entities/Lock/Lock.model");
+  const { LOCK_INDEXES } = require("../Entities/Lock/lock.model");
   const ttl = LOCK_INDEXES.find((index) => index.key.expiresAt === 1);
   assert.ok(ttl, "TTL index declared");
   assert.equal(ttl.options.expireAfterSeconds, 0);
