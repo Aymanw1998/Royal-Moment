@@ -1,5 +1,5 @@
 const express = require("express");
-const { createTrashController } = require("./Trash.controller");
+const { createTrashController } = require("./trash.controller");
 
 // The recycle bin of the hall in effect: any of its users (an employee too).
 function mountTrash(deps = {}) {

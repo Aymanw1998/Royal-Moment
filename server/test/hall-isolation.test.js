@@ -6,7 +6,6 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const http = require("node:http");
 const express = require("express");
-const { memoryApi } = require("./helpers/memoryApi");
 const { memorySlots } = require("./helpers/memoryBookings");
 const { requireHall } = require("../middleware/loadActor");
 const { BookingModelDef } = require("../Entities/Bookings/booking.model");
@@ -14,13 +13,13 @@ const { PaymentModelDef } = require("../Entities/Payments/payment.model");
 const { FoodItemModel } = require("../Entities/Catalog/catalog.model");
 const { SettingsModelDef } = require("../Entities/Settings/settings.model");
 const { useTestDb } = require("./helpers/testDb");
-const { createTrashModel } = require("../Entities/Trash/Trash.model");
+const { TrashModelDef } = require("../Entities/Trash/trash.model");
 const { createRecycleBin } = require("../services/recycleBin");
 const { mountBookings } = require("../Entities/Bookings/bookings.route");
 const { mountCatalog } = require("../Entities/Catalog/catalog.route");
 const { mountSettings } = require("../Entities/Settings/settings.route");
 const { mountDashboard } = require("../Entities/Dashboard/Dashboard.route");
-const { mountTrash } = require("../Entities/Trash/Trash.route");
+const { mountTrash } = require("../Entities/Trash/trash.route");
 
 const A = "a".repeat(24), B = "b".repeat(24);
 const NOW = new Date("2026-12-01T10:00:00Z");
@@ -38,7 +37,6 @@ async function startApp() {
   await FoodItemModel.ensureIndexes();
   await BookingModelDef.ensureIndexes();
   await PaymentModelDef.ensureIndexes();
-  const db = memoryApi({ unique: { bookings: [["bookingNumber"], ["hallId", "requestId"]], food_items: [["hallId", "descriptionKey"]], tables: [["hallId", "descriptionKey"]] } });
   const kinds = {};
   const alerted = [];
   const alerts = {
@@ -47,7 +45,7 @@ async function startApp() {
   };
   const deps = {
     protect: [(req, res, next) => { const p = PEOPLE[req.get("x-as")]; req.actor = p.actor; req.hallId = p.hallId; next(); }, requireHall],
-    bin: createRecycleBin({ model: createTrashModel(db), hooks: kinds, now: () => NOW }),
+    bin: createRecycleBin({ model: TrashModelDef, hooks: kinds, now: () => NOW }),
     register: (kind, hooks) => { kinds[kind] = hooks; },
     holderOf: async () => null,
     notify: () => {},

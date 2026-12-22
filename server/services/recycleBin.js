@@ -6,7 +6,7 @@
 // (registerTrashKind), from the module that owns that kind:
 //   restore(entry, req) -> { ok: true } | { ok: false, status, message }
 //   purge(entry)        -> { failed }  (parts that could not be removed; 0 = done)
-const { TrashModelDef, KEEP_DAYS } = require("../Entities/Trash/Trash.model");
+const { TrashModelDef, KEEP_DAYS } = require("../Entities/Trash/trash.model");
 const { logWithSource } = require("../middleware/logger");
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -33,18 +33,17 @@ function createRecycleBin({ model = TrashModelDef, hooks = TRASH_KINDS, now = ()
       deletedAt: now(),
       deletedBy: actor?.hidden ? { tz: "", name: "" } : { tz: String(actor?.tz || ""), name: actor?.name || "" }, // the root user: nobody named
     });
-    return String(created?.result?._id || "");
+    return String(created?._id || "");
   }
 
   // Undo of put() when the record's own delete did not happen.
   async function drop(id) {
-    if (id) await model.delete({ _id: id }).catch((err) => log("recycleBin.drop", err));
+    if (id) await model.remove(id).catch((err) => log("recycleBin.drop", err));
   }
 
   async function get(id) {
     try {
-      const found = await model.get({ _id: String(id) });
-      return found?.result?.[0] || null;
+      return await model.findById(String(id));
     } catch {
       return null; // a malformed id is "not found"
     }
@@ -52,22 +51,22 @@ function createRecycleBin({ model = TrashModelDef, hooks = TRASH_KINDS, now = ()
 
   async function list(kinds = kindsNow()) {
     if (!kinds.length) return [];
-    const found = await model.get({ kind: { $in: kinds } });
-    return (found?.result || [])
+    const found = await model.find({ kind: { $in: kinds } });
+    return found
       .filter((entry) => kinds.includes(entry.kind))
       .sort((a, b) => new Date(b.deletedAt) - new Date(a.deletedAt));
   }
 
   async function restore(entry, req) {
     const result = await hooksOf(entry.kind).restore(entry, req);
-    if (result?.ok) await model.delete({ _id: String(entry._id) });
+    if (result?.ok) await model.remove(entry._id);
     return result || { ok: false, status: 500 };
   }
 
   async function purge(entry) {
     const { failed = 0 } = (await hooksOf(entry.kind).purge(entry)) || {};
     if (failed > 0) return { ok: false, failed };
-    await model.delete({ _id: String(entry._id) });
+    await model.remove(entry._id);
     return { ok: true };
   }
 
@@ -75,9 +74,9 @@ function createRecycleBin({ model = TrashModelDef, hooks = TRASH_KINDS, now = ()
   // whose files cannot be removed now stays and is tried again tomorrow.
   async function purgeExpired() {
     const cutoff = new Date(now().getTime() - KEEP_DAYS * DAY_MS);
-    const found = await model.get({ deletedAt: { $lt: cutoff } });
+    const found = await model.find({ deletedAt: { $lt: cutoff } });
     let purged = 0;
-    for (const entry of found?.result || []) {
+    for (const entry of found) {
       if (!(new Date(entry.deletedAt) < cutoff)) continue;
       try {
         if ((await purge(entry)).ok) purged += 1;
@@ -90,7 +89,7 @@ function createRecycleBin({ model = TrashModelDef, hooks = TRASH_KINDS, now = ()
 
   const expiresAt = (entry) => new Date(new Date(entry.deletedAt).getTime() + KEEP_DAYS * DAY_MS);
 
-  // One hall's bin: its entries only, and new entries carry the hall (Trash.model forHall).
+  // One hall's bin: its entries only, and new entries carry the hall (trash.model forHall).
   const forHall = (hallId) => createRecycleBin({ model: model.forHall(hallId), hooks, now, log });
 
   return { put, drop, get, list, restore, purge, purgeExpired, expiresAt, forHall };

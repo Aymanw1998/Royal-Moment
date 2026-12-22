@@ -134,7 +134,7 @@ function createApp() {
   app.use('/api/auth', require('./Entities/Auth/auth.route'));
   app.use('/api/live', require('./Entities/Live/Live.route'));
   app.use('/api/locks', require('./Entities/Lock/Lock.route'));
-  app.use('/api/trash', require('./Entities/Trash/Trash.route').mountTrash());
+  app.use('/api/trash', require('./Entities/Trash/trash.route').mountTrash());
   app.use('/api/push', require('./Entities/Push/Push.route'));
   app.use('/api/users', require('./Entities/Users/users.route'));
   app.use('/api/settings', require('./Entities/Settings/settings.route').mountSettings());

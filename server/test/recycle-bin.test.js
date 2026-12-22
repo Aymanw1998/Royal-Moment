@@ -1,11 +1,11 @@
-// The recycle bin: a deleted record is kept 30 days, can be restored or
+// The recycle bin (its model: the same contract as trash.model): a deleted record is kept 30 days, can be restored or
 // deleted for good, then the daily job deletes it for good. Each kind of
 // record registers its own restore and purge steps.
 const assert = require("node:assert/strict");
 const test = require("node:test");
 
 const { createRecycleBin, KEEP_DAYS } = require("../services/recycleBin");
-const { createTrashController } = require("../Entities/Trash/Trash.controller");
+const { createTrashController } = require("../Entities/Trash/trash.controller");
 
 const DAY = 24 * 60 * 60 * 1000;
 const NOW = new Date("2026-11-16T10:00:00Z");
@@ -19,9 +19,10 @@ function memoryModel() {
     return String(row[key]) === String(want);
   });
   return {
-    async create(data) { const row = { _id: `t${next++}`, ...data }; rows.push(row); return { success: true, result: row }; },
-    async get(filter) { return { success: true, result: rows.filter((row) => matches(row, filter)) }; },
-    async delete(filter) { const before = rows.length; rows = rows.filter((row) => !matches(row, filter)); return { success: true, result: { deletedCount: before - rows.length } }; },
+    async create(data) { const row = { _id: `t${next++}`, ...data }; rows.push(row); return row; },
+    async find(filter) { return rows.filter((row) => matches(row, filter)); },
+    async findById(id) { return rows.find((row) => row._id === String(id)) || null; },
+    async remove(id) { const before = rows.length; rows = rows.filter((row) => row._id !== String(id)); return before > rows.length; },
     all: () => rows,
   };
 }
