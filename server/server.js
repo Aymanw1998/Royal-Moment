@@ -157,6 +157,18 @@ async function start() {
   const { UserModelDef, ensureUserIndexes } = require('./Entities/User/User.model');
   await ensureUserIndexes();
   await require('./services/systemAdmin').bootstrapSystemAdmin(UserModelDef);
+  // The data from before halls becomes the first hall's (once; then it does nothing).
+  {
+    const { migrateHalls, dropOldIndex } = require('./services/migrateHalls');
+    await migrateHalls({
+      halls: require('./Entities/Halls/Hall.model').HallModelDef, users: UserModelDef,
+      db: require('./Entities/api'), dropIndex: (collection, name) => dropOldIndex(collection, name),
+      log: ({ created, stamped, users }) => {
+        const moved = Object.values(stamped).reduce((a, b) => a + b, 0) + users;
+        if (created || moved) console.log(`Halls: ${created ? 'the first hall was made; ' : ''}${moved} records moved into it`);
+      },
+    });
+  }
   await require('./Entities/Bookings/Bookings.route').prepareBookings();
   const httpServer = http.createServer(createApp());
   const PORT = process.env.PORT || 5001;

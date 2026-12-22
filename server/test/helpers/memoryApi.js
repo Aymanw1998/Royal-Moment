@@ -56,6 +56,11 @@ function memoryApi({ unique = {} } = {}) {
       Object.assign(doc, clone(newData));
       return { success: true, result: clone(doc) };
     },
+    async updateMany({ collection, filter, newData }) {
+      const hit = docsOf(collection).filter((d) => matches(d, filter));
+      for (const d of hit) Object.assign(d, clone(newData));
+      return { success: true, result: { modifiedCount: hit.length } };
+    },
     async delete({ collection, filter }) {
       const docs = docsOf(collection);
       const i = docs.findIndex((d) => matches(d, filter));
