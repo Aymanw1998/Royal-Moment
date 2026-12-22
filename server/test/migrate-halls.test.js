@@ -3,12 +3,25 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { migrateHalls, HALL_COLLECTIONS, OLD_INDEXES } = require("../services/migrateHalls");
-const { memoryApi } = require("./helpers/memoryApi");
 const { memoryHalls } = require("./helpers/memoryHalls");
 const { memoryUsers } = require("./helpers/memoryUsers");
 
+// Records by collection, and the stamp the move uses (stampHall in memory).
+function records() {
+  const collections = new Map();
+  return {
+    collections,
+    async create({ collection, data }) { collections.set(collection, [...(collections.get(collection) || []), { ...data }]); },
+    async stamp(collection, hallId) {
+      const rows = (collections.get(collection) || []).filter((doc) => !("hallId" in doc));
+      for (const doc of rows) doc.hallId = hallId;
+      return rows.length;
+    },
+  };
+}
+
 test("the first hall gets every record from before halls, once", async () => {
-  const db = memoryApi();
+  const db = records();
   await db.create({ collection: "bookings", data: { bookingNumber: 1 } });
   await db.create({ collection: "bookings", data: { bookingNumber: 2 } });
   await db.create({ collection: "settings", data: { key: "business", hallPrice: 5000 } });
@@ -19,7 +32,7 @@ test("the first hall gets every record from before halls, once", async () => {
   const dropped = [];
   const dropIndex = async (collection, name) => { dropped.push(`${collection}.${name}`); };
 
-  const first = await migrateHalls({ halls, users, db, dropIndex });
+  const first = await migrateHalls({ halls, users, stamp: db.stamp, dropIndex });
   assert.equal(first.created, true);
   assert.deepEqual(halls.docs.map((h) => [h.name, h.active, h.legacyLogo]), [["ROYAL MOMENT", true, true]]);
   const hallId = first.hallId;
@@ -32,16 +45,16 @@ test("the first hall gets every record from before halls, once", async () => {
   assert.equal("hallId" in users.docs.find((u) => u._id === "r"), false, "root belongs to no hall");
   assert.deepEqual(dropped.sort(), OLD_INDEXES.map(([c, n]) => `${c}.${n}`).sort());
 
-  const again = await migrateHalls({ halls, users, db, dropIndex });
+  const again = await migrateHalls({ halls, users, stamp: db.stamp, dropIndex });
   assert.deepEqual([again.created, again.hallId, halls.docs.length], [false, hallId, 1]);
 });
 
 test("a database with halls already only stamps what has no hall yet, in the first hall", async () => {
-  const db = memoryApi();
+  const db = records();
   const halls = memoryHalls([{ _id: "a".repeat(24), name: "ראשון", createdAt: "2026-01-01" }, { _id: "b".repeat(24), name: "שני", createdAt: "2026-02-01" }]);
   await db.create({ collection: "payments", data: { amount: 1 } });
   await db.create({ collection: "payments", data: { amount: 2, hallId: "b".repeat(24) } });
-  const result = await migrateHalls({ halls, users: memoryUsers(), db, dropIndex: async () => {} });
+  const result = await migrateHalls({ halls, users: memoryUsers(), stamp: db.stamp, dropIndex: async () => {} });
   assert.deepEqual([result.created, result.hallId], [false, "a".repeat(24)]);
   assert.deepEqual(db.collections.get("payments").map((p) => p.hallId), ["a".repeat(24), "b".repeat(24)]);
 });

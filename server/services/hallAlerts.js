@@ -10,8 +10,6 @@
 const { computeBooking } = require("../../shared/bookingMath");
 const { israelNow, addDays } = require("../utils/israelTime");
 
-const LOG = { dbName: process.env.DB_NAME || "royal_moment", collection: "reminder_log" };
-const KEEP_DAYS = 60;
 const SEND_AT = "09:00";
 
 const money = (agorot) => {
@@ -23,7 +21,7 @@ const what = (b) => [b.event?.typeName, b.customer?.fullName, day(b.event?.date)
 const urlOf = (b) => `/bookings/${b.bookingNumber ?? b._id}`;
 const when = (days) => (days === 1 ? "מחר" : `בעוד ${days} ימים`);
 
-function createHallAlerts({ push, users, halls, bookings, payments, settings, db, now = () => new Date(),
+function createHallAlerts({ push, users, halls, bookings, payments, settings, reminders, now = () => new Date(),
   log = (...args) => require("../middleware/logger").logWithSource("HallAlerts", ...args) }) {
   async function send(hallId, exceptId, payload) {
     try {
@@ -37,15 +35,7 @@ function createHallAlerts({ push, users, halls, bookings, payments, settings, db
   }
 
   // true the first time a key is claimed (a unique index makes it once only).
-  async function claim(key) {
-    try {
-      await db.create({ ...LOG, data: { key, createdAt: now() } });
-      return true;
-    } catch (err) {
-      if (err?.code === 11000) return false;
-      throw err;
-    }
-  }
+  const claim = (key) => reminders.claim(key, now());
 
   async function runReminders() {
     const today = israelNow(now()).date;
@@ -95,18 +85,14 @@ function hallAlerts() {
       bookings: require("../Entities/Bookings/booking.model").BookingModelDef,
       payments: require("../Entities/Payments/payment.model").PaymentModelDef,
       settings: async (hallId) => normalizeSettings(await SettingsModelDef.forHall(hallId).get()).value,
-      db: require("../Entities/api"),
+      reminders: require("../Entities/System/system.model").ReminderLogModel,
     });
   }
   return instance;
 }
 
 async function startReminderJob() {
-  const { ensureIndexes, collectionOf } = require("../utils/ensureIndexes");
-  await ensureIndexes(collectionOf(LOG), [
-    { key: { key: 1 }, options: { unique: true } },
-    { key: { createdAt: 1 }, options: { expireAfterSeconds: KEEP_DAYS * 24 * 60 * 60 } },
-  ]);
+  await require("../Entities/System/system.model").ensureReminderIndexes();
   const run = () => hallAlerts().runReminders().catch((err) => require("../middleware/logger").logWithSource("HallAlerts", err));
   if (israelNow().time >= SEND_AT) run();
   require("node-cron").schedule("0 9 * * *", run, { timezone: "Asia/Jerusalem", noOverlap: true });

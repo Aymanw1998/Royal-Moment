@@ -1,7 +1,7 @@
 // Two halls, one server: a hall user sees and touches only their own hall,
 // even with the other hall's ids; root works in the hall it names, and in
-// none without one (409). The real routers and models run over an in-memory
-// data layer.
+// none without one (409). The real routers and models run on a real MongoDB
+// (test/helpers/testDb), each test file in its own throwaway database.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const http = require("node:http");

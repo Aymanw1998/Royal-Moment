@@ -3,7 +3,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createHallAlerts } = require("../services/hallAlerts");
-const { memoryApi } = require("./helpers/memoryApi");
 
 const A = "a".repeat(24), B = "b".repeat(24);
 const USERS = [
@@ -27,7 +26,7 @@ function setup({ rows = { [A]: [booking()], [B]: [booking({ _id: "k2", bookingNu
     bookings: { forHall: (h) => ({ list: async () => rows[h] || [] }) },
     payments: { forHall: (h) => ({ listActive: async () => pays[h] || [] }) },
     settings: (h) => ({ reminders: { daysBefore: reminderDays[h] || [] } }),
-    db: memoryApi({ unique: { reminder_log: [["key"]] } }),
+    reminders: (() => { const sent = new Set(); return { claim: async (key) => !sent.has(key) && Boolean(sent.add(key)) }; })(),
     now: () => new Date("2027-01-08T07:00:00Z"), // 09:00 in Israel, 7 days before the event
   });
   return { alerts, sent };

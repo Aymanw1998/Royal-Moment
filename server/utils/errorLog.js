@@ -2,11 +2,8 @@
 // Every answer of 500 or more is written here (utils/recentErrors.js), kept
 // 90 days; the summary shows the last 7 days grouped by error.
 // No user, no query string, no body: only where it failed and the message.
-const api = require("../Entities/api");
 const { logWithSource } = require("../middleware/logger");
 
-const dbName = process.env.DB_NAME || "royal_moment";
-const COLLECTION = "ErrorLog";
 const KEEP_DAYS = 90;
 const MAX_PER_HOUR = 300; // a storm of the same failure is counted, not stored row by row
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -18,8 +15,9 @@ const pathPattern = (path) => String(path || "")
   .join("/");
 
 function createErrorLog({
-  create = (data) => api.create({ dbName, collection: COLLECTION, data }),
-  read = (filter) => api.read({ dbName, collection: COLLECTION, filter }),
+  // create(row); since(date) -> the rows from that moment on.
+  create = (data) => require("../Entities/System/system.model").ErrorLogModel.create(data),
+  since: readSince = (from) => require("../Entities/System/system.model").ErrorLogModel.since(from),
   now = () => new Date(),
   log = logWithSource,
 } = {}) {
@@ -54,7 +52,7 @@ function createErrorLog({
   async function summary({ days = 7 } = {}) {
     const end = now();
     const since = new Date(end.getTime() - days * DAY_MS);
-    const rows = ((await read({ at: { $gte: since } }))?.result || []).filter((row) => new Date(row.at) >= since);
+    const rows = (await readSince(since) || []).filter((row) => new Date(row.at) >= since);
     const groups = new Map();
     const perDay = new Map();
     for (const row of rows) {
@@ -81,10 +79,6 @@ function createErrorLog({
 
 const errorLog = createErrorLog();
 
-const TTL_INDEX = { key: { at: 1 }, options: { expireAfterSeconds: KEEP_DAYS * DAY_MS / 1000 } };
-async function ensureErrorLogIndexes(collection) {
-  const target = collection || require("mongoose").connection.useDb(dbName, { useCache: true }).collection(COLLECTION);
-  await target.createIndex(TTL_INDEX.key, TTL_INDEX.options);
-}
+const { ERROR_LOG_TTL: TTL_INDEX, ensureErrorLogIndexes } = require("../Entities/System/system.model");
 
 module.exports = { createErrorLog, errorLog, ensureErrorLogIndexes, pathPattern, KEEP_DAYS, MAX_PER_HOUR, TTL_INDEX };

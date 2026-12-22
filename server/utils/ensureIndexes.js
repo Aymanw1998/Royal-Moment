@@ -1,4 +1,4 @@
-// api.js never creates indexes, so each model lists its own and server.js
+// The schemas never create indexes (autoIndex is off), so each model lists its own and server.js
 // creates them at startup. An index is { key, options? }; options go straight
 // to MongoDB (e.g. { unique: true } or a TTL: { expireAfterSeconds: 60 }).
 // An index that exists with other options (e.g. tz: unique, now unique only
@@ -29,7 +29,7 @@ async function ensureIndexes(collection, indexes) {
   }
 }
 
-// The raw MongoDB collection behind an api.js model definition.
+// The raw MongoDB collection of { dbName, collection } (for a collection with no model).
 function collectionOf(modelDef) {
   return require("mongoose").connection
     .useDb(modelDef.dbName, { useCache: true })

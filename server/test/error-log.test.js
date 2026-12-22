@@ -35,7 +35,7 @@ test("the summary covers 7 days, grouped by error, the most frequent first", asy
     { at: at(3), status: 502, action: "GET /api/item", message: "db down", code: "", source: "Item.getAll" },
     { at: at(9), status: 500, action: "GET /old", message: "old", code: "", source: "x" },
   ];
-  const log = createErrorLog({ read: async () => ({ result: rows }), now: () => NOW });
+  const log = createErrorLog({ since: async () => rows, now: () => NOW });
   const out = await log.summary();
   assert.equal(out.total, 3);
   assert.equal(out.groups.length, 2);

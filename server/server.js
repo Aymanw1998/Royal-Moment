@@ -156,7 +156,7 @@ function createApp() {
   return app;
 }
 
-// Each model creates its own indexes (api.js never does). A failure is logged
+// Each model creates its own indexes (the schemas never do: autoIndex is off). A failure is logged
 // and the server goes on: the records still work without them.
 const INDEXES = [
   ['Locks', () => require('./Entities/Lock/lock.model').ensureLockIndexes()],
@@ -180,7 +180,7 @@ async function start() {
     const { migrateHalls, dropOldIndex } = require('./services/migrateHalls');
     await migrateHalls({
       halls: require('./Entities/Halls/hall.model').HallModelDef, users: UserModelDef,
-      db: require('./Entities/api'), dropIndex: (collection, name) => dropOldIndex(collection, name),
+      dropIndex: (collection, name) => dropOldIndex(collection, name),
       log: ({ created, stamped, users }) => {
         const moved = Object.values(stamped).reduce((a, b) => a + b, 0) + users;
         if (created || moved) console.log(`Halls: ${created ? 'the first hall was made; ' : ''}${moved} records moved into it`);
