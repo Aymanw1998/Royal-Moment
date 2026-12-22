@@ -227,3 +227,11 @@ test("a signed event says how and on what date it was signed; no upload", async 
   expect(view.container.textContent).toContain("נחתם במסך בתאריך 20.12.2026");
 });
 
+test("a cancelled event: the document opens, but there is nothing to sign", async () => {
+  getBooking.mockResolvedValue(stored({ status: "cancelled" }));
+  await open("/bookings/346880");
+  await press("מסמך (לחתימת לקוח)");
+  expect(view.container.textContent).toContain("פתיחת PDF");
+  expect(byText(view.container, "חתימה")).toBeNull();
+  expect(view.container.textContent).toContain("האירוע בוטל, ולכן אין צורך בחתימה");
+});

@@ -12,7 +12,7 @@ const { logout } = require("../../WebServer/services/auth/fuctionsAuth");
 const { ask } = require("../Provides/confirmBus");
 const { setUnsavedChanges } = require("../../utils/unsavedChanges");
 const Layout = require("./Layout").default;
-const { formatToday } = require("../Header/Header");
+const { formatToday, formatShortToday } = require("../Header/Header");
 
 let view;
 const open = async (path = "/settings") => {
@@ -59,6 +59,9 @@ test("the top bar greets the user and shows today's date", async () => {
   const bar = q("header");
   expect(bar.textContent).toContain("שלום, דנה כהן");
   expect(bar.textContent).toContain(formatToday(new Date()));
+  const short = [...bar.querySelectorAll("span")].find((el) => el.textContent === formatShortToday(new Date()));
+  expect(short).toBeTruthy();
+  expect(short.getAttribute("aria-hidden")).toBeNull(); // phones show only it: a screen reader reads it too
 });
 
 test("formatToday: the Hebrew weekday, day, month name and year (as in the design)", () => {

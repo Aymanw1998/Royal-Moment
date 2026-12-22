@@ -80,6 +80,7 @@ export default function BookingDocument({ booking, run, busy, close, error, relo
   const [problem, setProblem] = useState(null);
   const [opening, setOpening] = useState(false);
   const sig = booking.signature;
+  const cancelled = booking.status === "cancelled";
   const openPdf = async () => {
     setProblem(null);
     setOpening(true);
@@ -101,12 +102,13 @@ export default function BookingDocument({ booking, run, busy, close, error, relo
   return <section className={s.card}>
     <h2>מסמך לחתימת הלקוח</h2>
     <p>{sig ? (sig.method === "manual" ? "נחתם ידנית בתאריך " : "נחתם במסך בתאריך ") + formatShortDate(sig.date)
+      : cancelled ? "האירוע בוטל, ולכן אין צורך בחתימה"
       : "טרם נחתם. אפשר להדפיס ולחתום בעט, לשלוח ללקוח את ה-PDF כדי שיחתום בתוכו, או לחתום כאן"}</p>
     {signing
       ? <SignForm busy={busy} cancel={() => setSigning(false)} save={(body) => run("post", "/signature", body)} />
       : <div className={s.actions}>
         <button type="button" className={s.primary} disabled={opening} onClick={openPdf}>{opening ? "מכין את המסמך…" : "פתיחת PDF"}</button>
-        <button type="button" className={s.secondary} onClick={() => setSigning(true)}>{sig ? "חתימה מחדש" : "חתימה"}</button>
+        {!cancelled && <button type="button" className={s.secondary} onClick={() => setSigning(true)}>{sig ? "חתימה מחדש" : "חתימה"}</button>}
         <button type="button" className={s.secondary} onClick={close}>סגירה</button>
       </div>}
     <Notice error={problem || error} reload={reload} />

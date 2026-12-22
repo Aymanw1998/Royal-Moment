@@ -187,7 +187,10 @@ function createBookingsRouter(deps) {
     try {
       pdf = await renderPdf({ html });
       // Not signed in the system yet: the customer can sign in the PDF itself.
-      if (!booking.signature) pdf = await addFields(pdf);
+      // If the fields cannot be added, the document still comes, to sign by pen.
+      if (!booking.signature) {
+        try { pdf = await addFields(pdf); } catch (err) { require("../../middleware/logger").logWithSource("Bookings.document fields", err); }
+      }
     } catch (err) {
       if (err.code === "PDF_UNAVAILABLE") refuse(503, "PDF_UNAVAILABLE", "לא ניתן להפיק PDF בשרת כרגע. פנו למי שמתחזק את המערכת");
       refuse(500, "PDF_FAILED", "הפקת המסמך נכשלה, נסו שוב");
@@ -199,6 +202,7 @@ function createBookingsRouter(deps) {
   // The customer signed: by hand on the printed document ("manual"), or on
   // screen ("screen", a PNG kept with the event), on a date (today or before).
   router.post("/:id/signature", write(async (req, res, current, rows) => {
+    if (current.status === "cancelled") refuse(409, "CANCELLED", "האירוע בוטל, ולכן אין צורך בחתימה");
     const { method, image, date } = req.body || {};
     if (!["manual", "screen"].includes(method)) invalid("method", "יש לבחור חתימה ידנית או ממוחשבת");
     if (method === "screen" && (typeof image !== "string" || !/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(image) || image.length > 90000)) {

@@ -146,3 +146,22 @@ test("no upload of a signed PDF", async () => {
     assert.equal(b.signedPdf, undefined);
   } finally { server.close(); }
 });
+
+test("document: when adding the fields fails, the PDF still comes, without them", async () => {
+  const { server, call, b } = await startApp({ renderPdf: async () => Buffer.from("%PDF plain"), addFields: async () => { throw new Error("broken"); } });
+  try {
+    const res = await call("GET", "/" + b.id + "/document");
+    assert.equal(res.status, 200);
+    assert.equal(res.body.toString(), "%PDF plain");
+  } finally { server.close(); }
+});
+
+test("signature: a cancelled event is not signed", async () => {
+  const { server, call, b } = await startApp({ renderPdf: async () => Buffer.from("%PDF") });
+  try {
+    assert.equal((await call("POST", "/" + b.id + "/cancel", { reason: "" })).status, 200);
+    const res = await call("POST", "/" + b.id + "/signature", { method: "manual", date: "2026-12-20" });
+    assert.equal(res.status, 409);
+    assert.match(res.body.message, /[א-ת]/);
+  } finally { server.close(); }
+});

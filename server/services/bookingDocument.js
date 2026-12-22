@@ -1,7 +1,9 @@
 // The event's document for the customer to sign (design ה, chosen by the
 // owner 2026-12-21): a table per subject, food and tables apart, the logo at
-// the top, and the customer's signature and date at the end. Signed on paper
-// (empty cells) or on screen (the saved signature and when). Every value is
+// the top, and the customer's signature and date at the end. Not signed in the
+// system: empty cells (and fields to sign in the PDF itself); signed by hand on
+// the printed copy: says so, with its date; signed on screen: the signature and
+// its date. Every value is
 // escaped; the page has no scripts and loads nothing but inline images and fonts.
 const fs = require("node:fs");
 const path = require("node:path");

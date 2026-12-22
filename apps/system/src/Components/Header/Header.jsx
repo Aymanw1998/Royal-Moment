@@ -43,7 +43,7 @@ export default function Header({ menuOpen = false, onOpenMenu }) {
       </button>
       <img src={logo} alt={t('common.appName')} className={styles.logo} />
       <span className={styles.date}><span className={styles.dateLong}>{formatToday(new Date())}</span>
-        <span className={styles.dateShort} aria-hidden="true">{formatShortToday(new Date())}</span></span>
+        <span className={styles.dateShort}>{formatShortToday(new Date())}</span></span>
       <AlertsBell />
       <span className={styles.user}>
         <span className={styles.greeting}>{name ? t('common.greeting', { name }) : t('common.appName')}</span>
