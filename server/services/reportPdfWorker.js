@@ -14,7 +14,8 @@ async function stop() { stopping = true; try { await browser?.close(); } catch {
 // (data-pin-spacer), down to the bottom margin (the body's data-bottom-mm);
 // the PDF then says where the link mark right after it (data-pin-mark) landed,
 // and only when that is off (a row pushed to a new page, say) is it printed
-// again, growing the spacer step by step from nothing. The mark's link is taken
+// again, growing the spacer step by step from nothing. A block that lands alone
+// on the last page takes the part marked data-pin-with along. The mark's link is taken
 // out of the PDF. The page's scripts stay off; the measuring is ours.
 const PIN_MARK = "https://royal-moment.invalid/pin";
 const MM = 96 / 25.4; // CSS px per mm
@@ -54,6 +55,14 @@ async function pinned(page, print, margins) {
   if (doc.getPageCount() > expectedPages || !mark.last || roomOf(mark) < -1) {
     spacer = 0;
     await setSpacer(0);
+    doc = await PDFDocument.load(await print());
+    mark = markOf(doc);
+  }
+  // Alone on the last page: nothing above it there but the margin.
+  const alone = mark && spacer === 0 && doc.getPageCount() > 1 && mark.last
+    && mark.p.getHeight() - margins.top * 72 / 25.4 - mark.y <= height * 72 / 96 + 4;
+  if (alone && await page.$("[data-pin-with]")) {
+    await page.$eval("[data-pin-with]", (el) => { el.style.breakBefore = "page"; });
     doc = await PDFDocument.load(await print());
     mark = markOf(doc);
   }
@@ -99,7 +108,7 @@ async function renderOne(html) {
     page.on("request", (request) => /^data:(image\/png|image\/jpeg|font\/woff2);base64,/.test(request.url()) ? request.continue() : request.abort());
     await page.setContent(html, { waitUntil: "load", timeout: 20000 });
     return await pinned(page, () => page.pdf({ format: "A4", printBackground: true, preferCSSPageSize: true, timeout: 60000,
-      displayHeaderFooter: true, headerTemplate: "<span></span>", footerTemplate: '<div style="width:100%;text-align:center;font-size:9px;color:#666"><span class="pageNumber"></span> / <span class="totalPages"></span></div>' }), margins);
+      displayHeaderFooter: true, headerTemplate: "<span></span>", footerTemplate: '<div style="width:100%;text-align:center;font-size:9px;color:#000"><span class="pageNumber"></span> / <span class="totalPages"></span></div>' }), margins);
   } finally { await page.close().catch(() => {}); }
 }
 

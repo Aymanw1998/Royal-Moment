@@ -58,3 +58,28 @@ test("a document that takes too long fails, and the stuck worker is replaced", a
   assert.notEqual(pidOf(next), pidOf(first));
   render.stop();
 });
+
+// With the real Chrome (skipped where there is none): a block pinned to the
+// bottom that would be alone on the last page takes the part before it along.
+test("the signature is never alone on the last page", async (t) => {
+  const { PDFDocument, PDFName } = require("pdf-lib");
+  const LINK = "https://example.invalid/with";
+  const html = (rows) => `<html><head><style>@page{size:A4;margin:14mm 12mm 16mm}body{margin:0}p{margin:0;height:40px}a{display:block}</style></head><body data-bottom-mm="16">
+${"<p>row</p>".repeat(rows)}<div data-pin-with><a href="${LINK}">with</a><p>last</p></div><div data-pin-spacer></div>
+<div data-pin-bottom style="height:80px">sign</div><a data-pin-mark href="https://royal-moment.invalid/pin">&#8203;</a></body></html>`;
+  const render = createPdfRenderer();
+  const pageOfLink = async (rows) => {
+    const doc = await PDFDocument.load(await render({ html: html(rows) }));
+    const pages = doc.getPages();
+    const at = pages.findIndex((p) => (p.node.Annots()?.asArray() || []).some((r) => doc.context.lookup(r).lookup(PDFName.of("A"))?.lookup(PDFName.of("URI"))?.decodeText() === LINK));
+    return [at + 1, pages.length];
+  };
+  try {
+    assert.deepEqual(await pageOfLink(3), [1, 1], "room for everything: one page");
+    assert.deepEqual(await pageOfLink(23), [2, 2], "only the signature did not fit: the part before it moves too");
+    assert.deepEqual(await pageOfLink(30), [2, 2], "already together");
+  } catch (err) {
+    if (err.code === "PDF_UNAVAILABLE") return t.skip("no Chrome here");
+    throw err;
+  } finally { render.stop(); }
+});

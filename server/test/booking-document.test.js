@@ -30,17 +30,18 @@ test("document: one table for everything (design A inside C): a gold heading row
   const html = documentHtml(booking(), PAYMENTS, { logo: PNG, now: NOW });
   const at = (s) => { const i = html.indexOf(s); assert.ok(i >= 0, s); return i; };
   const band = (t) => `<tr class="band"><td colspan="4">${t}</td></tr>`;
-  const order = [band("פרטי לקוח ואירוע"), band("אולם"), "מחיר אולם", band("תפריט אוכל"), "סה\"כ תפריט אוכל", band("סוגי שולחנות"), "סה\"כ סוגי שולחנות", band("סיכום מחיר"), band("תשלומים"), band("הערות"), "חתימת הלקוח"].map(at);
-  assert.equal(html.match(/<table/g).length, 2, "one table for everything, and the signature apart");
+  const order = [band("פרטי לקוח ואירוע"), band("תפריט אוכל"), "סה\"כ תפריט אוכל", band("סוגי שולחנות"), "סה\"כ סוגי שולחנות", band("סיכום מחיר"), "מחיר אולם", "סכום לפני הנחה", band("תשלומים"), band("הערות"), "חתימת הלקוח"].map(at);
+  assert.equal(html.match(/<table/g).length, 3, "the parts, the payments and notes (they may move with the signature), the signature");
+  assert.ok(html.includes("<table data-pin-with>\n" + band("תשלומים")));
   assert.ok(/<\/table>\s*<div data-pin-spacer><\/div>\s*<table class="sign" data-pin-bottom>[\s\S]*?<\/table>\s*<a class="pin" data-pin-mark href="https:\/\/royal-moment.invalid\/pin">/.test(html), "the signature and date: a table of their own, pinned to the bottom of the last page");
   assert.ok(html.includes('<body data-bottom-mm="16">'), "the bottom margin, for pinning");
   assert.ok(!html.includes("<caption"));
-  assert.ok(html.includes("סה\"כ אולם"));
+  assert.ok(!html.includes(band("אולם")) && !html.includes("סה\"כ אולם"), "the hall is one row of the price summary, not a part of its own");
   assert.deepEqual(order, [...order].sort((a, b) => a - b));
   assert.ok(html.includes(`<img class="logo" src="${PNG}"`));
   assert.ok(html.includes("משפחת &lt;b&gt;כהן&lt;/b&gt;"));
   assert.ok(!html.includes("<b>כהן"));
-  assert.ok(html.includes("45,000 ₪") && html.includes("3,000 ₪") && html.includes("63,000 ₪") && html.includes("58,000 ₪"));
+  assert.ok(html.includes("15,000 ₪") && html.includes("45,000 ₪") && html.includes("3,000 ₪") && html.includes("63,000 ₪") && html.includes("58,000 ₪"));
   assert.ok(html.includes("14.01.2027") && html.includes("ביט") && html.includes("מקדמה"));
   assert.ok(html.includes("אין להכניס אוכל מבחוץ"));
   assert.ok(html.includes("<th>תאריך</th><td>14.01.2027</td>"), "a cell for each");
@@ -203,4 +204,24 @@ test("the PDF's logo: the hall's own, else the system's - for every hall, not on
 test("the text is a little smaller than before: 11.5pt", () => {
   const { documentHtml } = require("../services/bookingDocument");
   assert.ok(/body\{[^}]*font-size:11\.5pt/.test(documentHtml({ bookingNumber: 1 }, [])));
+});
+
+test("the look: every text is pure black, the headings are bold", () => {
+  const html = documentHtml(booking(), PAYMENTS, { logo: PNG, now: NOW });
+  const css = html.replace(/@font-face\{[^}]*\}/g, "");
+  const colors = [...css.matchAll(/[;{]color:([^;}]+)/g)].map((m) => m[1]);
+  assert.deepEqual([...new Set(colors)].sort(), ["#000", "transparent"], "transparent: the marks only");
+  assert.ok(/font-weight:700;src/.test(html), "the bold font is inside the document");
+  for (const part of [/th\{[^}]*font-weight:700/, /\.band td\{[^}]*font-weight:700/, /h1\{[^}]*font-weight:700/]) assert.match(css, part);
+});
+
+test("the signature row: each heading beside its value, the date centred and bold", () => {
+  const row = (over) => /<table class="sign"[^>]*>([\s\S]*?)<\/table>/.exec(documentHtml(booking(over), PAYMENTS, { logo: PNG, now: NOW }))[1];
+  const signed = row({ signature: { method: "screen", image: PNG, signerName: "דנה", date: "2026-12-20", signedAt: "2026-12-21T16:42:00Z" } });
+  assert.match(signed, /<th>חתימת הלקוח<span class="by">נחתם במסך על ידי דנה<\/span><\/th><td><img class="signature"[^>]*><\/td><th>תאריך<\/th><td class="date">20\.12\.2026<\/td>/);
+  assert.match(row({ signature: { method: "manual", date: "2026-12-19", signedAt: "2026-12-21T16:42:00Z" } }), /<th>חתימת הלקוח<\/th><td>נחתם ידנית על מסמך מודפס<\/td><th>תאריך<\/th><td class="date">19\.12\.2026<\/td>/);
+  assert.match(row({}), /<th>חתימת הלקוח<\/th><td><a class="field"[^>]*>.*?<\/a><\/td><th>תאריך<\/th><td class="date"><\/td>/);
+  const css = documentHtml(booking(), PAYMENTS, { now: NOW });
+  assert.match(css, /\.sign td\{[^}]*text-align:center[^}]*vertical-align:middle/);
+  assert.match(css, /\.sign \.date\{[^}]*font-weight:700/);
 });

@@ -1,10 +1,12 @@
 // The event's document for the customer to sign: the logo at the top, then
-// everything in one table (design A inside C, chosen by the owner 2026-12-22; colours: style 2,
+// everything in one table, to the eye (design A inside C, chosen by the owner 2026-12-22; colours: style 2,
 // minimal - lines across only, a gold bar beside each part's heading):
-// a gold heading row per part, each list of items with its own total, and the
+// all text pure black, headings bold; a heading row with a gold bar per part,
+// each list of items with its own total, the hall's price a row of the summary, and the
 // signature and date in a table of their own, at the bottom of the last page
 // (the PDF worker sizes data-pin-spacer for that, down to the 16mm bottom
-// margin of @page; data-pin-mark is the link it finds the table's end by). Not signed in the
+// margin of @page; data-pin-mark is the link it finds the table's end by), never
+// alone there: the payments and notes (data-pin-with) move along. Not signed in the
 // system: empty cells (and fields to sign in the PDF itself); signed by hand on
 // the printed copy: says so, with its date; signed on screen: the signature and
 // its date. Every value is
@@ -34,7 +36,7 @@ let fonts;
 function fontFaces() {
   if (fonts !== undefined) return fonts;
   try {
-    fonts = [400, 500].flatMap((w) => ["hebrew", "latin"].map((s) => {
+    fonts = [400, 700].flatMap((w) => ["hebrew", "latin"].map((s) => {
       const data = fs.readFileSync(path.join(FONT_DIR, `heebo-${s}-${w}-normal.woff2`)).toString("base64");
       return `@font-face{font-family:Heebo;font-weight:${w};src:url(data:font/woff2;base64,${data}) format("woff2")}`;
     })).join("");
@@ -43,17 +45,17 @@ function fontFaces() {
 }
 
 const CSS = `@page{size:A4;margin:14mm 12mm 16mm}
-*{box-sizing:border-box}body{margin:0;font-family:Heebo,Arial,sans-serif;color:#302820;font-size:11.5pt;line-height:1.45;direction:rtl}
+*{box-sizing:border-box}body{margin:0;font-family:Heebo,Arial,sans-serif;color:#000;font-size:11.5pt;line-height:1.45;direction:rtl}
 .head{display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #D5B36D;padding-bottom:8px;margin-bottom:12px}
-.logo{height:72px}.head .hall{flex:1;margin:0 12px;font-size:11pt;color:#302820}.head .meta{text-align:left;color:#756B60;font-size:11pt}.head h1{margin:0;font-size:18pt;font-weight:500;color:#302820}
+.logo{height:72px}.head .hall{flex:1;margin:0 12px;font-size:11pt}.head .meta{text-align:left;font-size:11pt}.head h1{margin:0;font-size:18pt;font-weight:700}
 table{width:100%;border-collapse:collapse;table-layout:fixed}tr{break-inside:avoid}
-th,td{border:0;border-bottom:1px solid #EFE6D8;padding:5px 8px;text-align:right;font-weight:400;vertical-align:top;overflow-wrap:anywhere}
-th{background:#fff;color:#756B60;font-size:11pt}.band td{background:#FAF6EF;color:#302820;font-weight:500;border-bottom:0;border-right:4px solid #D5B36D;break-after:avoid}.sub td{color:#96702F;font-weight:500}
-.n{text-align:left;white-space:nowrap;direction:ltr}.v{direction:ltr;text-align:right}.total td{font-weight:500;font-size:14pt;border-top:2px solid #302820}.due{color:#96702F}
-.mut{color:#756B60}.notes{white-space:pre-wrap}.sign{table-layout:auto;margin-top:12px}.sign td{border:1px solid #E6D9C5}.sign td{height:64px;vertical-align:bottom;width:50%}
-.signature{max-height:60px;max-width:100%;display:block}
-.hand{font-weight:600}
-.field{display:block;color:transparent;text-decoration:none;height:48px}.blank{display:block;height:24px}.pin{display:block;height:1px;font-size:1px;line-height:1px;color:transparent;text-decoration:none}`;
+th,td{border:0;border-bottom:1px solid #EFE6D8;padding:4px 8px;text-align:right;font-weight:400;vertical-align:top;overflow-wrap:anywhere}
+th{background:#fff;font-weight:700;font-size:11pt}.band td{background:#FAF6EF;font-weight:700;border-bottom:0;border-right:4px solid #D5B36D;break-after:avoid}.sub td{font-weight:700}
+.n{text-align:left;white-space:nowrap;direction:ltr}.v{direction:ltr;text-align:right}.total td{font-weight:700;font-size:14pt;border-top:2px solid #000}
+.notes{white-space:pre-wrap}.sign{margin-top:12px}.sign th,.sign td{border:1px solid #E6D9C5;height:64px;vertical-align:middle}
+.sign td{text-align:center;vertical-align:middle}.sign .date{font-weight:700;font-size:14pt}.by{display:block;font-weight:400;font-size:10pt}
+.signature{max-height:60px;max-width:100%;display:block;margin:0 auto}
+.field{display:block;color:transparent;text-decoration:none;height:56px}.pin{display:block;height:1px;font-size:1px;line-height:1px;color:transparent;text-decoration:none}`;
 
 // Every row has 4 columns; a part starts with a gold heading row.
 const band = (title) => `<tr class="band"><td colspan="4">${title}</td></tr>`;
@@ -69,7 +71,7 @@ function lineRows(title, lines) {
 function hallBlock(hall) {
   if (!hall?.name) return "";
   const details = [hall.address, hall.phone, hall.businessNumber ? `ע.מ. ${hall.businessNumber}` : ""].filter(Boolean).map(esc).join(" · ");
-  return `<div class="hall"><strong>${esc(hall.name)}</strong>${details ? `<br><span class="mut">${details}</span>` : ""}</div>`;
+  return `<div class="hall"><strong>${esc(hall.name)}</strong>${details ? `<br>${details}` : ""}</div>`;
 }
 
 // booking: as stored; payments: its payments; logo: a data: URL (png or jpeg);
@@ -87,11 +89,11 @@ function documentHtml(booking, payments = [], { logo = "", now = new Date(), hal
   // Signed in the system: on screen (the image) or by hand on paper, with its date.
   const sig = b.signature?.signedAt ? b.signature : null;
   const signed = sig ? (sig.date ? day(sig.date) : israel(sig.signedAt).date) : null;
-  const signCell = sig?.image && sig.method !== "manual"
-    ? `<img class="signature" src="${esc(sig.image)}" alt=""><span class="mut">חתימת הלקוח (נחתם במסך${sig.signerName ? " על ידי " + esc(sig.signerName) : ""})</span>`
-    : sig ? `<span class="hand">נחתם ידנית על מסמך מודפס</span><br><span class="mut">חתימת הלקוח</span>`
-    : `<a class="field" href="${SIGNATURE_MARK}">&#8203;</a><span class="mut">חתימת הלקוח</span>`;
-  const dateCell = signed ? `${signed}<br><span class="mut">תאריך</span>` : `<span class="blank"></span><span class="mut">תאריך</span>`; // empty: to fill by pen
+  const onScreen = Boolean(sig?.image) && sig.method !== "manual";
+  const by = onScreen ? `<span class="by">נחתם במסך${sig.signerName ? " על ידי " + esc(sig.signerName) : ""}</span>` : "";
+  const signCell = onScreen ? `<img class="signature" src="${esc(sig.image)}" alt="">`
+    : sig ? "נחתם ידנית על מסמך מודפס"
+    : `<a class="field" href="${SIGNATURE_MARK}">&#8203;</a>`;
   return `<!DOCTYPE html><html lang="he" dir="rtl"><head><meta charset="utf-8"><title>אירוע ${esc(b.bookingNumber)}</title>
 <style>${fontFaces()}${CSS}</style></head><body data-bottom-mm="16">
 <div class="head">${logo ? `<img class="logo" src="${esc(logo)}" alt="${esc(hall?.name || "")}">` : ""}${hallBlock(hall)}
@@ -101,21 +103,23 @@ ${band("פרטי לקוח ואירוע")}
 <tr><th>לקוח</th><td>${esc(c.fullName)}</td><th>טלפון</th><td class="v">${esc(phones)}</td></tr>
 <tr><th>סוג אירוע</th><td>${esc(e.typeName)}</td><th>תאריך</th><td>${day(e.date)}</td></tr>
 <tr><th>שעת התחלה</th><td class="v">${esc(e.startTime)}</td><th>שעת סיום</th><td class="v">${esc(e.endTime)}</td></tr>
-${band("אולם")}<tr><td colspan="3">מחיר אולם</td><td class="n">${money(s.hallTotal)}</td></tr>
-<tr class="sub"><td colspan="3">סה"כ אולם</td><td class="n">${money(s.hallTotal)}</td></tr>
 ${lineRows("תפריט אוכל", lines.foodItems)}${lineRows("סוגי שולחנות", lines.tables)}${lineRows("תוספות", lines.extras)}
 ${band("סיכום מחיר")}
+<tr><td colspan="3">מחיר אולם</td><td class="n">${money(s.hallTotal)}</td></tr>
 <tr><td colspan="3">סכום לפני הנחה</td><td class="n">${money(s.subtotal)}</td></tr>${discount}
 <tr><td colspan="3">${vat}</td><td class="n">${money(s.vat)}</td></tr>
 <tr class="total"><td colspan="3">סה"כ לתשלום</td><td class="n">${money(s.total)}</td></tr>
+</table>
+<table data-pin-with>
 ${band("תשלומים")}<tr><th>סוג ואמצעי</th><th>תאריך</th><th>אסמכתא</th><th class="n">סכום</th></tr>
-${paid || `<tr><td colspan="4" class="mut">טרם נרשמו תשלומים</td></tr>`}
+${paid || `<tr><td colspan="4">טרם נרשמו תשלומים</td></tr>`}
 <tr><td colspan="3">שולם</td><td class="n">${money(s.paidNet)}</td></tr>
-<tr class="total"><td colspan="3">יתרה לתשלום</td><td class="n due">${money(s.balance)}</td></tr>
+<tr class="total"><td colspan="3">יתרה לתשלום</td><td class="n">${money(s.balance)}</td></tr>
 ${band("הערות")}<tr><td colspan="4" class="notes">${esc(b.terms?.notes?.trim()) || "אין"}</td></tr>
 </table>
 <div data-pin-spacer></div>
-<table class="sign" data-pin-bottom><tr><td>${signCell}</td><td>${dateCell}</td></tr></table>
+<table class="sign" data-pin-bottom><colgroup><col style="width:24%"><col style="width:40%"><col style="width:12%"><col style="width:24%"></colgroup>
+<tr><th>חתימת הלקוח${by}</th><td>${signCell}</td><th>תאריך</th><td class="date">${signed || ""}</td></tr></table>
 <a class="pin" data-pin-mark href="https://royal-moment.invalid/pin">&#8203;</a>
 </body></html>`;
 }
