@@ -7,6 +7,7 @@ const { checkVersion, editorStamp, lockedAnswer, nextStamp, staleAnswer } = requ
 const { logWithSource } = require("../../middleware/logger");
 const { normalizeBooking, canTransition, lockedView, daysOf, neighbourDays, overlaps, hasEnded,
   withTotals, withPayments, TAKES_TIME, isDate, signedView, toClient } = require("../../services/bookings");
+const { phoneMatches } = require("../../utils/phone");
 const { israelNow } = require("../../utils/israelTime");
 const { addSignatureFields } = require("../../services/signatureFields");
 const { documentHtml, logoDataUrl } = require("../../services/bookingDocument");
@@ -71,7 +72,7 @@ function pageOf(rows, query, now, view) {
     if ((from && b.event.date < from) || (to && b.event.date > to)) return false;
     const { fullName, phone, phone2 } = b.customer;
     return !term || [fullName, b.bookingNumber, b.event.typeName].some((s) => String(s || "").toLowerCase().includes(term))
-      || [phone, phone2].some((s) => s && s.includes(term.replace(/[\s-]/g, "")));
+      || [phone, phone2].some((s) => phoneMatches(s, term));
   });
   const key = (b) => sort.endsWith("number") ? String(b.bookingNumber) : b.event.date + b.event.startTime;
   items.sort((a, b) => (key(a).localeCompare(key(b)) || a.bookingNumber - b.bookingNumber) * (sort.startsWith("-") ? -1 : 1));

@@ -4,6 +4,7 @@ import { getBooking, saveBooking } from "../../WebServer/services/bookings";
 import { catalogApi } from "../../WebServer/services/catalog";
 import { getSettings } from "../../WebServer/services/settings";
 import { confirmLeave, setUnsavedChanges } from "../../utils/unsavedChanges";
+import { showPhone } from "../../utils/phone";
 import { formatMoney, moneyInput, parseMoney } from "../../utils/money";
 import { moneyShown } from "../../utils/moneyShown";
 import { computeBooking } from "../../shared/bookingMath";
@@ -36,7 +37,7 @@ function startForm(booking, config, date) {
   // A booking stored without some parts (older records) opens with empty ones.
   const { customer = {}, event = {}, terms = {} } = data;
   const pricing = data.pricing || fresh;
-  const value = { customer, event, terms, pricing: { ...pricing, hallPrice: moneyInput(pricing.hallPrice || 0),
+  const value = { customer: { ...customer, phone: showPhone(customer.phone), phone2: showPhone(customer.phone2) }, event, terms, pricing: { ...pricing, hallPrice: moneyInput(pricing.hallPrice || 0),
     discountValue: pricing.discountType === "percent" ? pricing.discountValue : moneyInput(pricing.discountValue) } };
   for (const k of kinds) value[k] = (data[k] || []).map((l) => ({ ...l, unitPrice: moneyInput(l.unitPrice) }));
   return value;

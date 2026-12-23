@@ -1,6 +1,7 @@
 // Bookings (spec §7 stage 4): input rules, overlap, status rules, the
 // computed fields, and the job that completes finished events.
 const { computeBooking, paidOf, paymentStatusOf, DISCOUNT_TYPES } = require("../../shared/bookingMath");
+const { israeliPhone, showPhone } = require("../utils/phone");
 const { israelNow, addDays, eventStart, eventEnd, stamp } = require("../utils/israelTime");
 
 // "pending" is no longer a status: old ones still hold their time until the
@@ -29,19 +30,13 @@ function text(field, value, { max = MAX_SHORT, label, required = false } = {}) {
   return flat;
 }
 
-// A customer's phone: an Israeli number - a mobile (05X), 07X or a landline
-// (02/03/04/08/09) - written any usual way ("050-123-4567", "+972 4 812 3456",
-// "00972..."); stored as its local digits.
-const DIRECTION_MARKS = /[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+// A customer's phone: any Israeli number, stored as +972... (utils/phone).
 function phone(field, value, { required, label }) {
-  const text = String(value ?? "").replace(DIRECTION_MARKS, "").trim();
+  const text = String(value ?? "").trim();
   if (!text) { if (required) throw new Invalid(field, `יש להזין ${label}`); return ""; }
-  let digits = /[^\d\s().+-]/.test(text) ? "" : text.replace(/\D/g, "");
-  if (digits.startsWith("00972")) digits = digits.slice(2);
-  if (digits.startsWith("9720")) digits = digits.slice(3);
-  else if (digits.startsWith("972")) digits = `0${digits.slice(3)}`;
-  if (!/^(05\d{8}|07\d{8}|0[23489]\d{7})$/.test(digits)) throw new Invalid(field, `${label} לא תקין, למשל 050-1234567 או 04-1234567`);
-  return digits;
+  const stored = israeliPhone(text);
+  if (!stored) throw new Invalid(field, `${label} לא תקין, למשל 050-123-4567 או 04-123-4567`);
+  return stored;
 }
 
 const isDate = (v) => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && Number.isFinite(Date.parse(v)) && new Date(v).toISOString().slice(0, 10) === v;
@@ -165,7 +160,7 @@ function canTransition(from, to) {
 // Changing these is refused once a booking is completed or cancelled.
 // What the customer signs: when it changes, an on-screen signature no longer stands.
 const signedView = (b) => JSON.stringify([
-  [b.customer?.fullName, b.customer?.phone, b.customer?.phone2 || ""],
+  [b.customer?.fullName, showPhone(b.customer?.phone), showPhone(b.customer?.phone2)],
   [b.event?.typeName, b.event?.date, b.event?.startTime, b.event?.endTime],
   LINE_KINDS.map((k) => (b[k] || []).map((l) => [l.description, l.quantity, l.unitPrice])),
   [b.pricing?.hallPrice || 0, b.pricing?.discountType, b.pricing?.discountValue || 0, b.pricing?.vatIncluded, b.pricing?.vatRate],

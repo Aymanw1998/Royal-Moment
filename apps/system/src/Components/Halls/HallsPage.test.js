@@ -152,7 +152,7 @@ test("a new hall: a wrong ID number or phone of the manager is caught before sen
   await typeInto(q("#manager-password"), "Strong-Pass-1");
   await click(byText(view.container, "יצירת האולם"));
   await settle();
-  expect(q("#manager-phone-error").textContent).toBe("יש להזין מספר נייד ישראלי, למשל 050-1234567");
+  expect(q("#manager-phone-error").textContent).toBe("יש להזין מספר נייד ישראלי, למשל 050-123-4567");
   expect(q("#manager-tz-error").textContent).toBe("מספר תעודת הזהות אינו תקין");
   expect(createHall).not.toHaveBeenCalled();
 });

@@ -544,7 +544,7 @@ test("a date or start time that has passed is refused, also for a draft; an old 
 
 test("the customer's phones: Israeli numbers only - a mobile, 07X or a landline, written any usual way", () => {
   const withPhone = (phone, phone2) => normalizeBooking({ customer: { fullName: "דנה", phone, ...(phone2 !== undefined ? { phone2 } : {}) }, event: { date: "2026-12-24", startTime: "19:00", endTime: "23:00" } }, { draft: true, settings: SETTINGS });
-  for (const [given, stored] of [["050-123-4567", "0501234567"], ["+972 4 812 3456", "048123456"], ["00972-77-1234567", "0771234567"], ["\u200e02-6234567", "026234567"]]) {
+  for (const [given, stored] of [["050-123-4567", "+972501234567"], ["+972 4 812 3456", "+97248123456"], ["00972-77-1234567", "+972771234567"], ["\u200e02-6234567", "+97226234567"]]) {
     const r = withPhone(given);
     assert.equal(r.ok, true, given);
     assert.equal(r.value.customer.phone, stored, given);
@@ -553,8 +553,18 @@ test("the customer's phones: Israeli numbers only - a mobile, 07X or a landline,
     const r = withPhone(bad);
     assert.equal(r.ok, false, bad);
     assert.equal(r.field, "customer.phone");
-    assert.equal(r.message, "מספר טלפון לא תקין, למשל 050-1234567 או 04-1234567");
+    assert.equal(r.message, "מספר טלפון לא תקין, למשל 050-123-4567 או 04-123-4567");
   }
   assert.equal(withPhone("0501234567", "1").field, "customer.phone2");
   assert.equal(withPhone("0501234567", "").ok, true, "the second phone may stay empty");
+});
+
+test("a booking is found by its phone in any form; an old local number and its +972 are the same to a signature", () => {
+  const { signedView } = require("../services/bookings");
+  const of = (phone) => signedView({ customer: { fullName: "דנה", phone } });
+  assert.equal(of("0501234567"), of("+972501234567"));
+  assert.notEqual(of("0501234567"), of("+972501234568"));
+  const { phoneMatches } = require("../utils/phone");
+  for (const term of ["0501234567", "050-123-4567", "050-1234567", "+972 50 123", "972501", "1234"]) assert.equal(phoneMatches("+972501234567", term), true, term);
+  for (const term of ["", "-", "0509", "דנה"]) assert.equal(phoneMatches("+972501234567", term), false, term);
 });

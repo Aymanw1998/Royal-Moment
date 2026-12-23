@@ -48,11 +48,11 @@ test("signed out → 401", async (t) => {
 test("profile: the user edits their own details; the ID is never changed; bad or taken values are refused", async (t) => {
   if (!app.available(t)) return;
   const dana = await signedIn({ tz: "123456782" });
-  await signedIn({ phone: "0529999999", tz: "000000018", firstName: "אחר", email: "other@example.com" });
+  await signedIn({ phone: "+972529999999", tz: "000000018", firstName: "אחר", email: "other@example.com" });
   const res = await app.call("PUT", "/api/me/profile", { as: dana, body: { tz: "000000026", firstName: " דנה  ", lastName: "לוי", phone: "050-765-4321", email: "Dana@Example.com",
     birth_date: "1990-05-01", gender: "נקבה", city: "חיפה", street: "הרצל 1", active: false } });
   assert.equal(res.status, 200);
-  assert.deepEqual(res.body.user, { tz: "123456782", firstName: "דנה", lastName: "לוי", phone: "0507654321", email: "dana@example.com",
+  assert.deepEqual(res.body.user, { tz: "123456782", firstName: "דנה", lastName: "לוי", phone: "+972507654321", email: "dana@example.com",
     birth_date: "1990-05-01", gender: "נקבה", city: "חיפה", street: "הרצל 1" });
   const now = await stored(dana._id);
   assert.equal(now.tz, "123456782", "the ID stays");

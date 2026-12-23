@@ -26,7 +26,7 @@ test("concurrent starts create one system admin and leave legacy users alone", a
   assert.equal(admin.tz, env.SYSTEM_ADMIN_TZ);
   assert.equal(admin.city, "Ramla");
   assert.equal(admin.gender, "ذكر");
-  assert.equal(admin.phone, "0501234567");
+  assert.equal(admin.phone, "+972501234567");
   assert.ok(await bcrypt.compare(env.SYSTEM_ADMIN_PASSWORD, admin.password));
   await User.updateOne({ _id: admin._id }, { $set: { active: false, password: "changed", tz: "123456782" } });
   assert.equal(await bootstrapSystemAdmin(users, env), false);

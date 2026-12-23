@@ -11,6 +11,8 @@ import box from "./HallLogo.module.css";
 import systemLogo from "../../images/logo.png";
 import { phoneError, textError } from "../../utils/fieldChecks";
 import useFormErrors from "../../utils/useFormErrors";
+import { showPhone } from "../../utils/phone";
+import { PhoneInput } from "../UI/TidyInput";
 import FieldError from "../UI/FieldError";
 import RequiredMark from "../UI/RequiredMark";
 
@@ -20,7 +22,7 @@ const FIELDS = [
   { name: "phone", type: "tel", ltr: true, autoComplete: "tel", optional: true },
   { name: "businessNumber", ltr: true, inputMode: "numeric", maxLength: 9, optional: true },
 ];
-const pick = (hall) => Object.fromEntries(FIELDS.map(({ name }) => [name, String(hall?.[name] || "")]));
+const pick = (hall) => Object.fromEntries(FIELDS.map(({ name }) => [name, name === "phone" ? showPhone(hall?.phone) : String(hall?.[name] || "")]));
 // The hall changed (its name or logo): the top bar reads it again.
 const announce = () => { try { window.dispatchEvent(new Event("hall-details")); } catch { /* no window */ } };
 
@@ -128,16 +130,19 @@ export default function HallDetails({ onDirty = () => {} }) {
     <div>
       <form onSubmit={submit} noValidate>
         <div className={styles.fields}>
-          {FIELDS.map((f) => (
+          {FIELDS.map((f) => {
+            const Input = f.type === "tel" ? PhoneInput : "input";
+            return (
             <div key={f.name} className={styles.field}>
               <label htmlFor={`hall-${f.name}`}>{t(`settings.hall.fields.${f.name}`)}{f.optional ? ` (${t("common.optional")})` : <RequiredMark />}</label>
-              <input id={`hall-${f.name}`} type={f.type || "text"} dir={f.ltr ? "ltr" : undefined}
+              <Input id={`hall-${f.name}`} type={f.type || "text"} dir={f.ltr ? "ltr" : undefined}
                 inputMode={f.inputMode} autoComplete={f.autoComplete} maxLength={f.maxLength} aria-required={!f.optional || undefined}
                 value={values[f.name]} {...form.field(f.name, `hall-${f.name}`)}
                 onChange={(e) => { form.touch(f.name); setValues((v) => ({ ...v, [f.name]: e.target.value })); }} />
               <FieldError id={`hall-${f.name}`}>{form.errors[f.name]}</FieldError>
             </div>
-          ))}
+            );
+          })}
         </div>
         {error && <p role="alert" className={styles.alert}>{error}</p>}
         {notice && <p className={styles.notice} role="status">{notice}</p>}

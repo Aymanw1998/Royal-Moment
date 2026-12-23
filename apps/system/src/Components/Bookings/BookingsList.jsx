@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { listBookings } from "../../WebServer/services/bookings";
 import useLiveRefresh from "../../locks/useLiveRefresh";
 import { formatShortDate } from "../../utils/dates";
+import { showPhone } from "../../utils/phone";
 import { formatMoney } from "../../utils/money";
 import { moneyShown } from "../../utils/moneyShown";
 import { Field, Notice, statuses, paid } from "./BookingParts";
@@ -82,7 +83,7 @@ export default function BookingsList() {
           const link = bookingPath(b);
           const cells = [
             <Link className={table.idLink} to={link}>{b.bookingNumber}</Link>,
-            <span><span className={table.strong}>{b.customer.fullName}</span><span className={`${table.sub} ${table.ltr}`}>{b.customer.phone}</span></span>,
+            <span><span className={table.strong}>{b.customer.fullName}</span><span className={`${table.sub} ${table.ltr}`}>{showPhone(b.customer.phone)}</span></span>,
             b.event.date
               ? <span className={table.nowrap}>{formatShortDate(b.event.date)}<span className={table.sub}><bdi>{b.event.startTime}–{b.event.endTime}</bdi></span></span>
               : <span className={table.muted}>טרם נקבע</span>,

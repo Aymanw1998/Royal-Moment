@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { formatMoney } from "../../utils/money";
 import { formatShortDate } from "../../utils/dates";
 import { bookingPath } from "../../utils/bookingPath";
+import { PhoneInput } from "../UI/TidyInput";
 import FieldError from "../UI/FieldError";
 import RequiredMark from "../UI/RequiredMark";
 import s from "./Bookings.module.css";
@@ -27,7 +28,7 @@ export function Field({ label, options, multiline, error, required, ...props }) 
   if (required) props["aria-required"] = true;
   return <label className={s.field}><span>{label}{required && <RequiredMark />}</span>
     {options ? <select {...props}>{Object.entries(options).map(([key, text]) => <option key={key} value={key}>{text}</option>)}</select>
-      : multiline ? <textarea rows={3} {...props} /> : <input {...props} />}
+      : multiline ? <textarea rows={3} {...props} /> : props.type === "tel" ? <PhoneInput {...props} /> : <input {...props} />}
     <FieldError id={props.name}>{error}</FieldError>
   </label>;
 }

@@ -12,7 +12,7 @@ const hub = require("../services/liveHub");
 
 const ID = (n) => String(n).repeat(24);
 const hash = bcrypt.hashSync("Old-Password-1", 4);
-const row = (n, extra = {}) => ({ _id: ID(n), phone: `05${String(n).repeat(8)}`, firstName: `שם${n}`, lastName: "כהן", email: "", password: hash, active: true, credentialVersion: 0, refreshHashes: ["h"], ...extra });
+const row = (n, extra = {}) => ({ _id: ID(n), phone: `+9725${String(n).repeat(8)}`, firstName: `שם${n}`, lastName: "כהן", email: "", password: hash, active: true, credentialVersion: 0, refreshHashes: ["h"], ...extra });
 const NEW_USER = { tz: "000000018", firstName: "יוסי", lastName: "לוי", phone: "052-765-4321", password: "Strong-Pass-1" };
 
 // The rows are stored as users of a new hall (root rows: of none); each test
@@ -78,10 +78,10 @@ test("create: an active user with a bcrypt password; the phone is normalized", a
   try {
     const res = await call("POST", "", { body: NEW_USER });
     assert.equal(res.status, 201);
-    assert.equal(res.body.user.phone, "0527654321");
+    assert.equal(res.body.user.phone, "+972527654321");
     assert.equal(res.body.user.active, true);
     assert.equal("password" in res.body.user, false);
-    const saved = await UserModelDef.findOne({ phone: "0527654321" });
+    const saved = await UserModelDef.findOne({ phone: "+972527654321" });
     assert.equal(await bcrypt.compare(NEW_USER.password, saved.password), true);
     assert.equal(saved.tz, NEW_USER.tz);
     assert.deepEqual(changes, [["user", res.body.user.id]]);
@@ -94,7 +94,7 @@ test("create: missing or bad fields → 400 with the field and a Hebrew message"
   try {
     const cases = [
       [{ tz: "" }, "tz"], [{ tz: undefined }, "tz"], [{ birth_date: "1999-02-29" }, "birth_date"], [{ phone: "123" }, "phone"],
-      [{ tz: "123456789" }, "tz"], [{ email: "x@" }, "email"], [{ password: "short" }, "password"], [{ firstName: "א".repeat(61) }, "firstName"],
+      [{ tz: "123456789" }, "tz"], [{ tz: "000000000" }, "tz"], [{ email: "x@" }, "email"], [{ password: "short" }, "password"], [{ firstName: "א".repeat(61) }, "firstName"],
       [{ firstName: " " }, "firstName"], [{ firstName: undefined }, "firstName"], [{ lastName: "" }, "lastName"], [{ lastName: undefined }, "lastName"],
     ];
     for (const [patch, field] of cases) {
@@ -129,7 +129,7 @@ test("edit: name, phone, ID number and email change; cannot remove the ID number
   try {
     const res = await call("PUT", `/${ID(2)}`, { body: { firstName: " רונית ", phone: "054-111-2222", tz: "000000018", email: "R@Example.com" } });
     assert.equal(res.status, 200);
-    assert.deepEqual([res.body.user.firstName, res.body.user.phone, res.body.user.tz, res.body.user.email], ["רונית", "0541112222", "000000018", "r@example.com"]);
+    assert.deepEqual([res.body.user.firstName, res.body.user.phone, res.body.user.tz, res.body.user.email], ["רונית", "+972541112222", "000000018", "r@example.com"]);
     const saved = (await doc(2));
     assert.equal(saved.tz, "000000018");
     assert.equal((await call("PUT", "/" + ID(2), { body: { tz: "" } })).status, 400);

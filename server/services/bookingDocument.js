@@ -14,6 +14,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { computeBooking } = require("../../shared/bookingMath");
+const { showPhone } = require("../utils/phone");
 const { SIGNATURE_MARK } = require("./signatureFields");
 
 const TYPES = { deposit: "מקדמה", partial: "חלקי", final: "סופי", refund: "החזר" };
@@ -70,7 +71,7 @@ function lineRows(title, lines) {
 // The hall's name and details, beside the logo.
 function hallBlock(hall) {
   if (!hall?.name) return "";
-  const details = [hall.address, hall.phone, hall.businessNumber ? `ע.מ. ${hall.businessNumber}` : ""].filter(Boolean).map(esc).join(" · ");
+  const details = [hall.address, showPhone(hall.phone), hall.businessNumber ? `ע.מ. ${hall.businessNumber}` : ""].filter(Boolean).map(esc).join(" · ");
   return `<div class="hall"><strong>${esc(hall.name)}</strong>${details ? `<br>${details}` : ""}</div>`;
 }
 
@@ -81,7 +82,7 @@ function documentHtml(booking, payments = [], { logo = "", now = new Date(), hal
   const c = b.customer || {}, e = b.event || {}, p = b.pricing || {};
   const { lines, summary: s } = computeBooking({ ...b, payments });
   const made = israel(now);
-  const phones = [c.phone, c.phone2].filter(Boolean).join(" / ");
+  const phones = [c.phone, c.phone2].filter(Boolean).map(showPhone).join(" / ");
   const discount = s.discount ? `<tr><td colspan="3">הנחה</td><td class="n">-${money(s.discount)}</td></tr>` : "";
   const vat = p.vatIncluded !== false ? `מע"מ ${esc(p.vatRate || 0)}% (כלול)` : `מע"מ ${esc(p.vatRate || 0)}%`;
   const paid = [...payments].sort((a, z) => (a.paymentNumber || 0) - (z.paymentNumber || 0))

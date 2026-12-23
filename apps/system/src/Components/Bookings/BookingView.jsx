@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { bookingAction, getBooking } from "../../WebServer/services/bookings";
 import { formatShortDate, todayIL } from "../../utils/dates";
+import { showPhone } from "../../utils/phone";
 import { formatMoney, moneyInput, parseMoney } from "../../utils/money";
 import { moneyShown } from "../../utils/moneyShown";
 import useLiveRefresh from "../../locks/useLiveRefresh";
@@ -146,8 +147,8 @@ export default function BookingView() {
       <div className={s.stack}>
         <section className={s.card}><h2>פרטי הלקוח</h2><div className={s.grid}>
           <Detail label="שם מלא">{customer.fullName}</Detail>
-          <Detail label="טלפון"><bdi>{customer.phone}</bdi></Detail>
-          <Detail label="טלפון נוסף"><bdi>{customer.phone2}</bdi></Detail>
+          <Detail label="טלפון"><bdi>{showPhone(customer.phone)}</bdi></Detail>
+          <Detail label="טלפון נוסף"><bdi>{showPhone(customer.phone2)}</bdi></Detail>
           <Detail label="כתובת">{customer.address}</Detail>
           <Detail label="אימייל"><bdi>{customer.email}</bdi></Detail>
           <Detail label="הערות ללקוח במערכת">{customer.notes}</Detail>

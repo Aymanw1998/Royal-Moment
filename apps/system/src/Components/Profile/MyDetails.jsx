@@ -9,6 +9,8 @@ import { rememberSessionUser } from '../../utils/session';
 import styles from '../Settings/SettingsForm.module.css';
 import { detailErrors } from '../../utils/fieldChecks';
 import useFormErrors from '../../utils/useFormErrors';
+import { showPhone } from '../../utils/phone';
+import { PhoneInput } from '../UI/TidyInput';
 import FieldError from '../UI/FieldError';
 import RequiredMark from '../UI/RequiredMark';
 
@@ -17,7 +19,7 @@ const EDITABLE = [
   { name: 'phone', type: 'tel', ltr: true }, { name: 'email', type: 'email', ltr: true },
   { name: 'birth_date', type: 'date' }, { name: 'gender' }, { name: 'city' }, { name: 'street' },
 ];
-const draftOf = (me) => Object.fromEntries(EDITABLE.map(({ name }) => [name, me[name] || '']));
+const draftOf = (me) => Object.fromEntries(EDITABLE.map(({ name }) => [name, name === 'phone' ? showPhone(me.phone) : me[name] || '']));
 
 export default function MyDetails() {
   const { t } = useI18n();
@@ -66,13 +68,16 @@ export default function MyDetails() {
           <input name="tz" value={me.tz || ''} readOnly aria-readonly="true" dir="ltr" className={styles.locked} />
           <span className={styles.hint}>{t('settings.details.tzLocked')}</span>
         </label>
-        {EDITABLE.map(({ name, type = 'text', ltr, required }) => (
+        {EDITABLE.map(({ name, type = 'text', ltr, required }) => {
+          const Input = type === 'tel' ? PhoneInput : 'input';
+          return (
           <label key={name} className={styles.field}><span>{t(`settings.details.${name}`)}{required && <RequiredMark />}</span>
-            <input type={type} aria-required={required} {...form.field(name, `me-${name}`)} dir={ltr ? 'ltr' : undefined} value={draft[name]}
+            <Input type={type} aria-required={required} {...form.field(name, `me-${name}`)} dir={ltr ? 'ltr' : undefined} value={draft[name]}
               onChange={(e) => { form.touch(name); setDraft({ ...draft, [name]: e.target.value }); setStatus(null); }} />
             <FieldError id={`me-${name}`}>{form.errors[name]}</FieldError>
           </label>
-        ))}
+          );
+        })}
       </div>
       {error && <p role="alert" className={styles.alert}>{error}</p>}
       <div className={styles.actions}>

@@ -19,7 +19,7 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const bad = (field, message, code = "INVALID") => ({ ok: false, status: 400, code, field, message });
 const str = (value) => (typeof value === "string" ? value : "");
 
-function validateUser(input, { partial = false } = {}) {
+function validateUser(input, { partial = false, root = false } = {}) {
   const src = { ...input };
   src.firstName ??= src.firstname;
   src.lastName ??= src.lastname;
@@ -28,7 +28,7 @@ function validateUser(input, { partial = false } = {}) {
 
   if (has("tz")) {
     const tz = validTz(str(src.tz));
-    if (!tz) return bad("tz", "יש להזין מספר תעודת זהות תקין");
+    if (!tz || (tz === "000000000" && !root)) return bad("tz", "יש להזין מספר תעודת זהות תקין");
     value.tz = tz;
   }
   for (const [key, label, max] of [
@@ -54,7 +54,7 @@ function validateUser(input, { partial = false } = {}) {
   }
   if (has("phone")) {
     const phone = normalizePhone(src.phone);
-    if (src.phone != null && src.phone !== "" && !phone) return bad("phone", "מספר טלפון לא תקין. יש להזין מספר נייד, למשל 050-1234567");
+    if (src.phone != null && src.phone !== "" && !phone) return bad("phone", "מספר טלפון לא תקין. יש להזין מספר נייד, למשל 050-123-4567");
     value.phone = phone;
   }
   if (src.email !== undefined && src.email !== null) {

@@ -8,7 +8,8 @@ import { useI18n } from "../../i18n/I18nContext";
 import { listHalls, createHall, setHallActive, addManager, enterHall } from "../../WebServer/services/halls";
 import { ask } from "../Provides/confirmBus";
 import { ListTabs, SearchField, matches } from "../UI/ListTools";
-import { showPhone } from "../Settings/UsersSettings";
+import { phoneSearch, showPhone } from "../../utils/phone";
+import { IdInput, PhoneInput } from "../UI/TidyInput";
 import { setUnsavedChanges } from "../../utils/unsavedChanges";
 import page from "../Settings/SettingsPage.module.css";
 import form from "../Settings/SettingsForm.module.css";
@@ -30,7 +31,7 @@ const NO_MANAGER = Object.fromEntries(MANAGER_FIELDS.map((f) => [f.name, ""]));
 
 // name: "hall.name" or "manager.<field>", as the server names them.
 function Field({ id, name, label, value, onChange, errors, ...input }) {
-  const Input = input.type === "password" ? PasswordInput : "input";
+  const Input = { password: PasswordInput, tel: PhoneInput }[input.type] || (name === "manager.tz" ? IdInput : "input");
   return (
     <div className={form.field}>
       <label htmlFor={id}>{label}<RequiredMark /></label>
@@ -163,7 +164,7 @@ export default function HallsPage() {
     if (loadError) return <p role="alert" className={form.alert}>{loadError}</p>;
     if (!halls) return <p>{t("common.loading")}</p>;
     const inTab = halls.filter((h) => (tab === "active") === (h.active === true));
-    const shown = inTab.filter((h) => matches(query, h.name, h.manager?.name, h.manager?.phone, showPhone(h.manager?.phone)));
+    const shown = inTab.filter((h) => matches(query, h.name, h.manager?.name, ...phoneSearch(h.manager?.phone)));
     return (
       <>
         <div className={form.toolbar}>

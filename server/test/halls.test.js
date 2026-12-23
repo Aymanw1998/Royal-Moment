@@ -111,9 +111,11 @@ test("hall details: any of its users saves them; the phone and business number a
   const saved = await call(EA, "PUT", "/hall", { body: { name: "אולם אור", address: "הרצל 1, חיפה", phone: "04-1234567", businessNumber: "123456789" } });
   assert.equal(saved.status, 200);
   assert.equal(saved.body.hall.name, "אולם אור");
+  assert.equal(saved.body.hall.phone, "+97241234567");
   assert.equal((await call(MB, "GET", "/hall")).body.hall.name, "אולם ב", "the other hall is untouched");
   assert.equal((await call(MA, "PUT", "/hall", { body: { name: "x", businessNumber: "12-34" } })).body.field, "businessNumber");
   assert.equal((await call(MA, "PUT", "/hall", { body: { name: "x", phone: "12" } })).body.field, "phone");
+  assert.equal((await call(MA, "PUT", "/hall", { body: { name: "x", phone: "061234567" } })).body.field, "phone", "not an Israeli prefix");
 });
 
 test("logo: a new one replaces the old one (png then jpg); fakes and big files are refused; remove", async (t) => {
@@ -141,9 +143,9 @@ test("logo: a new one replaces the old one (png then jpg); fakes and big files a
 
 test("the PDF's header: the hall's name, details and its own logo", () => {
   const html = documentHtml({ bookingNumber: 1, customer: {}, event: {}, pricing: {} }, [], {
-    logo: "data:image/jpeg;base64,QUJD", hall: { name: "אולם אור", address: "הרצל 1", phone: "04-1234567", businessNumber: "123456789" },
+    logo: "data:image/jpeg;base64,QUJD", hall: { name: "אולם אור", address: "הרצל 1", phone: "+97241234567", businessNumber: "123456789" },
   });
   assert.ok(html.includes("אולם אור"));
-  assert.ok(html.includes("הרצל 1 · 04-1234567 · ע.מ. 123456789"));
+  assert.ok(html.includes("הרצל 1 · 04-123-4567 · ע.מ. 123456789"));
   assert.ok(html.includes('src="data:image/jpeg;base64,QUJD"'));
 });

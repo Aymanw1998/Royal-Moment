@@ -10,7 +10,7 @@ const fail = ({ message, code = "INVALID", field, status }) => ({ ok: false, cod
 
 // extra: fields set on the new user beyond the form (hallId and role for a hall's manager).
 async function createAdminUser({ users, input, systemAdmin = false, extra = {} }) {
-  const checked = validateUser(input);
+  const checked = validateUser(input, { root: systemAdmin });
   if (!checked.ok) return fail(checked);
   const weak = validatePassword(input.password);
   if (weak) return fail(weak);

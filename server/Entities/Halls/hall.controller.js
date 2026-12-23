@@ -1,6 +1,7 @@
 // The halls' business logic, for both routers in halls.route.js:
 //   root's screen (/api/halls): list, create, setActive, addManager, setManager
 //   the hall in effect (/api/hall): get, save, saveLogo, removeLogo, readLogo
+const { israeliPhone } = require("../../utils/phone");
 const { logWithSource } = require("../../middleware/logger");
 const { createAdminUser } = require("../../scripts/createAdminUser");
 const { LOGO_TYPES } = require("../../services/hallLogo");
@@ -15,16 +16,6 @@ const TOO_LARGE = { ok: false, code: "TOO_LARGE", field: "logo", message: "הק�
 const NO_LOGO = { ok: false, code: "NOT_FOUND", message: "לאולם אין לוגו" };
 
 // ---- input -----------------------------------------------------------------
-
-// A hall's phone may be a landline too: 9 or 10 digits from 0 ("04-1234567", "050-1234567", "+972 4 123 4567").
-function hallPhone(value) {
-  const text = value.replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "");
-  if (/[^\d\s().+-]/.test(text)) return "";
-  let digits = text.replace(/\D/g, "");
-  if (digits.startsWith("00972")) digits = digits.slice(2);
-  if (digits.startsWith("972")) digits = `0${digits.slice(3).replace(/^0/, "")}`;
-  return /^0\d{8,9}$/.test(digits) ? digits : "";
-}
 
 const bad = (field, message) => ({ ok: false, status: 400, code: "INVALID", field, message });
 const text = (v) => (typeof v === "string" ? v.trim() : "");
@@ -50,7 +41,7 @@ function validateHall(body = {}, { partial = false } = {}) {
   }
   if (body.phone !== undefined) {
     const raw = text(body.phone);
-    const phone = raw ? hallPhone(raw) : "";
+    const phone = raw ? israeliPhone(raw) : "";
     if (raw && !phone) return bad("phone", "מספר הטלפון אינו תקין");
     value.phone = phone || "";
   }

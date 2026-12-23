@@ -23,7 +23,7 @@ test("an active user with a bcrypt password and ID number", async (t) => {
   const result = await createAdminUser({ users, input: good });
   assert.equal(result.ok, true);
   const [row] = await stored();
-  assert.equal(row.phone, "0501234567");
+  assert.equal(row.phone, "+972501234567");
   assert.equal(row.firstName, "דנה");
   assert.equal(row.tz, "123456782");
   assert.equal(row.email, "");
@@ -64,7 +64,7 @@ test("refuses bad input with a Hebrew message and creates nothing", async (t) =>
 
 test("a phone, ID number or email that already exists is refused", async (t) => {
   if (!app.available(t)) return;
-  const users = await memoryless([{ phone: "0501234567", tz: "123456782", email: "d@example.com", active: true }]);
+  const users = await memoryless([{ phone: "+972501234567", tz: "123456782", email: "d@example.com", active: true }]);
   for (const [patch, code] of [[{}, "PHONE_TAKEN"], [{ phone: "0521111111", tz: "12345678-2" }, "TZ_TAKEN"], [{ phone: "0521111111", tz: "000000018", email: "D@example.com" }, "EMAIL_TAKEN"]]) {
     const result = await createAdminUser({ users, input: { ...good, ...patch } });
     assert.equal(result.ok, false);

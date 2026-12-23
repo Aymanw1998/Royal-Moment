@@ -8,7 +8,7 @@ jest.mock("../../WebServer/services/users", () => ({ listUsers: jest.fn(), creat
 jest.mock("../Provides/confirmBus", () => ({ ask: jest.fn() }));
 
 const ME = { id: "me", firstName: "דנה", lastName: "כהן", phone: "0501234567", tz: "", email: "", active: true };
-const OTHER = { id: "u2", firstName: "יוסי", lastName: "לוי", phone: "0527654321", tz: "123456782", email: "y@example.com", active: true };
+const OTHER = { id: "u2", firstName: "יוסי", lastName: "לוי", phone: "+972527654321", tz: "123456782", email: "y@example.com", active: true };
 const fieldError = (field, message, code = "INVALID") => Object.assign(new Error(message), { field, code });
 
 let view;
@@ -31,7 +31,7 @@ afterEach(async () => { await view.unmount(); });
 test("the list: name, phone, ID number, email and status", async () => {
   await open();
   const row = rowOf("יוסי לוי");
-  expect(row.textContent).toContain("052-7654321");
+  expect(row.textContent).toContain("052-765-4321");
   expect(row.textContent).toContain("123456782");
   expect(row.textContent).toContain("y@example.com");
   expect(row.textContent).toContain("פעיל");
@@ -190,7 +190,7 @@ test("a wrong ID number or phone is caught at its field before anything is sent;
   await typeInto(q("input[name=phone]"), "04-1234567");
   await click(byText(view.container, "שמירה"));
   await settle();
-  expect(q("#user-phone-error").textContent).toBe("יש להזין מספר נייד ישראלי, למשל 050-1234567");
+  expect(q("#user-phone-error").textContent).toBe("יש להזין מספר נייד ישראלי, למשל 050-123-4567");
   expect(createUser).not.toHaveBeenCalled();
   ask.mockResolvedValueOnce(true);
   await click(byText(view.container, "ביטול"));

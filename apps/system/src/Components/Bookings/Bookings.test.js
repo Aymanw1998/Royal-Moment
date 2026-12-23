@@ -46,7 +46,7 @@ test("the customer's phone must be an Israeli number; a wrong one is caught at i
   await press("שמירת טיוטה");
   expect(saveBooking).not.toHaveBeenCalled();
   expect(q('[name="customer.phone"]').getAttribute("aria-invalid")).toBe("true");
-  expect(view.container.textContent).toContain("מספר הטלפון אינו תקין, למשל 050-1234567 או 04-1234567");
+  expect(view.container.textContent).toContain("מספר הטלפון אינו תקין, למשל 050-123-4567 או 04-123-4567");
   await typeInto(q('[name="customer.phone"]'), "050-1234567");
   await typeInto(q('[name="customer.phone2"]'), "1");
   await press("שמירת טיוטה");
@@ -333,7 +333,7 @@ test("a document that came without its sign fields says so", async () => {
 
 test("the event page: every detail as in the form, large and not editable; no duplicating", async () => {
   getBooking.mockResolvedValue(stored({
-    customer: { fullName: "משפחת קודקס", phone: "0501234567", phone2: "0529876543", email: "a@b.co", address: "חיפה", notes: "לקוח קבוע" },
+    customer: { fullName: "משפחת קודקס", phone: "+972501234567", phone2: "+97248123456", email: "a@b.co", address: "חיפה", notes: "לקוח קבוע" },
     event: { typeName: "חתונה", date: "2027-01-14", startTime: "19:00", endTime: "01:00" },
     foodItems: [{ description: "מנה עיקרית", quantity: 300, unitPrice: 15000, lineTotal: 4500000 }],
     pricing: { hallPrice: 1500000, vatRate: 18, vatIncluded: true, discountType: "percent", discountValue: 10 }, terms: {},
@@ -343,7 +343,7 @@ test("the event page: every detail as in the form, large and not editable; no du
   for (const h of ["פרטי הלקוח", "פרטי האירוע", "תפריט אוכל", "מחיר ומע״מ", "הערות"]) expect(byText(view.container, h)).toBeTruthy();
   const value = (label) => byText(view.container, label).nextElementSibling.textContent;
   expect(value("שם מלא")).toBe("משפחת קודקס");
-  expect(value("טלפון נוסף")).toBe("0529876543");
+  expect(value("טלפון נוסף")).toBe("04-812-3456");
   expect(value("כתובת")).toBe("חיפה");
   expect(value("סוג אירוע")).toBe("חתונה");
   expect(value("תאריך")).toBe("14.01.2027");

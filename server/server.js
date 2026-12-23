@@ -177,6 +177,11 @@ async function start() {
   await connectDB();
   const { UserModelDef, ensureUserIndexes } = require('./Entities/Users/user.model');
   await ensureUserIndexes();
+  // Phones stored the old way become +972... (once; then it does nothing).
+  {
+    const { changed, left } = await require('./services/migratePhones').migratePhones();
+    if (changed) console.log(`Phones: ${changed} numbers changed to +972${left ? `; ${left} not valid, left as they were` : ''}`);
+  }
   await require('./services/systemAdmin').bootstrapSystemAdmin(UserModelDef);
   // The data from before halls becomes the first hall's (once; then it does nothing).
   {

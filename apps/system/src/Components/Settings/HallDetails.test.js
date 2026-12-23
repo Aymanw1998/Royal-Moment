@@ -9,7 +9,7 @@ jest.mock("../../WebServer/services/halls", () => ({
 }));
 jest.mock("../Provides/confirmBus", () => ({ ask: jest.fn() }));
 
-const HALL = { id: "h1", name: "אולם אור", address: "הרצל 1, חיפה", phone: "041234567", businessNumber: "123456789", hasLogo: true, logoVersion: 2 };
+const HALL = { id: "h1", name: "אולם אור", address: "הרצל 1, חיפה", phone: "+97241234567", businessNumber: "123456789", hasLogo: true, logoVersion: 2 };
 let view;
 const open = async (onDirty = () => {}) => {
   view = await render(<I18nProvider><HallDetails onDirty={onDirty} /></I18nProvider>);
@@ -41,7 +41,7 @@ test("the details load and save; unsaved edits are reported", async () => {
   expect(dirty).toHaveBeenLastCalledWith(true);
   await click(byText(view.container, "שמירה"));
   await settle();
-  expect(saveHall).toHaveBeenCalledWith({ name: "אולם אור", address: "יפו 5, ירושלים", phone: "041234567", businessNumber: "123456789" });
+  expect(saveHall).toHaveBeenCalledWith({ name: "אולם אור", address: "יפו 5, ירושלים", phone: "04-123-4567", businessNumber: "123456789" });
   expect(dirty).toHaveBeenLastCalledWith(false);
 });
 
@@ -98,7 +98,7 @@ test("the hall's phone: any Israeli number (a landline too); a wrong one is caug
   await typeInto(q("#hall-phone"), "12345");
   await click(byText(view.container, "שמירה"));
   await settle();
-  expect(q("#hall-phone-error").textContent).toBe("מספר הטלפון אינו תקין, למשל 050-1234567 או 04-1234567");
+  expect(q("#hall-phone-error").textContent).toBe("מספר הטלפון אינו תקין, למשל 050-123-4567 או 04-123-4567");
   expect(saveHall).not.toHaveBeenCalled();
   saveHall.mockImplementation(async (d) => ({ ...HALL, ...d }));
   await typeInto(q("#hall-phone"), "04-8123456");

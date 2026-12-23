@@ -7,7 +7,7 @@ const { getMe } = require("../../WebServer/services/auth/fuctionsAuth");
 const { saveProfile } = require("../../WebServer/services/me");
 const MyDetails = require("./MyDetails").default;
 
-const ME = { firstName: "דנה", lastName: "כהן", tz: "123456782", phone: "0501234567", email: "dana@example.com",
+const ME = { firstName: "דנה", lastName: "כהן", tz: "123456782", phone: "+972501234567", email: "dana@example.com",
   birth_date: "1990-05-01", gender: "נקבה", city: "חיפה", street: "" };
 let view;
 const q = (sel) => view.container.querySelector(sel);
@@ -49,7 +49,7 @@ test("edit and save: only the details are sent, never the ID; a refusal shows ne
   await settle();
   expect(saveProfile.mock.calls.length).toBe(calls);
   expect(q("input[name=phone]").getAttribute("aria-invalid")).toBe("true");
-  expect(q("input[name=phone]").closest("label").textContent).toContain("יש להזין מספר נייד ישראלי, למשל 050-1234567");
+  expect(q("input[name=phone]").closest("label").textContent).toContain("יש להזין מספר נייד ישראלי, למשל 050-123-4567");
   // The server's own refusal still shows next to its field.
   await typeInto(q("input[name=phone]"), "0509999999");
   saveProfile.mockRejectedValueOnce(Object.assign(new Error("מספר הטלפון כבר רשום"), { field: "phone" }));

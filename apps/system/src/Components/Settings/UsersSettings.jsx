@@ -15,6 +15,8 @@ import FieldError from "../UI/FieldError";
 import FormDialog from "../UI/FormDialog";
 import RequiredMark from "../UI/RequiredMark";
 import { passwordError, userErrors } from "../../utils/fieldChecks";
+import { phoneSearch, showPhone } from "../../utils/phone";
+import { IdInput, PhoneInput } from "../UI/TidyInput";
 import useFormErrors from "../../utils/useFormErrors";
 
 const EMPTY = { birth_date: "", gender: "", city: "", street: "", firstName: "", lastName: "", phone: "", tz: "", email: "", password: "" };
@@ -38,15 +40,17 @@ function useReportDirty(dirty, onDirty) {
   useEffect(() => () => report.current(false), []);
 }
 
-export const showPhone = (phone) => (phone && phone.length === 10 ? `${phone.slice(0, 3)}-${phone.slice(3)}` : phone || "");
-
-// A password field gets its own show/hide button.
-const Input = ({ type, ...props }) => (type === "password" ? <PasswordInput {...props} /> : <input type={type} {...props} />);
+// A password field gets its own show/hide button; a phone and an ID number are put in their usual form.
+const Input = ({ type, ...props }) => {
+  if (type === "password") return <PasswordInput {...props} />;
+  if (type === "tel") return <PhoneInput {...props} />;
+  return props.name === "tz" ? <IdInput {...props} /> : <input type={type} {...props} />;
+};
 
 function UserForm({ user, onSaved, onCancel, onDirty }) {
   const { t } = useI18n();
   const isNew = !user;
-  const [initial] = useState(() => (isNew ? EMPTY : { ...EMPTY, ...user, birth_date: user.birth_date || "" }));
+  const [initial] = useState(() => (isNew ? EMPTY : { ...EMPTY, ...user, phone: showPhone(user.phone), birth_date: user.birth_date || "" }));
   const [values, setValues] = useState(initial);
   const dirty = JSON.stringify(values) !== JSON.stringify(initial);
   useReportDirty(dirty, onDirty);
@@ -184,7 +188,7 @@ export default function UsersSettings({ onDirty = () => {} }) {
   // Tabs: active or inactive; a free search; the order in the «סינון» window.
   const name = (u) => `${u.firstName} ${u.lastName}`;
   const inTab = users.filter((u) => (tab === "active") === (u.active === true));
-  const shown = inTab.filter((u) => matches(query, name(u), u.phone, showPhone(u.phone), u.tz, u.email))
+  const shown = inTab.filter((u) => matches(query, name(u), ...phoneSearch(u.phone), u.tz, u.email))
     .sort((a, b) => (sort === "newest" ? String(b.createdAt || "").localeCompare(String(a.createdAt || "")) : name(a).localeCompare(name(b), "he") * (sort === "-name" ? -1 : 1)));
 
   return (
