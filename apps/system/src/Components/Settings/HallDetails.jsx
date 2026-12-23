@@ -9,7 +9,10 @@ import { ask } from "../Provides/confirmBus";
 import styles from "./SettingsForm.module.css";
 import box from "./HallLogo.module.css";
 import systemLogo from "../../images/logo.png";
-import { phoneError } from "../../utils/fieldChecks";
+import { phoneError, textError } from "../../utils/fieldChecks";
+import useFormErrors from "../../utils/useFormErrors";
+import FieldError from "../UI/FieldError";
+import RequiredMark from "../UI/RequiredMark";
 
 const FIELDS = [
   { name: "name", autoComplete: "organization", maxLength: 80 },
@@ -20,6 +23,13 @@ const FIELDS = [
 const pick = (hall) => Object.fromEntries(FIELDS.map(({ name }) => [name, String(hall?.[name] || "")]));
 // The hall changed (its name or logo): the top bar reads it again.
 const announce = () => { try { window.dispatchEvent(new Event("hall-details")); } catch { /* no window */ } };
+
+const hallErrors = (v) => ({
+  name: textError(v.name, "שם אולם", { max: 80 }),
+  address: textError(v.address, "כתובת", { max: 200, optional: true }),
+  phone: phoneError(v.phone, { optional: true }),
+  businessNumber: /^\d{0,9}$/.test(v.businessNumber.trim()) ? "" : "מספר העוסק צריך להכיל ספרות בלבד, עד 9",
+});
 
 export default function HallDetails({ onDirty = () => {} }) {
   const { t } = useI18n();
@@ -32,6 +42,7 @@ export default function HallDetails({ onDirty = () => {} }) {
   const [logo, setLogo] = useState("");
   const [logoError, setLogoError] = useState("");
   const [logoBusy, setLogoBusy] = useState(false);
+  const form = useFormErrors(values ? hallErrors(values) : {});
   const report = useRef(onDirty);
   report.current = onDirty;
 
@@ -62,8 +73,7 @@ export default function HallDetails({ onDirty = () => {} }) {
     event.preventDefault();
     setError(null);
     setNotice("");
-    const wrongPhone = phoneError(values.phone, { optional: true });
-    if (wrongPhone) { setError({ field: "phone", message: wrongPhone }); return; }
+    if (!form.validate()) return;
     setSaving(true);
     try {
       const saved = await saveHall(values);
@@ -72,7 +82,7 @@ export default function HallDetails({ onDirty = () => {} }) {
       setNotice(t("common.saved"));
       announce();
     } catch (err) {
-      setError({ field: err.field, message: err.message });
+      if (!form.refuse(err)) setError(err.message);
     }
     setSaving(false);
   };
@@ -118,21 +128,18 @@ export default function HallDetails({ onDirty = () => {} }) {
     <div>
       <form onSubmit={submit} noValidate>
         <div className={styles.fields}>
-          {FIELDS.map((f) => {
-            const invalid = error?.field === f.name;
-            return (
-              <div key={f.name} className={styles.field}>
-                <label htmlFor={`hall-${f.name}`}>{t(`settings.hall.fields.${f.name}`)}{f.optional ? ` (${t("common.optional")})` : ""}</label>
-                <input id={`hall-${f.name}`} name={f.name} type={f.type || "text"} dir={f.ltr ? "ltr" : undefined}
-                  inputMode={f.inputMode} autoComplete={f.autoComplete} maxLength={f.maxLength} required={!f.optional}
-                  value={values[f.name]} aria-invalid={invalid || undefined} aria-describedby={invalid ? `hall-${f.name}-error` : undefined}
-                  onChange={(e) => setValues((v) => ({ ...v, [f.name]: e.target.value }))} />
-                {invalid && <p id={`hall-${f.name}-error`} className={styles.fieldError}>{error.message}</p>}
-              </div>
-            );
-          })}
+          {FIELDS.map((f) => (
+            <div key={f.name} className={styles.field}>
+              <label htmlFor={`hall-${f.name}`}>{t(`settings.hall.fields.${f.name}`)}{f.optional ? ` (${t("common.optional")})` : <RequiredMark />}</label>
+              <input id={`hall-${f.name}`} type={f.type || "text"} dir={f.ltr ? "ltr" : undefined}
+                inputMode={f.inputMode} autoComplete={f.autoComplete} maxLength={f.maxLength} aria-required={!f.optional || undefined}
+                value={values[f.name]} {...form.field(f.name, `hall-${f.name}`)}
+                onChange={(e) => { form.touch(f.name); setValues((v) => ({ ...v, [f.name]: e.target.value })); }} />
+              <FieldError id={`hall-${f.name}`}>{form.errors[f.name]}</FieldError>
+            </div>
+          ))}
         </div>
-        {error && !FIELDS.some((f) => f.name === error.field) && <p role="alert" className={styles.alert}>{error.message}</p>}
+        {error && <p role="alert" className={styles.alert}>{error}</p>}
         {notice && <p className={styles.notice} role="status">{notice}</p>}
         <div className={styles.actions}>
           <button type="submit" className={styles.primary} disabled={saving}>{saving ? t("common.saving") : t("common.save")}</button>

@@ -65,14 +65,35 @@ test("a new user: the server's refusal is shown next to its field; then it is cr
   await settle();
   expect(createUser).toHaveBeenLastCalledWith({ firstName: "רונית", lastName: "שמש", phone: "054-111-2222", tz: "000000018", city: "רמלה", street: "", gender: "", birth_date: "", email: "", password: "Strong-Pass-1" });
   expect(rowOf("רונית שמש")).toBeDefined();
-  expect(q("input[name=firstName]")).toBeNull();
+  expect(q("[role=dialog]")).toBeNull();
+});
+
+test("the form opens in a window; saving it empty shows every required field at once", async () => {
+  const q = await open();
+  await click(byText(view.container, "משתמש חדש"));
+  expect(q("[role=dialog] h2").textContent).toBe("משתמש חדש");
+  await click(byText(view.container, "שמירה"));
+  await settle();
+  const wrong = [...view.container.querySelectorAll("[id$=-error]")].map((e) => e.textContent);
+  expect(wrong).toEqual(["יש להזין מספר תעודת זהות", "יש להזין שם פרטי", "יש להזין שם משפחה", "יש להזין סיסמה"]);
+  expect(document.activeElement).toBe(q("input[name=tz]"));
+  expect(createUser).not.toHaveBeenCalled();
+});
+
+test("a short new password is refused at its field before sending", async () => {
+  const q = await open();
+  await click(buttonIn(rowOf("יוסי לוי"), "סיסמה חדשה"));
+  await typeInto(q("input[name=newPassword]"), "1234");
+  await click(byText(view.container, "שמירת הסיסמה"));
+  expect(q("#user-new-password-error").textContent).toBe("הסיסמה צריכה להכיל לפחות 8 תווים (הוזנו 4)");
+  expect(setUserPassword).not.toHaveBeenCalled();
 });
 
 test("edit: the phone can change; no password field in the edit form", async () => {
   const q = await open();
   await click(buttonIn(rowOf("יוסי לוי"), "עריכה"));
-  expect(q("input[name=tz]").required).toBe(true);
-  expect(q("input[name=phone]").required).toBe(false);
+  expect(q("input[name=tz]").getAttribute("aria-required")).toBe("true");
+  expect(q("input[name=phone]").getAttribute("aria-required")).toBeNull();
   expect(q("input[name=firstName]").value).toBe("יוסי");
   expect(q("input[name=password]")).toBeNull();
   updateUser.mockResolvedValue({ ...OTHER, phone: "0509998888" });
@@ -127,7 +148,9 @@ test("an open form with typing reports unsaved edits; closing it clears them", a
   expect(onDirty).not.toHaveBeenLastCalledWith(true);
   await typeInto(view.container.querySelector("input[name=firstName]"), "רון");
   expect(onDirty).toHaveBeenLastCalledWith(true);
+  ask.mockResolvedValueOnce(true); // closing with edits asks first
   await click(byText(view.container, "ביטול"));
+  await settle();
   expect(onDirty).toHaveBeenLastCalledWith(false);
 });
 
@@ -169,6 +192,7 @@ test("a wrong ID number or phone is caught at its field before anything is sent;
   await settle();
   expect(q("#user-phone-error").textContent).toBe("יש להזין מספר נייד ישראלי, למשל 050-1234567");
   expect(createUser).not.toHaveBeenCalled();
+  ask.mockResolvedValueOnce(true);
   await click(byText(view.container, "ביטול"));
   await settle();
   await click(buttonIn(rowOf("יוסי לוי"), "סיסמה חדשה"));

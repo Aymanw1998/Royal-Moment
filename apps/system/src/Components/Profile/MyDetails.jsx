@@ -7,10 +7,13 @@ import { getMe } from '../../WebServer/services/auth/fuctionsAuth';
 import { saveProfile } from '../../WebServer/services/me';
 import { rememberSessionUser } from '../../utils/session';
 import styles from '../Settings/SettingsForm.module.css';
-import { mobileError } from '../../utils/fieldChecks';
+import { detailErrors } from '../../utils/fieldChecks';
+import useFormErrors from '../../utils/useFormErrors';
+import FieldError from '../UI/FieldError';
+import RequiredMark from '../UI/RequiredMark';
 
 const EDITABLE = [
-  { name: 'firstName' }, { name: 'lastName' },
+  { name: 'firstName', required: true }, { name: 'lastName', required: true },
   { name: 'phone', type: 'tel', ltr: true }, { name: 'email', type: 'email', ltr: true },
   { name: 'birth_date', type: 'date' }, { name: 'gender' }, { name: 'city' }, { name: 'street' },
 ];
@@ -22,6 +25,7 @@ export default function MyDetails() {
   const [draft, setDraft] = useState(null);
   const [error, setError] = useState(null);
   const [status, setStatus] = useState(null);
+  const form = useFormErrors(draft ? detailErrors(draft) : {});
 
   useEffect(() => {
     let alive = true;
@@ -40,8 +44,7 @@ export default function MyDetails() {
   const submit = async (event) => {
     event.preventDefault();
     setError(null);
-    const wrongPhone = mobileError(draft.phone, { optional: true });
-    if (wrongPhone) { setError({ field: 'phone', message: wrongPhone }); return; }
+    if (!form.validate()) return;
     setStatus('saving');
     try {
       const saved = await saveProfile({ ...draft, birth_date: draft.birth_date || '' });
@@ -51,11 +54,10 @@ export default function MyDetails() {
       rememberSessionUser(next);
       setStatus('saved');
     } catch (err) {
-      setError({ field: err.field, message: err.message });
       setStatus(null);
+      if (!form.refuse(err)) setError(err.message);
     }
   };
-  const errorFor = (name) => (error?.field === name ? error.message : '');
 
   return (
     <form onSubmit={submit} noValidate>
@@ -64,16 +66,15 @@ export default function MyDetails() {
           <input name="tz" value={me.tz || ''} readOnly aria-readonly="true" dir="ltr" className={styles.locked} />
           <span className={styles.hint}>{t('settings.details.tzLocked')}</span>
         </label>
-        {EDITABLE.map(({ name, type = 'text', ltr }) => (
-          <label key={name} className={styles.field}>{t(`settings.details.${name}`)}
-            <input name={name} type={type} dir={ltr ? 'ltr' : undefined} value={draft[name]}
-              aria-invalid={errorFor(name) ? true : undefined}
-              onChange={(e) => { setDraft({ ...draft, [name]: e.target.value }); setStatus(null); }} />
-            {errorFor(name) && <span className={styles.fieldError}>{errorFor(name)}</span>}
+        {EDITABLE.map(({ name, type = 'text', ltr, required }) => (
+          <label key={name} className={styles.field}><span>{t(`settings.details.${name}`)}{required && <RequiredMark />}</span>
+            <input type={type} aria-required={required} {...form.field(name, `me-${name}`)} dir={ltr ? 'ltr' : undefined} value={draft[name]}
+              onChange={(e) => { form.touch(name); setDraft({ ...draft, [name]: e.target.value }); setStatus(null); }} />
+            <FieldError id={`me-${name}`}>{form.errors[name]}</FieldError>
           </label>
         ))}
       </div>
-      {error && !EDITABLE.some((f) => f.name === error.field) && <p role="alert" className={styles.alert}>{error.message}</p>}
+      {error && <p role="alert" className={styles.alert}>{error}</p>}
       <div className={styles.actions}>
         <button type="submit" className={styles.primary} disabled={status === 'saving' || !dirty}>
           {status === 'saving' ? t('common.saving') : t('common.save')}

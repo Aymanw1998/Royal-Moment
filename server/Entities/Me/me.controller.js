@@ -49,9 +49,6 @@ const profile = guard("profile", async (req, res) => {
   const input = Object.fromEntries(PROFILE.filter((k) => body[k] !== undefined).map((k) => [k, body[k]]));
   const checked = validateUser(input, { partial: true });
   if (!checked.ok) return res.status(checked.status).json(checked);
-  if (checked.value.firstName === "") {
-    return res.status(400).json({ ok: false, code: "INVALID", field: "firstName", message: "יש להזין שם פרטי" });
-  }
   const conflict = await findConflict(users, checked.value, req.actor.id);
   if (conflict) return res.status(conflict.status).json(conflict);
   try {

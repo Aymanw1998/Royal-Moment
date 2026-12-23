@@ -14,7 +14,10 @@ import page from "../Settings/SettingsPage.module.css";
 import form from "../Settings/SettingsForm.module.css";
 import table from "../UI/DataTable.module.css";
 import PasswordInput from "../UI/PasswordInput";
-import { idError, mobileError } from "../../utils/fieldChecks";
+import FieldError from "../UI/FieldError";
+import RequiredMark from "../UI/RequiredMark";
+import useFormErrors from "../../utils/useFormErrors";
+import { idError, mobileError, passwordError, textError } from "../../utils/fieldChecks";
 
 const MANAGER_FIELDS = [
   { name: "firstName", autoComplete: "off" },
@@ -25,15 +28,14 @@ const MANAGER_FIELDS = [
 ];
 const NO_MANAGER = Object.fromEntries(MANAGER_FIELDS.map((f) => [f.name, ""]));
 
-function Field({ id, label, value, onChange, error, ...input }) {
-  const invalid = Boolean(error);
+// name: "hall.name" or "manager.<field>", as the server names them.
+function Field({ id, name, label, value, onChange, errors, ...input }) {
   const Input = input.type === "password" ? PasswordInput : "input";
   return (
     <div className={form.field}>
-      <label htmlFor={id}>{label}</label>
-      <Input id={id} value={value} onChange={(e) => onChange(e.target.value)} aria-invalid={invalid || undefined}
-        aria-describedby={invalid ? `${id}-error` : undefined} {...input} />
-      {invalid && <p id={`${id}-error`} className={form.fieldError}>{error}</p>}
+      <label htmlFor={id}>{label}<RequiredMark /></label>
+      <Input id={id} value={value} onChange={(e) => { errors.touch(name); onChange(e.target.value); }} aria-required {...errors.field(name, id)} {...input} />
+      <FieldError id={id}>{errors.errors[name]}</FieldError>
     </div>
   );
 }
@@ -48,16 +50,19 @@ function HallForm({ hall, onSaved, onCancel }) {
   const dirty = Boolean(name) || Object.values(manager).some(Boolean);
   useEffect(() => { setUnsavedChanges(dirty); }, [dirty]);
   useEffect(() => () => setUnsavedChanges(false), []);
-  // The manager's ID number and mobile are checked here first (every wrong one shown at once).
-  const [checks, setChecks] = useState({});
-  const errorOf = (part, field) => (part === "manager" && checks[field]) || (error && error.part === part && error.field === field ? error.message : "");
+  const errors = useFormErrors({
+    ...(!hall && { "hall.name": textError(name, "שם אולם", { max: 80 }) }),
+    "manager.firstName": textError(manager.firstName, "שם פרטי", { max: 60 }),
+    "manager.lastName": textError(manager.lastName, "שם משפחה", { max: 60 }),
+    "manager.phone": mobileError(manager.phone),
+    "manager.tz": idError(manager.tz),
+    "manager.password": passwordError(manager.password),
+  });
 
   const submit = async (event) => {
     event.preventDefault();
     setError(null);
-    const found = Object.fromEntries([["phone", mobileError(manager.phone)], ["tz", idError(manager.tz)]].filter(([, m]) => m));
-    setChecks(found);
-    if (Object.keys(found).length) return;
+    if (!errors.validate()) return;
     setSaving(true);
     try {
       if (hall) await addManager(hall.id, manager);
@@ -65,11 +70,10 @@ function HallForm({ hall, onSaved, onCancel }) {
       setUnsavedChanges(false);
       onSaved(t(hall ? "halls.managerAdded" : "halls.created"));
     } catch (err) {
-      setError({ part: err.part || (hall ? "manager" : ""), field: err.field, message: err.message });
       setSaving(false);
+      if (!errors.refuse(err, `${err.part || "manager"}.${err.field}`)) setError(err.message);
     }
   };
-  const known = error && ((error.part === "hall" && error.field === "name") || (error.part === "manager" && MANAGER_FIELDS.some((f) => f.name === error.field)));
 
   return (
     <form className={form.panel} onSubmit={submit} noValidate>
@@ -79,19 +83,19 @@ function HallForm({ hall, onSaved, onCancel }) {
           <p className={form.hint}>{t("halls.newHint")}</p>
           <h4>{t("halls.hallPart")}</h4>
           <div className={form.fields}>
-            <Field id="hall-name" label={t("halls.fields.name")} value={name} onChange={setName} error={errorOf("hall", "name")} required maxLength={80} />
+            <Field id="hall-name" name="hall.name" errors={errors} label={t("halls.fields.name")} value={name} onChange={setName} maxLength={80} />
           </div>
           <h4>{t("halls.managerPart")}</h4>
         </>
       )}
       <div className={form.fields}>
         {MANAGER_FIELDS.map((f) => (
-          <Field key={f.name} id={`manager-${f.name}`} label={t(`settings.users.fields.${f.name}`)} value={manager[f.name]}
-            onChange={(v) => setManager((m) => ({ ...m, [f.name]: v }))} error={errorOf("manager", f.name)}
-            type={f.type || "text"} dir={f.ltr ? "ltr" : undefined} inputMode={f.inputMode} autoComplete={f.autoComplete} required />
+          <Field key={f.name} id={`manager-${f.name}`} name={`manager.${f.name}`} errors={errors} label={t(`settings.users.fields.${f.name}`)} value={manager[f.name]}
+            onChange={(v) => setManager((m) => ({ ...m, [f.name]: v }))}
+            type={f.type || "text"} dir={f.ltr ? "ltr" : undefined} inputMode={f.inputMode} autoComplete={f.autoComplete} />
         ))}
       </div>
-      {error && !known && <p role="alert" className={form.alert}>{error.message}</p>}
+      {error && <p role="alert" className={form.alert}>{error}</p>}
       <div className={form.actions}>
         <button type="submit" className={form.primary} disabled={saving}>
           {saving ? t("common.saving") : t(hall ? "halls.saveManager" : "halls.create")}

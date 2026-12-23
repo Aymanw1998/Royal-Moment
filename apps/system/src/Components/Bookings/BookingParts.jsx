@@ -2,6 +2,8 @@ import { Link } from "react-router-dom";
 import { formatMoney } from "../../utils/money";
 import { formatShortDate } from "../../utils/dates";
 import { bookingPath } from "../../utils/bookingPath";
+import FieldError from "../UI/FieldError";
+import RequiredMark from "../UI/RequiredMark";
 import s from "./Bookings.module.css";
 
 export const statuses = { draft: "טיוטה", approved: "מאושרת", completed: "הושלמה", cancelled: "בוטלה" };
@@ -20,11 +22,13 @@ export function Detail({ label, children }) {
   return <div className={s.field}><span>{label}</span><div className={s.value}>{children === undefined || children === null || children === "" ? "—" : children}</div></div>;
 }
 
-export function Field({ label, options, multiline, error, ...props }) {
-  return <label className={s.field}>{label}
+// required: marked with a star. error: shown under the field (its id is the name's, see useFormErrors).
+export function Field({ label, options, multiline, error, required, ...props }) {
+  if (required) props["aria-required"] = true;
+  return <label className={s.field}><span>{label}{required && <RequiredMark />}</span>
     {options ? <select {...props}>{Object.entries(options).map(([key, text]) => <option key={key} value={key}>{text}</option>)}</select>
       : multiline ? <textarea rows={3} {...props} /> : <input {...props} />}
-    {error && <span className={s.fieldError}>{error}</span>}
+    <FieldError id={props.name}>{error}</FieldError>
   </label>;
 }
 export function Notice({ error, reload }) {

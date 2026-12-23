@@ -120,6 +120,7 @@ test("a new booking with an item of the catalog is saved without a price", async
   await open("/bookings/new?date=2030-04-01");
   await typeInto(q('[name="customer.fullName"]'), "דנה לוי");
   await typeInto(q('[name="customer.phone"]'), "0501234567");
+  await typeInto(q('[name="event.startTime"]'), "19:00");
   const picker = [...view.container.querySelectorAll("select")].find((el) => el.querySelector('option[value="f1"]'));
   await act(async () => { picker.value = "f1"; picker.dispatchEvent(new Event("change", { bubbles: true })); });
   expect(text()).not.toMatch(MONEY);
@@ -139,6 +140,7 @@ test("the catalog: list, item and form without a price, and saving needs none", 
   expect(text()).not.toMatch(MONEY);
   await view.unmount();
   await open("/food-items/new");
+  expect(q("[role=dialog]")).not.toBeNull();
   expect(q("[name=unitPrice]")).toBeNull();
   await typeInto(q("[name=description]"), "דג");
   await press("שמירה");

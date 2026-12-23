@@ -60,30 +60,41 @@ test("the list: title, items with ₪ prices, live refresh, search ignoring case
   expect(text()).toContain("לא נמצאו פריטים");
 });
 
-test("an empty list explains and offers to add; add goes to the new form", async () => {
+test("an empty list explains and offers to add; add opens the window", async () => {
   mockApi.list.mockResolvedValue([]);
   await open("/food-items");
   expect(text()).toContain("עדיין אין מנות בתפריט");
   await click(byText(view.container, "הוספת סוג מנה").closest("button"));
   expect(location.pathname).toBe("/food-items/new");
+  expect(document.querySelector("[role=dialog] h2").textContent).toBe("מנה חדשה בתפריט");
 });
 
-test("a row opens the item: its description, price, edit and delete", async () => {
+test("a row opens the edit window over the list; closing it returns to the list", async () => {
   const q = await open("/food-items");
   await click(byText(view.container, "סלט ירקות"));
   await settle();
   expect(location.pathname).toBe(`/food-items/${ITEMS[0].id}`);
-  expect(q("h1").textContent).toBe("סלט ירקות");
-  expect(text()).toContain("מחיר ליחידה");
-  await click(byText(view.container, "עריכה").closest("button"));
-  expect(location.pathname).toBe(`/food-items/${ITEMS[0].id}/edit`);
+  expect(q("[role=dialog] h2").textContent).toBe("עריכת מנה בתפריט");
+  expect(q("h1").textContent).toBe("תפריט אוכל"); // the list is still there
+  expect(q("[name=description]").value).toBe("סלט ירקות");
+  await click(byText(view.container, "ביטול"));
+  await settle();
+  expect(q("[role=dialog]")).toBeNull();
+  expect(location.pathname).toBe("/food-items");
+  expect(getUnsavedChanges()).not.toBe(true);
+});
+
+test("an old edit address opens the same window", async () => {
+  const q = await open(`/food-items/${ITEMS[0].id}/edit`);
+  expect(location.pathname).toBe(`/food-items/${ITEMS[0].id}`);
+  expect(q("[name=description]").value).toBe("סלט ירקות");
 });
 
 test("delete asks first (danger), then moves to the recycle bin and returns to the list", async () => {
   mockApi.remove.mockResolvedValue(undefined);
   await open(`/food-items/${ITEMS[0].id}`);
   await click(byText(view.container, "מחיקה").closest("button"));
-  const dialog = document.querySelector("[role=alertdialog], [role=dialog]");
+  const dialog = document.querySelector(".c-dialog-danger");
   expect(dialog.textContent).toContain("סלט ירקות");
   expect(dialog.textContent).toContain("סל המחזור");
   expect(mockApi.remove).not.toHaveBeenCalled();
@@ -100,25 +111,29 @@ test("an item that is gone says so", async () => {
   expect(text()).toContain("הפריט לא נמצא");
 });
 
-test("new item: required description and a valid price, then saves in agorot and opens it", async () => {
+test("new item: required description and a valid price, then saves in agorot, closes and re-reads the list", async () => {
   mockApi.create.mockResolvedValue({ ...ITEMS[0], id: "d".repeat(24), description: "קינוח", unitPrice: 2250 });
   const q = await open("/food-items/new");
-  expect(q("h1").textContent).toBe("מנה חדשה בתפריט");
   await click(byText(view.container, "שמירה").closest("button"));
   expect(mockApi.create).not.toHaveBeenCalled();
   expect(q("[name=description]").getAttribute("aria-invalid")).toBe("true");
-  expect(text()).toContain("יש להזין תיאור");
+  expect(q("#catalog-description-error").textContent).toBe("יש להזין תיאור");
+  expect(q("#catalog-unitPrice-error").textContent).toBe("יש להזין מחיר"); // both at once
   await setField(q, "description", "קינוח");
+  expect(q("#catalog-description-error")).toBeNull();
   expect(getUnsavedChanges()).toBe(true);
   await setField(q, "unitPrice", "-3");
   await click(byText(view.container, "שמירה").closest("button"));
-  expect(text()).toContain("יש להזין מחיר תקין");
+  expect(text()).toContain("מחיר לא יכול להיות שלילי");
+  const reads = mockApi.list.mock.calls.length;
   expect(mockApi.create).not.toHaveBeenCalled();
   await setField(q, "unitPrice", "22.5");
   await click(byText(view.container, "שמירה").closest("button"));
   await settle();
   expect(mockApi.create).toHaveBeenCalledWith({ description: "קינוח", unitPrice: 2250 });
-  expect(location.pathname).toBe(`/food-items/${"d".repeat(24)}`);
+  expect(location.pathname).toBe("/food-items");
+  expect(q("[role=dialog]")).toBeNull();
+  expect(mockApi.list.mock.calls.length).toBe(reads + 1);
   expect(getUnsavedChanges()).not.toBe(true); // the form closed: nothing left to lose
 });
 
@@ -145,7 +160,7 @@ test("edit: holds the item's lock, starts from its values, saves with the versio
   await click(byText(view.container, "שמירה").closest("button"));
   await settle();
   expect(mockApi.update).toHaveBeenCalledWith(ITEMS[1].id, { description: "Pasta Bar", unitPrice: 130000, baseVersion: ITEMS[1].updatedAt });
-  expect(location.pathname).toBe(`/food-items/${ITEMS[1].id}`);
+  expect(location.pathname).toBe("/food-items");
 });
 
 test("edit while another tab holds it: the locked screen, no form", async () => {
@@ -187,7 +202,8 @@ test("edit while the lock is still being taken: no form yet, so nothing typed ca
   useItemLock.mockImplementation(() => ({ status: "loading", holder: null }));
   const q = await open(`/food-items/${ITEMS[0].id}/edit`);
   expect(q("[name=description]")).toBeNull();
-  expect(text()).toContain("טוען");
+  expect(q("[role=dialog]").textContent).toContain("טוען");
+  expect(byText(view.container, "מחיקה")).toBeNull();
 });
 
 test("the lock was lost: the banner offers to take it back, the fields are read-only and keep the draft", async () => {

@@ -81,3 +81,13 @@ test("the sign-in page shows the logo", async () => {
   const { q } = await open();
   expect(q("img[alt='ROYAL MOMENT']")).not.toBeNull();
 });
+
+test("an empty sign-in says what is missing at each field; an ID number that is not digits too", async () => {
+  const { q } = await open();
+  await click(q("button[type=submit]"));
+  expect(q("#login-identifier-error").textContent).toBe("יש להזין מספר תעודת זהות");
+  expect(q("#login-password-error").textContent).toBe("יש להזין סיסמה");
+  await typeInto(q("input[name=tz]"), "abc");
+  expect(q("#login-identifier-error").textContent).toBe("מספר תעודת הזהות צריך להכיל 5 עד 9 ספרות");
+  expect(login).not.toHaveBeenCalled();
+});

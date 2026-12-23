@@ -26,6 +26,8 @@ export default function useDialogFocus(open, ref) {
       const head = items[0];
       const tail = items[items.length - 1];
       const inside = root.contains(document.activeElement);
+      // Another window on top (a question) keeps its own focus.
+      if (!inside && document.activeElement?.closest?.('[aria-modal="true"]')) return;
       if (event.shiftKey && (document.activeElement === head || !inside)) { event.preventDefault(); tail.focus(); }
       else if (!event.shiftKey && (document.activeElement === tail || !inside)) { event.preventDefault(); head.focus(); }
     };

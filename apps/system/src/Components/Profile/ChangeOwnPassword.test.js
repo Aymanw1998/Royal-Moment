@@ -34,7 +34,12 @@ test("a mismatch is caught before sending", async () => {
   await fill("old-pass-1", "brand-new-9", "other-pass-9");
   await click(q("button[type=submit]"));
   expect(changePassword).not.toHaveBeenCalled();
-  expect(q("[role=alert]").textContent).toBe("הסיסמאות אינן תואמות");
+  expect(q("#own-confirmPassword-error").textContent).toBe("הסיסמאות אינן תואמות");
+});
+
+test("an empty form: every field says what is missing", async () => {
+  await click(q("button[type=submit]"));
+  expect([...view.container.querySelectorAll("[id$=-error]")].map((e) => e.textContent)).toEqual(["יש להזין את הסיסמה הנוכחית", "יש להזין סיסמה", "יש להזין את הסיסמה החדשה שוב"]);
 });
 
 test("the server's refusal is shown in Hebrew", async () => {
@@ -42,7 +47,7 @@ test("the server's refusal is shown in Hebrew", async () => {
   await fill("bad-pass-1", "brand-new-9");
   await click(q("button[type=submit]"));
   await settle();
-  expect(q("[role=alert]").textContent).toBe("הסיסמה הנוכחית שגויה");
+  expect(q("#own-currentPassword-error").textContent).toBe("הסיסמה הנוכחית שגויה");
 });
 
 test("cancel is off while the form is empty, and empties a filled form without sending", async () => {

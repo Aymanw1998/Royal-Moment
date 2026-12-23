@@ -2,6 +2,9 @@
 // phone numbers (the server checks the same again). Each returns the message
 // to show next to the field, or "" when the value is fine.
 import { isValidIsraeliId } from "./israeliId";
+import { parseMoney } from "./money";
+import { MIN_PASSWORD_LENGTH } from "./passwordChange";
+import { todayIL } from "./dates";
 
 // Direction marks that numbers copied from Hebrew text carry.
 const MARKS = /[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
@@ -36,3 +39,54 @@ export function phoneError(value, { optional = false } = {}) {
   if (!String(value ?? "").trim()) return optional ? "" : "יש להזין מספר טלפון";
   return isIsraeliPhone(localPhone(value)) ? "" : "מספר הטלפון אינו תקין, למשל 050-1234567 או 04-1234567";
 }
+
+// Text: required unless optional, and not too long.
+export function textError(value, label, { max, optional = false } = {}) {
+  const text = String(value ?? "").trim();
+  if (!text) return optional ? "" : `יש להזין ${label}`;
+  return max && text.length > max ? `עד ${max} תווים (הוזנו ${text.length})` : "";
+}
+
+export function emailError(value, { optional = true } = {}) {
+  const email = String(value ?? "").trim();
+  if (!email) return optional ? "" : "יש להזין כתובת אימייל";
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ? "" : "כתובת האימייל אינה תקינה, למשל name@example.com";
+}
+
+export const birthDateError = (value) => (value && value > todayIL() ? "תאריך הלידה לא יכול להיות בעתיד" : "");
+
+export function passwordError(value) {
+  const { length } = String(value ?? "");
+  if (!length) return "יש להזין סיסמה";
+  return length < MIN_PASSWORD_LENGTH ? `הסיסמה צריכה להכיל לפחות ${MIN_PASSWORD_LENGTH} תווים (הוזנו ${length})` : "";
+}
+
+// A price typed in shekels. label is masculine ("מחיר", "סכום").
+export function priceError(value, label, { positive = false } = {}) {
+  const text = String(value ?? "").replace(/[₪\s,\u200e\u200f]/g, "");
+  if (!text) return `יש להזין ${label}`;
+  const agorot = parseMoney(value);
+  if (agorot === null) {
+    if (/^[-−]\d/.test(text)) return `${label} לא יכול להיות שלילי`;
+    if (Number(text) > 1000000) return "אפשר להזין עד 1,000,000 ₪";
+    return `יש להזין ${label} במספרים, למשל 1200 או 45.50`;
+  }
+  return positive && agorot === 0 ? `${label} צריך להיות גדול מאפס` : "";
+}
+
+// A person's details (the same limits as the server): one's own profile, a user, a hall's manager.
+export const detailErrors = (v) => ({
+  firstName: textError(v.firstName, "שם פרטי", { max: 60 }),
+  lastName: textError(v.lastName, "שם משפחה", { max: 60 }),
+  phone: mobileError(v.phone, { optional: true }),
+  email: emailError(v.email),
+  birth_date: birthDateError(v.birth_date),
+  gender: textError(v.gender, "מגדר", { max: 40, optional: true }),
+  city: textError(v.city, "עיר", { max: 100, optional: true }),
+  street: textError(v.street, "רחוב", { max: 150, optional: true }),
+});
+// A user, in the form's order; a new one has a password too.
+export const userErrors = (v, { isNew = false } = {}) => {
+  const { email, ...rest } = detailErrors(v);
+  return { tz: idError(v.tz), ...rest, email, ...(isNew && { password: passwordError(v.password) }) };
+};

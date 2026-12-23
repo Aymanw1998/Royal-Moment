@@ -1,0 +1,2 @@
+.error { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: var(--fs-sm); font-weight: 500; line-height: 1.4; color: var(--color-danger-700); }
+.error svg { margin-top: 2px; }

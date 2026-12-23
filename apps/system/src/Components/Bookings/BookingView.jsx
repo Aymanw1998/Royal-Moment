@@ -10,6 +10,8 @@ import { Detail, Field, Notice, Summary, discounts, methods, oldMethods, types, 
 import { bookingPath, isBookingId } from "../../utils/bookingPath";
 import BookingStatus from "./BookingStatus";
 import BookingDocument from "./BookingDocument";
+import useFormErrors from "../../utils/useFormErrors";
+import { cancelErrors, paymentErrors } from "./bookingChecks";
 import s from "./Bookings.module.css";
 
 function ActionForm({ booking, action, close, run, error, busy, reload }) {
@@ -18,26 +20,27 @@ function ActionForm({ booking, action, close, run, error, busy, reload }) {
   const [values, set] = useState(() => cancel ? !money ? { reason: "" } : { reason: "", retainedAmount: moneyInput(Math.max(0, booking.summary.paidNet)) } :
     { type: booking.status === "cancelled" ? "refund" : "deposit", method: "credit", paymentDate: todayIL(), ...payment,
       dueDate: payment?.dueDate || "", amount: payment ? moneyInput(payment.amount) : "" });
-  const field = (key) => ({ name: key, value: values[key] ?? "", onChange: (e) => set({ ...values, [key]: e.target.value }) });
-  const [validation, setValidation] = useState(null);
+  const form = useFormErrors(cancel ? cancelErrors(values, money) : paymentErrors(values));
+  const field = (key) => ({ ...form.field(key), error: form.errors[key], value: values[key] ?? "", onChange: (e) => { form.touch(key); set({ ...values, [key]: e.target.value }); } });
+  // The server's refusal: at its field, or above the buttons when it names none here.
+  const [general, setGeneral] = useState(null);
+  const refuse = useRef();
+  refuse.current = form.refuse;
+  useEffect(() => { setGeneral(error && !refuse.current(error) ? error : null); }, [error]);
   // Deposit, partial or final; a refund only on a cancelled event, or when
   // editing one already recorded.
   const paymentTypes = booking.status === "cancelled" ? { refund: types.refund }
     : { deposit: types.deposit, partial: types.partial, final: types.final, ...(payment?.type === "refund" && { refund: types.refund }) };
   const methodOptions = { ...methods, ...(oldMethods[payment?.method] && { [payment.method]: oldMethods[payment.method] }) };
   const submit = async (e) => {
-    setValidation(null);
     e.preventDefault();
+    if (!form.validate()) return;
     if (cancel && !money) return run("post", "/cancel", values);
-    if (cancel) {
-      const retainedAmount = parseMoney(values.retainedAmount);
-      if (retainedAmount === null) return setValidation(new Error("יש להזין סכום תקין בשקלים"));
-      return run("post", "/cancel", { ...values, retainedAmount });
-    }
+    if (cancel) return run("post", "/cancel", { ...values, retainedAmount: parseMoney(values.retainedAmount) });
     if (payment && !await ask("change")) return;
     run(payment ? "put" : "post", payment ? "/payments/" + payment.id : "/payments", { ...values, amount: parseMoney(values.amount) });
   };
-  return <form className={s.card} onSubmit={submit}>
+  return <form className={s.card} onSubmit={submit} noValidate>
     <h2>{cancel ? "ביטול אירוע" : payment ? "עריכת תשלום" : "רישום תשלום"}</h2>
     <div className={s.grid}>
       {cancel ? <>
@@ -52,7 +55,7 @@ function ActionForm({ booking, action, close, run, error, busy, reload }) {
         <Field label="הערה (לא חובה)" {...field("notes")} />
       </>}
     </div>
-    <Notice error={validation || error} reload={reload} />
+    <Notice error={general} reload={reload} />
     <div className={s.actions}><button className={cancel ? s.danger : s.primary} disabled={busy}>{cancel ? "אישור ביטול האירוע" : "שמירת תשלום"}</button>
       <button type="button" className={s.secondary} onClick={close}>סגירה</button></div>
   </form>;

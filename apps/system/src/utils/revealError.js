@@ -1,9 +1,12 @@
+// The form field of this name; not another tag that has a name (<meta name="description">).
+export const fieldNamed = (name) => [...document.getElementsByName(name)].find((el) => /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName)) || null;
+
 // After a failed save: bring the first wrong field into view, focus it and
 // give it a short shake (package B, 2026-11-08). `names` are field names in
 // page order; the first one found in the page wins.
 export function revealFirstError(names) {
   for (const name of names) {
-    const field = document.getElementsByName(name)[0];
+    const field = fieldNamed(name);
     if (!field) continue;
     field.setAttribute("aria-invalid", "true");
     if (typeof field.scrollIntoView === "function") field.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -15,10 +18,4 @@ export function revealFirstError(names) {
     return field;
   }
   return null;
-}
-
-// A field that is valid again loses its error mark.
-export function clearFieldError(name) {
-  const field = document.getElementsByName(name)[0];
-  if (field) field.removeAttribute("aria-invalid");
 }

@@ -21,7 +21,7 @@ afterEach(async () => { await view.unmount(); jest.clearAllMocks(); });
 test("one field under the other: the ID first and locked, the rest to edit", async () => {
   await open();
   const labels = [...view.container.querySelectorAll("label")].map((l) => l.childNodes[0].textContent);
-  expect(labels).toEqual(["תעודת זהות", "שם פרטי", "שם משפחה", "טלפון", "אימייל", "תאריך לידה", "מגדר", "עיר", "רחוב"]);
+  expect(labels).toEqual(["תעודת זהות", "שם פרטי *", "שם משפחה *", "טלפון", "אימייל", "תאריך לידה", "מגדר", "עיר", "רחוב"]);
   const tz = q("input[name=tz]");
   expect(tz.value).toBe("123456782");
   expect(tz.readOnly).toBe(true);
@@ -62,4 +62,14 @@ test("a failed load says so", async () => {
   getMe.mockResolvedValue(null);
   await open();
   expect(q("[role=alert]").textContent).toBe("לא הצלחנו לטעון את הפרטים. נסו לרענן את הדף");
+});
+
+test("a full name is required, and a wrong email is shown with it", async () => {
+  await open();
+  await typeInto(q("input[name=lastName]"), " ");
+  await typeInto(q("input[name=email]"), "abc");
+  await click(byText(view.container, "שמירה"));
+  await settle();
+  expect(q("#me-lastName-error").textContent).toBe("יש להזין שם משפחה");
+  expect(q("#me-email-error").textContent).toContain("כתובת האימייל אינה תקינה");
 });

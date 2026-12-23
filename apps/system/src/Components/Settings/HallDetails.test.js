@@ -106,3 +106,14 @@ test("the hall's phone: any Israeli number (a landline too); a wrong one is caug
   await settle();
   expect(saveHall).toHaveBeenCalled();
 });
+
+test("the hall's name is required; it and a wrong business number are shown together", async () => {
+  const q = await open();
+  await typeInto(q("#hall-name"), "");
+  await typeInto(q("#hall-businessNumber"), "12-3");
+  await click(byText(view.container, "שמירה"));
+  await settle();
+  expect(q("#hall-name-error").textContent).toBe("יש להזין שם אולם");
+  expect(q("#hall-businessNumber-error").textContent).toBe("מספר העוסק צריך להכיל ספרות בלבד, עד 9");
+  expect(saveHall).not.toHaveBeenCalled();
+});

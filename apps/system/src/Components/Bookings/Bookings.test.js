@@ -25,6 +25,9 @@ let location;
 function Where() { location = useLocation(); return null; }
 const q = (sel) => view.container.querySelector(sel);
 const press = async (text) => { await click(byText(view.container, text)); await settle(); };
+const choose = async (sel, value) => { const { act } = require("react"); await act(async () => { sel.value = value; sel.dispatchEvent(new Event("change", { bubbles: true })); }); };
+const fillWhen = async () => { await typeInto(q('[name="event.startTime"]'), "19:00"); await typeInto(q('[name="event.endTime"]'), "23:00"); };
+const errorsShown = () => Object.fromEntries([...view.container.querySelectorAll("[id$=-error]")].map((e) => [e.id.slice(0, -6), e.textContent]));
 const open = async (path) => {
   view = await render(<MemoryRouter initialEntries={[path]}><Routes>
     <Route path="/bookings" element={<BookingsList />} />
@@ -72,7 +75,10 @@ test("picking a dish or a table already chosen says so in a pop-up and adds no s
 
 test("prefills a calendar date, updates totals in agorot, links to a conflict and retries the same request", async () => {
   await open("/bookings/new?date=2030-04-01");
+  await typeInto(q('[name="customer.fullName"]'), "דנה לוי");
   await typeInto(q('[name="customer.phone"]'), "0501234567");
+  await choose(q('[name="event.typeId"]'), "brit");
+  await fillWhen();
   expect(q('[name="event.date"]').value).toBe("2030-04-01");
   expect(q('[name="terms.notes"]').value).toBe("");
   expect(byText(view.container, "הערות")).toBeTruthy();
@@ -80,6 +86,7 @@ test("prefills a calendar date, updates totals in agorot, links to a conflict an
   expect(q('[name="terms.internalNotes"]')).toBeNull();
   expect(q('[name="terms.dealTerms"]')).toBeNull();
   await press("＋ שורה");
+  await typeInto(q('[name="foodItems.0.description"]'), "בשר");
   await typeInto(q('input[inputmode="decimal"]'), "19.99");
   expect(view.container.textContent).toContain(formatMoney(1999));
   expect(getUnsavedChanges()).toBe(true);
@@ -161,7 +168,9 @@ test("each status has its own colour mark", async () => {
 
 test("a new booking starts with the hall's base price from the settings, counted in the total", async () => {
   await open("/bookings/new?date=2030-04-01");
+  await typeInto(q('[name="customer.fullName"]'), "דנה לוי");
   await typeInto(q('[name="customer.phone"]'), "0501234567");
+  await fillWhen();
   expect(q('[name="pricing.hallPrice"]').value).toBe("5000");
   expect(view.container.textContent).toContain("אולם");
   const total = [...view.container.querySelectorAll("[aria-live] strong")].find((d) => d.textContent.includes("סכום העסקה"));
@@ -204,7 +213,7 @@ test("record a payment: type, method, amount, date, then the optional reference 
   await press("רישום תשלום");
   const form = q("form");
   const labels = [...form.querySelectorAll("label")].map((l) => l.childNodes[0].textContent.trim());
-  expect(labels).toEqual(["סוג תשלום", "אמצעי תשלום", "סכום (₪)", "תאריך תשלום", "אסמכתא (לא חובה)", "הערה (לא חובה)"]);
+  expect(labels).toEqual(["סוג תשלום *", "אמצעי תשלום *", "סכום (₪) *", "תאריך תשלום *", "אסמכתא (לא חובה)", "הערה (לא חובה)"]);
   expect([...q('[name="type"]').options].map((o) => o.textContent)).toEqual(["מקדמה", "חלקי", "סופי"]);
   expect([...q('[name="method"]').options].map((o) => o.textContent)).toEqual(["אשראי", "מזומן", "העברה בנקאית", "ביט"]);
   await typeInto(q('[name="amount"]'), "50");
@@ -395,4 +404,71 @@ test("the events list: upcoming and history as tabs, free search always shown, t
   expect([...view.container.querySelectorAll("button")].find((b) => b.textContent.startsWith("סינון")).textContent).toBe("סינון1");
   await press("ניקוי הסינון"); await tick();
   expect(listBookings).toHaveBeenLastCalledWith(expect.objectContaining({ status: "", q: "כהן", tab: "history" }));
+});
+
+test("saving an incomplete booking shows every error at once, each at its field; a draft needs no event type", async () => {
+  await open("/bookings/new");
+  await press("＋ שורה");
+  await typeInto(q('[name="foodItems.0.quantity"]'), "0");
+  await typeInto(q('[name="foodItems.0.unitPrice"]'), "");
+  await typeInto(q('[name="pricing.vatRate"]'), "120");
+  await press("אישור הזמנה");
+  expect(saveBooking).not.toHaveBeenCalled();
+  expect(errorsShown()).toEqual({
+    "customer.fullName": "יש להזין שם מלא", "customer.phone": "יש להזין מספר טלפון", "event.typeId": "יש לבחור סוג אירוע",
+    "event.date": "יש לבחור תאריך", "event.startTime": "יש לבחור שעת התחלה", "event.endTime": "יש לבחור שעת סיום",
+    "foodItems.0.description": "יש להזין תיאור", "foodItems.0.quantity": "הכמות צריכה להיות מספר שלם, 1 ומעלה", "foodItems.0.unitPrice": "יש להזין מחיר",
+    "pricing.vatRate": "שיעור המע״מ צריך להיות בין 0 ל-100",
+  });
+  expect(q('[role="alert"]').textContent).toBe("יש לתקן 10 שדות המסומנים באדום");
+  expect(document.activeElement).toBe(q('[name="customer.fullName"]'));
+  await press("שמירת טיוטה");
+  expect(errorsShown()["event.typeId"]).toBeUndefined();
+  await typeInto(q('[name="foodItems.0.quantity"]'), "3");
+  expect(errorsShown()["foodItems.0.quantity"]).toBeUndefined();
+});
+
+test("a discount: its amount is required; an agreed price above the sum is refused at its field", async () => {
+  await open("/bookings/new?date=2030-04-01");
+  await choose([...view.container.querySelectorAll("select")].find((el) => el.querySelector('option[value="agreed"]')), "agreed");
+  await typeInto(q('[name="pricing.discountValue"]'), "");
+  await press("שמירת טיוטה");
+  expect(errorsShown()["pricing.discountValue"]).toBe("יש להזין מחיר מוסכם");
+  await typeInto(q('[name="pricing.discountValue"]'), "9000");
+  expect(errorsShown()["pricing.discountValue"]).toBe("המחיר המוסכם לא יכול להיות גבוה מהסכום לפני ההנחה");
+  await typeInto(q('[name="pricing.discountValue"]'), "4000");
+  expect(errorsShown()["pricing.discountValue"]).toBeUndefined();
+});
+
+test("the server's refusal of a line shows at that line", async () => {
+  await open("/bookings/new?date=2030-04-01");
+  await typeInto(q('[name="customer.fullName"]'), "דנה לוי");
+  await typeInto(q('[name="customer.phone"]'), "0501234567");
+  await fillWhen();
+  await press("＋ שורה");
+  await typeInto(q('[name="foodItems.0.description"]'), "בשר");
+  saveBooking.mockRejectedValue({ code: "INVALID", field: "foodItems.0.description", message: "לא טוב" });
+  await press("שמירת טיוטה");
+  expect(errorsShown()).toEqual({ "foodItems.0.description": "לא טוב" });
+});
+
+test("a payment without an amount or a date is refused at the fields; so is a cancellation without the sum", async () => {
+  getBooking.mockResolvedValue(stored());
+  await open("/bookings/346880");
+  await press("רישום תשלום");
+  await typeInto(q('[name="paymentDate"]'), "");
+  await press("שמירת תשלום");
+  expect(errorsShown()).toEqual({ amount: "יש להזין סכום", paymentDate: "יש לבחור תאריך תשלום" });
+  await typeInto(q('[name="amount"]'), "0");
+  expect(errorsShown().amount).toBe("סכום צריך להיות גדול מאפס");
+  await press("סגירה");
+  await press("ביטול אירוע");
+  await typeInto(q('[name="retainedAmount"]'), "-5");
+  await press("אישור ביטול האירוע");
+  expect(errorsShown()).toEqual({ retainedAmount: "סכום לא יכול להיות שלילי" });
+  expect(bookingAction).not.toHaveBeenCalled();
+  bookingAction.mockRejectedValueOnce({ code: "INVALID", field: "retainedAmount", message: "הסכום לא תקין" });
+  await typeInto(q('[name="retainedAmount"]'), "5");
+  await press("אישור ביטול האירוע");
+  expect(errorsShown()).toEqual({ retainedAmount: "הסכום לא תקין" });
 });

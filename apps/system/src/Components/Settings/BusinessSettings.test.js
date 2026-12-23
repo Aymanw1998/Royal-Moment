@@ -32,14 +32,14 @@ afterEach(async () => { await view.unmount(); });
 test("prices: the hall's price, then the VAT rate, one under the other; no payment methods; unsaved edits reported", async () => {
   const onDirty = jest.fn();
   const q = await open("money", onDirty);
-  expect([...view.container.querySelectorAll("label")].map((l) => l.textContent)).toEqual(["מחיר אולם (₪)", "שיעור מע\"מ (%)", "המחירים כוללים מע\"מ"]);
+  expect([...view.container.querySelectorAll("label")].map((l) => l.textContent)).toEqual(["מחיר אולם (₪) *", "שיעור מע\"מ (%) *", "המחירים כוללים מע\"מ"]);
   expect(q("input[name^=pay-]")).toBeNull();
   expect(q("input[name=rate]").value).toBe("18");
-  await typeInto(q("input[name=rate]"), "120");
+  await typeInto(q("input[name=rate]"), "19");
   expect(onDirty).toHaveBeenLastCalledWith(true);
-  saveSettings.mockRejectedValueOnce(fieldError("vat.rate", "שיעור המע\"מ צריך להיות מספר בין 0 ל-100"));
+  saveSettings.mockRejectedValueOnce(fieldError("vat.rate", "השיעור לא תקין"));
   await save();
-  expect(q("#settings-vat-rate-error").textContent).toBe("שיעור המע\"מ צריך להיות מספר בין 0 ל-100");
+  expect(q("#settings-vat-rate-error").textContent).toBe("השיעור לא תקין");
   await typeInto(q("input[name=rate]"), "17");
   await save();
   expect(saveSettings).toHaveBeenLastCalledWith({ hallPrice: 1500000, vat: { rate: 17, included: true } });
@@ -95,4 +95,29 @@ test("event types: a free search shows only the matching types", async () => {
   expect(names()).toEqual(["חתונה", "אחר"]);
   await typeInto(q('input[type="search"]'), "חתו");
   expect(names()).toEqual(["חתונה"]);
+});
+
+test("prices: every wrong value is shown at once, before sending", async () => {
+  const q = await open("money");
+  await typeInto(q("input[name=hallPrice]"), "");
+  await typeInto(q("input[name=rate]"), "120");
+  await save();
+  expect(q("#settings-hallPrice-error").textContent).toBe("יש להזין מחיר אולם");
+  expect(q("#settings-vat-rate-error").textContent).toBe("שיעור המע״מ צריך להיות בין 0 ל-100");
+  expect(saveSettings).not.toHaveBeenCalled();
+});
+
+test("event types: an empty or repeated name is refused at its own row, and a repeated new one is not added", async () => {
+  const q = await open("eventTypes");
+  await typeInto(q("input[name=newType]"), "חתונה");
+  await click(byText(view.container, "הוספה"));
+  expect(q("#settings-newType-error").textContent).toBe("סוג האירוע הזה כבר ברשימה");
+  expect(view.container.querySelectorAll('input[name^="type-"]')).toHaveLength(2);
+  await typeInto(q("input[name=newType]"), "");
+  await typeInto(q("input[name=type-0]"), " ");
+  await save();
+  expect(q("#settings-type-0-error").textContent).toBe("יש להזין שם לסוג האירוע");
+  await typeInto(q("input[name=type-0]"), "אחר");
+  expect(q("#settings-type-0-error").textContent).toBe("סוג האירוע הזה כבר ברשימה");
+  expect(saveSettings).not.toHaveBeenCalled();
 });

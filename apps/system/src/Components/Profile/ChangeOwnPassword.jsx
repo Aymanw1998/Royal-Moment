@@ -5,19 +5,24 @@ import RequiredMark from "../UI/RequiredMark";
 import styles from "./Profile.module.css";
 import { toast } from "../../ALERT/SystemToasts.jsx";
 import { changePassword } from "../../WebServer/services/auth/fuctionsAuth";
-import { newPasswordError } from "../../utils/passwordChange";
+import { passwordError } from "../../utils/fieldChecks";
+import useFormErrors from "../../utils/useFormErrors";
+import FieldError from "../UI/FieldError";
 import { useI18n } from "../../i18n/I18nContext";
 import PasswordInput from "../UI/PasswordInput";
-
-const PROBLEM_KEYS = { BAD_INPUT: "common.required", TOO_SHORT: "auth.change.tooShort", SAME: "auth.change.same", MISMATCH: "auth.change.mismatch" };
 
 export default function ChangeOwnPassword() {
   const { t } = useI18n();
   const [values, setValues] = useState({ currentPassword: "", newPassword: "", confirmPassword: "" });
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
-  const set = (name) => (e) => setValues((v) => ({ ...v, [name]: e.target.value }));
-  const reset = () => setValues({ currentPassword: "", newPassword: "", confirmPassword: "" });
+  const form = useFormErrors({
+    currentPassword: values.currentPassword ? "" : "יש להזין את הסיסמה הנוכחית",
+    newPassword: passwordError(values.newPassword) || (values.newPassword === values.currentPassword ? t("auth.change.same") : ""),
+    confirmPassword: !values.confirmPassword ? "יש להזין את הסיסמה החדשה שוב" : values.confirmPassword !== values.newPassword ? t("auth.change.mismatch") : "",
+  });
+  const set = (name) => (e) => { form.touch(name); setValues((v) => ({ ...v, [name]: e.target.value })); };
+  const reset = () => { setValues({ currentPassword: "", newPassword: "", confirmPassword: "" }); form.reset(); };
   const serverError = (code) => {
     const known = ["WRONG_PASSWORD", "WEAK_PASSWORD", "EXPIRED", "RATE_LIMITED"];
     return t(`auth.change.errors.${known.includes(code) ? code : "generic"}`);
@@ -26,15 +31,16 @@ export default function ChangeOwnPassword() {
   const submit = async (event) => {
     event.preventDefault();
     setError("");
-    const problem = newPasswordError(values);
-    if (problem) return setError(t(PROBLEM_KEYS[problem]));
+    if (!form.validate()) return;
     setSaving(true);
     try {
       await changePassword(values.currentPassword, values.newPassword);
       reset();
       toast.success(t("auth.change.done"));
     } catch (err) {
-      setError(serverError(err?.code));
+      const message = serverError(err?.code);
+      const name = { WRONG_PASSWORD: "currentPassword", WEAK_PASSWORD: "newPassword" }[err?.code];
+      if (!form.refuse({ message }, name)) setError(message);
     } finally {
       setSaving(false);
     }
@@ -49,7 +55,8 @@ export default function ChangeOwnPassword() {
   const field = (name, label, autoComplete) => (
     <>
       <label htmlFor={`own-${name}`}>{label}<RequiredMark /></label>
-      <PasswordInput id={`own-${name}`} name={name} autoComplete={autoComplete} value={values[name]} onChange={set(name)} disabled={saving} />
+      <PasswordInput id={`own-${name}`} aria-required {...form.field(name, `own-${name}`)} autoComplete={autoComplete} value={values[name]} onChange={set(name)} disabled={saving} />
+      <FieldError id={`own-${name}`}>{form.errors[name]}</FieldError>
     </>
   );
 

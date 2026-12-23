@@ -38,6 +38,8 @@ function validateUser(input, { partial = false } = {}) {
     if (!has(key)) continue;
     if (src[key] != null && typeof src[key] !== "string") return bad(key, label + " לא תקין");
     const name = str(src[key]).trim().replace(/\s+/g, " ");
+    // The full name is required, for a new user and when it is changed.
+    if (!name && (key === "firstName" || key === "lastName")) return bad(key, "יש להזין " + label);
     if (name.length > max) return bad(key, label + " ארוך מדי (עד " + max + " תווים)");
     value[key] = name;
   }

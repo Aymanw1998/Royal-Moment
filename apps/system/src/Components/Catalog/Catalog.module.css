@@ -38,38 +38,16 @@
 }
 .rowLink:hover { color: var(--color-gold-dark); text-decoration: underline; }
 
-.backLink {
-  align-self: flex-start; padding: 4px 0; border: 0; background: none;
-  color: var(--color-gold-dark); font: inherit; font-weight: 600; cursor: pointer;
-}
-.backLink:hover { text-decoration: underline; }
-.record { display: grid; grid-template-columns: auto 1fr auto; gap: var(--space-4); align-items: start; }
-.recordIcon {
-  display: inline-grid; place-items: center; width: 52px; height: 52px; border-radius: 50%;
-  background: var(--color-hover); color: var(--color-gold-dark); border: 1px solid var(--color-gold);
-}
-.recordBody { min-width: 0; }
-.facts { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-6); margin: var(--space-3) 0 0; }
-.facts dt { font-size: var(--fs-small); color: var(--color-text-secondary); }
-.facts dd { margin: 0; font-weight: 600; }
-.actions { display: flex; flex-direction: column; gap: var(--space-2); }
-
-.form { display: flex; flex-direction: column; gap: var(--space-4); max-width: 640px; }
 .field { display: flex; flex-direction: column; gap: 6px; }
 .field label { font-weight: 600; }
 .money { display: flex; align-items: center; gap: var(--space-2); max-width: 240px; }
 .money span { color: var(--color-text-secondary); font-weight: 600; }
 .money input { flex: 1; min-width: 0; }
-.fieldError { margin: 0; color: var(--color-danger-700); font-size: var(--fs-small); }
-.formActions { display: flex; flex-wrap: wrap; gap: var(--space-3); padding-top: var(--space-2); }
 
 @media (max-width: 700px) {
   .card { padding: var(--space-4); }
   .search { max-width: none; }
   .priceCol { width: auto; }
-  .record { grid-template-columns: auto 1fr; }
-  .actions { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; }
-  .formActions > * { flex: 1; }
 }
 .fields { display: flex; flex-direction: column; gap: var(--space-4); }
 /* The free search and the «סינון» button, side by side; a field in the filter window. */

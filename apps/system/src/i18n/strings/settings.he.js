@@ -46,7 +46,6 @@ const settings = {
       rate: "שיעור מע\"מ (%)",
       hallPrice: "מחיר אולם (₪)",
       hallPriceHint: "נכנס לכל אירוע חדש, ואפשר לשנות אותו באירוע עצמו",
-      hallPriceInvalid: "יש להזין סכום תקין, למשל 15000",
       included: "המחירים כוללים מע\"מ",
     },
     types: {

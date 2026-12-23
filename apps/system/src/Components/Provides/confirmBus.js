@@ -13,6 +13,7 @@ const preset = (kind, danger = false) => ({
 });
 const PRESETS = {
   get navigate() { return preset('navigate'); },
+  get discard() { return preset('discard'); },
   get create() { return preset('create'); },
   get change() { return preset('change'); },
   get delete() { return preset('delete', true); },

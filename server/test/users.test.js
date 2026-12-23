@@ -95,6 +95,7 @@ test("create: missing or bad fields → 400 with the field and a Hebrew message"
     const cases = [
       [{ tz: "" }, "tz"], [{ tz: undefined }, "tz"], [{ birth_date: "1999-02-29" }, "birth_date"], [{ phone: "123" }, "phone"],
       [{ tz: "123456789" }, "tz"], [{ email: "x@" }, "email"], [{ password: "short" }, "password"], [{ firstName: "א".repeat(61) }, "firstName"],
+      [{ firstName: " " }, "firstName"], [{ firstName: undefined }, "firstName"], [{ lastName: "" }, "lastName"], [{ lastName: undefined }, "lastName"],
     ];
     for (const [patch, field] of cases) {
       const res = await call("POST", "", { body: { ...NEW_USER, ...patch } });
@@ -230,15 +231,17 @@ test("two managers deactivating each other at once: one stays active", async (t)
   } finally { server.close(); }
 });
 
-test("only ID and password are mandatory, optional profile fields round trip", async (t) => {
+test("ID, full name and password are mandatory (a name cannot be emptied later), the other fields round trip", async (t) => {
   if (!app.available(t)) return;
   const { server, call } = await startApp();
   t.after(() => server.close());
-  const created = await call("POST", "", { body: { tz: "123456782", password: "Strong-Pass-1" } });
+  const created = await call("POST", "", { body: { tz: "123456782", firstName: "דנה", lastName: "לוי", password: "Strong-Pass-1" } });
   assert.equal(created.status, 201);
   const path = "/" + created.body.user.id;
   const profile = { birth_date: "2000-02-29", gender: "ذكر", street: "הרצל 1", city: "רמלה" };
   assert.equal((await call("PUT", path, { body: profile })).status, 200);
+  const emptied = await call("PUT", path, { body: { lastName: "" } });
+  assert.deepEqual([emptied.status, emptied.body.field, emptied.body.message], [400, "lastName", "יש להזין שם משפחה"]);
   const { body: { user } } = await call("GET", path);
   for (const [key, value] of Object.entries(profile)) assert.equal(user[key], value);
 });

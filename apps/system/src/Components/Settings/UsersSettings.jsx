@@ -1,6 +1,7 @@
-// The system's users: the list, a new user, editing (the phone included),
-// deactivating (asks first; never one's own user) and a new password.
-// Every check is the server's; its refusal is shown next to the field it names.
+// The system's users: the list; a new user, editing (the phone included) and a
+// new password in a window over it; deactivating (asks first; never one's own
+// user). The forms check before sending; the server checks again, and its
+// refusal is shown next to the field it names.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useI18n } from "../../i18n/I18nContext";
 import { listUsers, createUser, updateUser, setUserPassword } from "../../WebServer/services/users";
@@ -10,13 +11,17 @@ import styles from "./SettingsForm.module.css";
 import { ListTabs, SearchField, SortField, matches } from "../UI/ListTools";
 import table from "../UI/DataTable.module.css";
 import PasswordInput from "../UI/PasswordInput";
-import { idError, mobileError } from "../../utils/fieldChecks";
+import FieldError from "../UI/FieldError";
+import FormDialog from "../UI/FormDialog";
+import RequiredMark from "../UI/RequiredMark";
+import { passwordError, userErrors } from "../../utils/fieldChecks";
+import useFormErrors from "../../utils/useFormErrors";
 
 const EMPTY = { birth_date: "", gender: "", city: "", street: "", firstName: "", lastName: "", phone: "", tz: "", email: "", password: "" };
 const FIELDS = [
   { name: "tz", ltr: true, inputMode: "numeric" },
-  { name: "firstName", optional: true, autoComplete: "given-name" },
-  { name: "lastName", optional: true, autoComplete: "family-name" },
+  { name: "firstName", autoComplete: "given-name" },
+  { name: "lastName", autoComplete: "family-name" },
   { name: "phone", optional: true, type: "tel", ltr: true, autoComplete: "tel" },
   { name: "birth_date", type: "date", ltr: true, optional: true, autoComplete: "bday" },
   { name: "gender", optional: true },
@@ -43,56 +48,50 @@ function UserForm({ user, onSaved, onCancel, onDirty }) {
   const isNew = !user;
   const [initial] = useState(() => (isNew ? EMPTY : { ...EMPTY, ...user, birth_date: user.birth_date || "" }));
   const [values, setValues] = useState(initial);
-  useReportDirty(JSON.stringify(values) !== JSON.stringify(initial), onDirty);
-  const [error, setError] = useState(null);
+  const dirty = JSON.stringify(values) !== JSON.stringify(initial);
+  useReportDirty(dirty, onDirty);
+  const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const form = useFormErrors(userErrors(values, { isNew }));
+  const fields = FIELDS.filter((f) => isNew || !f.newOnly);
 
   const submit = async (event) => {
     event.preventDefault();
+    setError("");
+    if (!form.validate()) return;
     setSaving(true);
-    setError(null);
-    const profile = Object.fromEntries(FIELDS.filter((f) => isNew || !f.newOnly).map(({ name }) => [name, values[name]]));
-    // An Israeli ID number and mobile, checked here before sending (the server checks again).
-    const wrong = [["tz", idError(values.tz)], ["phone", mobileError(values.phone, { optional: true })]].find(([, m]) => m);
-    if (wrong) { setError({ field: wrong[0], message: wrong[1] }); setSaving(false); return; }
+    const profile = Object.fromEntries(fields.map(({ name }) => [name, values[name]]));
     try {
       const saved = isNew
         ? await createUser(profile)
         : await updateUser(user.id, profile);
       onSaved(saved);
     } catch (err) {
-      setError({ field: err.field, message: err.message });
       setSaving(false);
+      if (!form.refuse(err)) setError(err.message);
     }
   };
 
   return (
-    <form className={styles.panel} onSubmit={submit} noValidate>
-      <h3>{isNew ? t("settings.users.new") : t("settings.users.editTitle", { name: `${user.firstName} ${user.lastName}` })}</h3>
+    <FormDialog wide title={isNew ? t("settings.users.new") : t("settings.users.editTitle", { name: `${user.firstName} ${user.lastName}` })}
+      dirty={dirty} busy={saving} onClose={onCancel} onSubmit={submit}>
       <p className={styles.hint}>{t("settings.users.idHint")}</p>
+      {error && <p role="alert" className={styles.alert}>{error}</p>}
       <div className={styles.fields}>
-        {FIELDS.filter((f) => isNew || !f.newOnly).map((f) => {
-          const invalid = error?.field === f.name;
-          return (
-            <div key={f.name} className={styles.field}>
-              <label htmlFor={`user-${f.name}`}>
-                {t(`settings.users.fields.${f.name}`)}{f.optional ? ` (${t("common.optional")})` : ""}
-              </label>
-              <Input id={`user-${f.name}`} name={f.name} type={f.type || "text"} dir={f.ltr ? "ltr" : undefined}
-                required={!f.optional} inputMode={f.inputMode} autoComplete={f.autoComplete} value={values[f.name]}
-                aria-invalid={invalid || undefined} aria-describedby={invalid ? `user-${f.name}-error` : undefined}
-                onChange={(e) => setValues((v) => ({ ...v, [f.name]: e.target.value }))} />
-              {invalid && <p id={`user-${f.name}-error`} className={styles.fieldError}>{error.message}</p>}
-            </div>
-          );
-        })}
+        {fields.map((f) => (
+          <div key={f.name} className={styles.field}>
+            <label htmlFor={`user-${f.name}`}>
+              {t(`settings.users.fields.${f.name}`)}{f.optional ? ` (${t("common.optional")})` : <RequiredMark />}
+            </label>
+            <Input id={`user-${f.name}`} type={f.type || "text"} dir={f.ltr ? "ltr" : undefined}
+              aria-required={!f.optional || undefined} inputMode={f.inputMode} autoComplete={f.autoComplete} value={values[f.name]}
+              {...form.field(f.name, `user-${f.name}`)}
+              onChange={(e) => { form.touch(f.name); setValues((v) => ({ ...v, [f.name]: e.target.value })); }} />
+            <FieldError id={`user-${f.name}`}>{form.errors[f.name]}</FieldError>
+          </div>
+        ))}
       </div>
-      {error && !FIELDS.some((f) => f.name === error.field) && <p role="alert" className={styles.alert}>{error.message}</p>}
-      <div className={styles.actions}>
-        <button type="submit" className={styles.primary} disabled={saving}>{saving ? t("common.saving") : t("common.save")}</button>
-        <button type="button" className={styles.secondary} onClick={onCancel} disabled={saving}>{t("common.cancel")}</button>
-      </div>
-    </form>
+    </FormDialog>
   );
 }
 
@@ -102,33 +101,32 @@ function PasswordForm({ user, onDone, onDirty }) {
   useReportDirty(password !== "", onDirty);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const form = useFormErrors({ newPassword: passwordError(password) });
   const submit = async (event) => {
     event.preventDefault();
-    setSaving(true);
     setError("");
+    if (!form.validate()) return;
+    setSaving(true);
     try {
       await setUserPassword(user.id, password);
       onDone(t("settings.users.passwordDone"));
     } catch (err) {
-      setError(err.message);
       setSaving(false);
+      if (err.field !== "password" || !form.refuse(err, "newPassword")) setError(err.message);
     }
   };
   return (
-    <form className={styles.panel} onSubmit={submit} noValidate>
-      <h3>{t("settings.users.passwordTitle", { name: `${user.firstName} ${user.lastName}` })}</h3>
+    <FormDialog title={t("settings.users.passwordTitle", { name: `${user.firstName} ${user.lastName}` })} submitLabel={t("settings.users.savePassword")}
+      dirty={password !== ""} busy={saving} onClose={() => onDone("")} onSubmit={submit}>
+      {error && <p role="alert" className={styles.alert}>{error}</p>}
       <div className={styles.field}>
-        <label htmlFor="user-new-password">{t("settings.users.fields.password")}</label>
-        <PasswordInput id="user-new-password" name="newPassword" autoComplete="new-password"
-          value={password} onChange={(e) => setPassword(e.target.value)} aria-invalid={Boolean(error) || undefined} />
+        <label htmlFor="user-new-password">{t("settings.users.fields.password")}<RequiredMark /></label>
+        <PasswordInput id="user-new-password" autoComplete="new-password" aria-required value={password}
+          {...form.field("newPassword", "user-new-password")} onChange={(e) => { form.touch("newPassword"); setPassword(e.target.value); }} />
+        <FieldError id="user-new-password">{form.errors.newPassword}</FieldError>
         <span className={styles.hint}>{t("settings.users.passwordHint")}</span>
       </div>
-      {error && <p role="alert" className={styles.alert}>{error}</p>}
-      <div className={styles.actions}>
-        <button type="submit" className={styles.primary} disabled={saving}>{t("settings.users.savePassword")}</button>
-        <button type="button" className={styles.secondary} onClick={() => onDone("")} disabled={saving}>{t("common.cancel")}</button>
-      </div>
-    </form>
+    </FormDialog>
   );
 }
 

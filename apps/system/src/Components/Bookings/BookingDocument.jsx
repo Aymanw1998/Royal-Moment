@@ -9,6 +9,9 @@ import { getBookingDocument } from "../../WebServer/services/bookings";
 import { formatShortDate, todayIL } from "../../utils/dates";
 import { formatMoney } from "../../utils/money";
 import { moneyShown } from "../../utils/moneyShown";
+import { textError } from "../../utils/fieldChecks";
+import useFormErrors from "../../utils/useFormErrors";
+import FieldError from "../UI/FieldError";
 import { Field, Notice } from "./BookingParts";
 import s from "./Bookings.module.css";
 
@@ -59,31 +62,34 @@ function SignForm({ booking, save, cancel, busy }) {
   const [drawn, setDrawn] = useState(false);
   const [accepted, setAccepted] = useState(false);
   const [signerName, setSignerName] = useState(booking.customer?.fullName || "");
-  const [missing, setMissing] = useState(null);
   const { event = {}, summary = {} } = booking;
   const today = todayIL();
+  const screen = method === "screen";
+  const form = useFormErrors({
+    signatureDate: !date ? "יש לבחור תאריך חתימה" : date > today ? "תאריך החתימה לא יכול להיות אחרי היום" : "",
+    accepted: screen && !accepted ? "יש לאשר את פרטי ההזמנה לפני החתימה" : "",
+    signerName: screen ? textError(signerName, "שם החותם", { max: 100 }) : "",
+    drawn: screen && !drawn ? "יש לחתום במסגרת לפני האישור" : "",
+  });
+  const { errors } = form;
   const confirm = () => {
-    if (!date) return setMissing("יש להזין תאריך חתימה");
-    if (date > today) return setMissing("תאריך החתימה לא יכול להיות אחרי היום");
-    if (method === "screen" && !accepted) return setMissing("יש לאשר את פרטי ההזמנה לפני החתימה");
-    if (method === "screen" && !signerName.trim()) return setMissing("יש להזין את שם החותם");
-    if (method === "screen" && !drawn) return setMissing("יש לחתום במסגרת לפני האישור");
-    setMissing(null);
+    if (!form.validate()) return;
     save(method === "screen" ? { method, date, accepted, signerName: signerName.trim(), image: canvas.current.toDataURL("image/png") } : { method, date });
   };
   return <div className={s.stack}>
     <div className={s.grid}>
-      <Field label="סוג החתימה" options={moneyShown() ? METHODS : { manual: METHODS.manual }} value={method} onChange={(e) => { setMethod(e.target.value); setDrawn(false); setMissing(null); }} />
-      <Field label="תאריך החתימה" type="date" max={today} value={date} onChange={(e) => { setDate(e.target.value); setMissing(null); }} />
+      <Field label="סוג החתימה" options={moneyShown() ? METHODS : { manual: METHODS.manual }} value={method} onChange={(e) => { setMethod(e.target.value); setDrawn(false); form.reset(); }} />
+      <Field label="תאריך החתימה" required type="date" max={today} {...form.field("signatureDate")} error={errors.signatureDate} value={date} onChange={(e) => { form.touch("signatureDate"); setDate(e.target.value); }} />
     </div>
     {method === "screen" && <>
       <p className={s.details}>אירוע {booking.bookingNumber} · {booking.customer?.fullName} · {event.typeName ? event.typeName + " · " : ""}{event.date ? formatShortDate(event.date) : ""} <bdi>{event.startTime}–{event.endTime}</bdi> · סכום העסקה {formatMoney(summary.total || 0)}</p>
-      <label className={s.check}><input type="checkbox" checked={accepted} onChange={(e) => { setAccepted(e.target.checked); setMissing(null); }} />
+      <label className={s.check}><input type="checkbox" {...form.field("accepted")} checked={accepted} onChange={(e) => setAccepted(e.target.checked)} />
         קראתי את פרטי ההזמנה במסמך ואני מאשר/ת אותם</label>
-      <Field label="שם החותם" name="signerName" maxLength={100} value={signerName} onChange={(e) => { setSignerName(e.target.value); setMissing(null); }} />
-      <SignaturePad canvas={canvas} onDraw={(on) => { setDrawn(on); if (on) setMissing(null); }} />
+      <FieldError id="accepted" role="alert">{errors.accepted}</FieldError>
+      <Field label="שם החותם" required maxLength={100} {...form.field("signerName")} error={errors.signerName} value={signerName} onChange={(e) => { form.touch("signerName"); setSignerName(e.target.value); }} />
+      <SignaturePad canvas={canvas} onDraw={setDrawn} />
+      <FieldError id="drawn" role="alert">{errors.drawn}</FieldError>
     </>}
-    {missing && <p role="alert" className={s.fieldError}>{missing}</p>}
     <div className={s.actions}>
       <button type="button" className={s.primary} disabled={busy} onClick={confirm}>אישור חתימה</button>
       <button type="button" className={s.secondary} onClick={cancel}>ביטול</button>

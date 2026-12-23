@@ -1,7 +1,8 @@
 // A catalog's list: a free search by description, price and order in the
-// «סינון» window, each item with its unit price, "add". Re-read when someone changes the catalog (live updates).
+// «סינון» window, each item with its unit price, "add". An item (and a new one)
+// opens in a window over the list (Outlet). Re-read when someone changes the catalog (live updates).
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Outlet, useNavigate } from "react-router-dom";
 import { useI18n } from "../../i18n/I18nContext";
 import { catalogApi } from "../../WebServer/services/catalog";
 import useLiveRefresh from "../../locks/useLiveRefresh";
@@ -46,8 +47,9 @@ export default function CatalogList({ catalog }) {
     .sort((a, b) => (filters.sort === "price" ? a.unitPrice - b.unitPrice : filters.sort === "-price" ? b.unitPrice - a.unitPrice
       : String(a.description).localeCompare(String(b.description), "he")));
   const chosen = (filters.minPrice ? 1 : 0) + (filters.maxPrice ? 1 : 0);
+  const show = (id) => navigate(`${catalog.path}/${id}`, { state: { fromList: true } });
   const add = (
-    <button type="button" className={styles.primary} onClick={() => navigate(`${catalog.path}/new`)}>
+    <button type="button" className={styles.primary} onClick={() => show("new")}>
       <Icon name="plus" size={18} /><span>{w("add")}</span>
     </button>
   );
@@ -93,9 +95,9 @@ export default function CatalogList({ catalog }) {
                 <thead><tr><th scope="col">{t("catalog.description")}</th>{money && <th scope="col" className={`${table.num} ${styles.priceCol}`}>{t("catalog.unitPrice")}</th>}</tr></thead>
                 <tbody>
                   {shown.map((item) => (
-                    <tr key={item.id} className={table.clickable} onClick={() => navigate(`${catalog.path}/${item.id}`)}>
+                    <tr key={item.id} className={table.clickable} onClick={() => show(item.id)}>
                       <td data-label={t("catalog.description")}>
-                        <button type="button" className={`${styles.rowLink} ${table.strong}`} onClick={(e) => { e.stopPropagation(); navigate(`${catalog.path}/${item.id}`); }}>
+                        <button type="button" className={`${styles.rowLink} ${table.strong}`} onClick={(e) => { e.stopPropagation(); show(item.id); }}>
                           {item.description}
                         </button>
                       </td>
@@ -108,6 +110,7 @@ export default function CatalogList({ catalog }) {
             )}
         </section>
       )}
+      <Outlet context={{ reload: load }} />
     </div>
   );
 }

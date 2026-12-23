@@ -156,3 +156,13 @@ test("a new hall: a wrong ID number or phone of the manager is caught before sen
   expect(q("#manager-tz-error").textContent).toBe("מספר תעודת הזהות אינו תקין");
   expect(createHall).not.toHaveBeenCalled();
 });
+
+test("a new hall saved empty: every required field is shown at once", async () => {
+  rememberSessionUser({ id: "r", root: true });
+  const q = await app("/halls");
+  await click(byText(view.container, "＋ אולם חדש"));
+  await click(byText(view.container, "יצירת האולם"));
+  await settle();
+  expect([...view.container.querySelectorAll("[id$=-error]")].map((e) => e.id)).toEqual(["hall-name-error", "manager-firstName-error", "manager-lastName-error", "manager-phone-error", "manager-tz-error", "manager-password-error"]);
+  expect(createHall).not.toHaveBeenCalled();
+});
