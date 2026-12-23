@@ -5,6 +5,7 @@
 import { useI18n } from "../../i18n/I18nContext";
 import home from "../../i18n/strings/home.he";
 import { formatDateHe, monthGrid, monthTitle, shiftMonth } from "../../utils/dates";
+import Icon from "../UI/Icon";
 import styles from "./MonthCalendar.module.css";
 
 const SHOWN_PER_DAY = 2;
@@ -30,11 +31,11 @@ export default function MonthCalendar({ month, events = [], today, selected, onS
       <header className={styles.top}>
         <div className={styles.nav}>
           <button type="button" className={styles.arrow} aria-label={t("home.calendar.prev")} onClick={() => onMonthChange(shiftMonth(month, -1))}>
-            <span aria-hidden="true">{">"}</span>
+            <Icon name="chevron_right" size={22} strokeWidth={2.2} />
           </button>
           <h2 className={styles.title} aria-label={monthTitle(month)}>{title}</h2>
           <button type="button" className={styles.arrow} aria-label={t("home.calendar.next")} onClick={() => onMonthChange(shiftMonth(month, 1))}>
-            <span aria-hidden="true">{"<"}</span>
+            <Icon name="chevron_left" size={22} strokeWidth={2.2} />
           </button>
         </div>
         <div className={styles.tools}>

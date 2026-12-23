@@ -26,6 +26,9 @@ const PATHS = {
   user: "M12 4a4 4 0 1 0 0 8a4 4 0 0 0 0-8zM4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1",
   save: "M6 4h10l4 4v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2M12 14a2 2 0 1 0 0 .01M14 4v4H8V4",
   inbox: "M4 13h3l3 3h4l3-3h3M4 13l2-8h12l2 8v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z",
+  // Drawn, not typed: the browser mirrors a typed < or > in a right-to-left page.
+  chevron_right: "M9 6l6 6l-6 6",
+  chevron_left: "M15 6l-6 6l6 6",
   arrow_left: "M5 12h14M5 12l6 6M5 12l6-6",
   car: "M5 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0M15 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0M5 17H3v-6l2-5h9l4 5h1a2 2 0 0 1 2 2v4h-2M9 17h6M6 6l-.5 5H19",
   ball: "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM12 7l4.8 3.5l-1.8 5.6H9l-1.8-5.6z",

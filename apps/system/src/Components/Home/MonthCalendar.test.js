@@ -73,3 +73,13 @@ test("next, previous, a year and today", async () => {
   expect(h.onMonthChange).toHaveBeenLastCalledWith("2026-12");
   expect(h.onSelect).toHaveBeenLastCalledWith("2026-12-21");
 });
+
+test("the arrows are drawings pointing outward: a typed < or > is mirrored by the browser in a right-to-left page", async () => {
+  view = await render(<I18nProvider><MonthCalendar month="2026-12" today="2026-12-23" onSelect={() => {}} onMonthChange={() => {}} onOpen={() => {}} /></I18nProvider>);
+  const [prev, next] = ["החודש הקודם", "החודש הבא"].map((name) => view.container.querySelector(`button[aria-label='${name}']`));
+  for (const button of [prev, next]) expect(button.textContent).toBe("");
+  // Each path starts at the arrow's back and goes to its tip: x grows to the right.
+  const goes = (button) => { const [, x, dx] = /^M(\d+) \d+l(-?\d+)/.exec(button.querySelector("path").getAttribute("d")); return [Number(x), Number(dx)]; };
+  expect(goes(prev)[1]).toBeGreaterThan(0); // the right-hand button points right
+  expect(goes(next)[1]).toBeLessThan(0); // the left-hand button points left
+});
