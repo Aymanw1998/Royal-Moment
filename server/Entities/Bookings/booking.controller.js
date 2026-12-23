@@ -13,6 +13,7 @@ const { documentHtml, logoDataUrl } = require("../../services/bookingDocument");
 const { renderReportPdf } = require("../../services/renderReportPdf");
 const { paymentList } = require("../Payments/payment.controller");
 const { Refusal, refuse, invalid, route } = require("../../middleware/refusal");
+const { pricedLines } = require("../../middleware/moneySite");
 
 // ---- the safe writes --------------------------------------------------------
 function bookingWrites({ model, payments, slots, holderOf, notify = () => {}, now = () => new Date() }) {
@@ -165,9 +166,22 @@ function createBookingController(deps) {
     refuse(409, "NUMBER_TAKEN", "לא ניתן להקצות מספר אירוע, נסו שוב");
   }
 
+  // A booking sent from the address without money: its lines get their prices
+  // from the stored booking, else from the catalog.
+  async function withPrices(req, stored = {}) {
+    const body = req.body || {};
+    if (!req.hideMoney) return body;
+    const [food, tables] = await Promise.all([deps.catalog.foodItems(), deps.catalog.tables()]);
+    const priced = { ...body };
+    for (const [kind, items] of [["foodItems", food], ["tables", tables], ["extras", []]]) {
+      if (body[kind] !== undefined) priced[kind] = pricedLines(body[kind], stored[kind], items);
+    }
+    return priced;
+  }
+
   const badStatus = () => refuse(409, "BAD_STATUS", "אי אפשר לשנות את סטטוס האירוע לפעולה זו");
   const edit = (statusOnly) => write(async (req, res, current, rows) => {
-    const body = req.body || {};
+    const body = statusOnly ? req.body || {} : await withPrices(req, current);
     const status = statusOnly ? body.status : body.status ?? current.status;
     const changing = status !== current.status;
     if ((changing && (!canTransition(current.status, status) || status === "cancelled")) || (statusOnly && !changing)) badStatus();
@@ -224,7 +238,7 @@ function createBookingController(deps) {
         const same = await model.findByRequestId(requestId);
         if (same) return res.json({ ok: true, booking: view(same) });
         const config = await settings.get();
-        const checked = normalizeBooking(req.body, { draft, settings: config, now: now() });
+        const checked = normalizeBooking(await withPrices(req), { draft, settings: config, now: now() });
         if (!checked.ok) invalid(checked.field, checked.message);
         const doc = { ...checked.value, requestId, status: draft ? "draft" : "approved" };
         return reserve(doc, () => insert(req, res, doc));
@@ -350,6 +364,10 @@ function depsOf(hallId) {
     notify: (entity, id) => require("../../services/liveHub").notifyChange(entity, id, hallId),
     bin: require("../../services/recycleBin").recycleBin.forHall(hallId),
     settings: { get: async () => normalizeSettings(await SettingsModelDef.forHall(hallId).get()).value },
+    catalog: {
+      foodItems: () => require("../Catalog/catalog.model").FoodItemModel.forHall(hallId).list(),
+      tables: () => require("../Catalog/catalog.model").TableModel.forHall(hallId).list(),
+    },
     logo: () => logoOf(hallId),
     hall: () => HallModelDef.findById(hallId),
     alert: {

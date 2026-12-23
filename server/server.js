@@ -86,12 +86,15 @@ function knownHostsOnly() {
   };
 }
 
+const { checkSite, withoutMoney } = require('./middleware/moneySite');
+
 function createApp() {
   const app = express();
   const origins = allowedOrigins();
   app.disable('x-powered-by');
   app.set('trust proxy', 1); // one proxy (nginx) in front
   app.use(knownHostsOnly());
+  app.use(checkSite); // which of the system's addresses: req.hideMoney
   app.use(logger);
   app.use(compress());
 
@@ -126,6 +129,7 @@ function createApp() {
   app.use(helmet({ frameguard: false, crossOriginResourcePolicy: false }));
   app.use(mongoSanitize()); // no $-operators from request bodies or queries
   app.use(cleanBody);
+  app.use('/api', withoutMoney);
   // Names each request and keeps its error for two minutes.
   app.use('/api', recentErrors.middleware);
   if (process.env.NODE_ENV === 'development') app.use(morgan('dev'));

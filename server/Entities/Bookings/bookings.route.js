@@ -16,11 +16,13 @@
 //   DELETE /:id/payments/:pid   -> { ok, booking }
 const express = require("express");
 const { protectHall } = require("../../middleware/loadActor");
+const { refuseMoney } = require("../../middleware/moneySite");
 const bookings = require("./booking.controller");
 const payments = require("../Payments/payment.controller");
 
 const router = express.Router();
 router.use(...protectHall);
+router.use("/:id/payments", refuseMoney);
 router.get("/:id/payments", payments.list);
 router.post("/:id/payments", payments.add);
 router.put("/:id/payments/:pid", payments.update);
@@ -32,7 +34,7 @@ router.post("/", bookings.create);
 router.put("/:id", bookings.update);
 router.put("/:id/status", bookings.setStatus);
 router.post("/:id/cancel", bookings.cancel);
-router.get("/:id/document", bookings.document);
+router.get("/:id/document", refuseMoney, bookings.document);
 router.post("/:id/signature", bookings.sign);
 router.delete("/:id", bookings.remove);
 

@@ -35,11 +35,13 @@ async function startApp({ timing = {}, clock = null } = {}) {
 const getTicket = async (as) => app.call("POST", "/api/live/ticket", { as });
 
 // Reads the stream for `ms`, then disconnects. Non-200 answers come back as JSON.
-async function readStream(ticket, ms = 250, base = app.base) {
+// onOpen runs once the stream is open.
+async function readStream(ticket, ms = 250, base = app.base, onOpen = null) {
   const controller = new AbortController();
   const res = await fetch(`${base}/api/live/stream?ticket=${encodeURIComponent(ticket)}`, { signal: controller.signal });
   if (res.status !== 200) return { status: res.status, body: await res.json() };
   const timer = setTimeout(() => controller.abort(), ms);
+  onOpen?.();
   const decoder = new TextDecoder();
   let text = "";
   let ended = false; // the server closed the stream before we disconnected
@@ -175,8 +177,7 @@ test("the stream re-checks the user and ends once they are disabled", async (t) 
   if (!app.available(t)) return;
   const { a } = await startApp({ timing: { recheckEveryPolls: 2 } });
   const { body } = await getTicket(a);
-  setTimeout(() => UserModelDef.update(a._id, { active: false }), 40);
-  const res = await readStream(body.ticket, 1000);
+  const res = await readStream(body.ticket, 1000, app.base, () => UserModelDef.update(a._id, { active: false }));
   assert.equal(res.ended, true, "stream still open after the user was disabled");
 });
 
@@ -184,16 +185,15 @@ test("the stream re-checks the user and ends once their hall is deactivated", as
   if (!app.available(t)) return;
   const { a, hall } = await startApp({ timing: { recheckEveryPolls: 2 } });
   const { body } = await getTicket(a);
-  setTimeout(() => HallModelDef.update(hall._id, { active: false }), 40);
-  assert.equal((await readStream(body.ticket, 1000)).ended, true, "stream still open after the hall was deactivated");
+  assert.equal((await readStream(body.ticket, 1000, app.base, () => HallModelDef.update(hall._id, { active: false }))).ended, true, "stream still open after the hall was deactivated");
 });
 
 test("the stream re-checks the user and ends once they are deleted", async (t) => {
   if (!app.available(t)) return;
   const { a } = await startApp({ timing: { recheckEveryPolls: 2 } });
   const { body } = await getTicket(a);
-  setTimeout(() => require("../Entities/Users/user.model").User.deleteOne({ _id: a._id }).exec(), 40);
-  assert.equal((await readStream(body.ticket, 1000)).ended, true);
+  const remove = () => require("../Entities/Users/user.model").User.deleteOne({ _id: a._id }).exec();
+  assert.equal((await readStream(body.ticket, 1000, app.base, remove)).ended, true);
 });
 
 test("an active user's stream stays open across re-checks", async (t) => {

@@ -68,8 +68,10 @@ function catalogOf(kind, Model) {
       return res.status(200).json({ ok: true, item: toClient(doc) });
     }),
 
+    // From the address without money (req.hideMoney) no price is sent: a new
+    // item starts at 0, a changed one keeps its own.
     create: guard("create", async (req, res) => {
-      const input = normalizeCatalogItem(req.body);
+      const input = normalizeCatalogItem(req.hideMoney ? { ...req.body, unitPrice: 0 } : req.body);
       if (!input.ok) return res.status(400).json({ ok: false, code: "INVALID", field: input.field, message: input.message });
       try {
         const doc = await model(req).create({ ...input.value, ...editorStamp(req) }, now());
@@ -88,7 +90,7 @@ function catalogOf(kind, Model) {
       if (holder) return res.status(423).json(lockedAnswer(holder));
       const stale = checkVersion(current, req, toClient);
       if (stale) return res.status(409).json(stale);
-      const input = normalizeCatalogItem(req.body);
+      const input = normalizeCatalogItem(req.hideMoney ? { ...req.body, unitPrice: current.unitPrice } : req.body);
       if (!input.ok) return res.status(400).json({ ok: false, code: "INVALID", field: input.field, message: input.message });
       try {
         const saved = await model(req).replace(current._id, current, { ...input.value, ...editorStamp(req), updatedAt: nextStamp(current, now().getTime()) });
