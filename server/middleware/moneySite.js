@@ -1,16 +1,19 @@
-// The system has two addresses: royal.<domain> shows everything; the one that
-// starts with "me." is the same system and the same actions, without money.
+// The system has two addresses: the one that starts with "me." shows
+// everything; any other one (royal.<domain>) is the same system and the same
+// actions, without money. The computer itself (localhost) shows everything,
+// for development.
 //   checkSite     every request: reads the Host and sets req.hideMoney
 //   withoutMoney  /api: takes the money out of every JSON answer, and out of
 //                 what is sent (the controllers keep the stored prices)
 //   refuseMoney   routes that are money themselves (payments, the document)
 // The address hides money from the screen; it is not a permission: the same
-// user sees everything on the main address.
+// user sees everything on the "me." address.
 const MONEY_KEY = /price|pricing|amount|balance|payment|paid|income|discount|lineTotal|^summary$|^vat$|^cancellation$/i;
 
+const WITH_MONEY = /^(me\..+|localhost(:\d+)?|127\.0\.0\.1(:\d+)?|\[::1\](:\d+)?)$/i;
 function checkSite(req, res, next) {
   // The Host as received (never X-Forwarded-Host, which a caller could set).
-  req.hideMoney = /^me\./i.test(String(req.headers.host || "").trim());
+  req.hideMoney = !WITH_MONEY.test(String(req.headers.host || "").trim());
   next();
 }
 
