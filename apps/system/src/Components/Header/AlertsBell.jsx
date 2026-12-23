@@ -9,6 +9,7 @@ import { getAlerts } from '../../WebServer/services/bookings';
 import useLiveRefresh from '../../locks/useLiveRefresh';
 import { formatShortDate } from '../../utils/dates';
 import { formatMoney } from '../../utils/money';
+import { moneyShown } from '../../utils/moneyShown';
 import { bookingPath } from '../../utils/bookingPath';
 import Icon from '../UI/Icon';
 import styles from './AlertsBell.module.css';
@@ -40,7 +41,7 @@ export default function AlertsBell() {
   const count = upcoming.length + unpaid.length;
   const toggle = () => { if (!open) load(); setOpen(!open); };
   const close = () => setOpen(false);
-  const label = t('app.bell.label', { upcoming: upcoming.length, unpaid: unpaid.length });
+  const label = t(moneyShown() ? 'app.bell.label' : 'app.bell.labelUpcoming', { upcoming: upcoming.length, unpaid: unpaid.length });
   const when = (e) => `${formatShortDate(e.date)}${e.startTime ? ' · ' + e.startTime : ''}`;
 
   return (

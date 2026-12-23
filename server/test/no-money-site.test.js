@@ -26,7 +26,7 @@ async function startApp() {
     const req = http.request({ host: "127.0.0.1", port, method, path: "/api" + path, headers: { host, authorization: `Bearer ${dana.token}`, ...(data ? { "content-type": "application/json", "content-length": Buffer.byteLength(data) } : {}) } }, (res) => {
       let text = "";
       res.on("data", (c) => { text += c; });
-      res.on("end", () => { let json = null; try { json = JSON.parse(text); } catch { /* not JSON */ } resolve({ status: res.statusCode, text, body: json }); });
+      res.on("end", () => { let json = null; try { json = JSON.parse(text); } catch { /* not JSON */ } resolve({ status: res.statusCode, text, body: json, money: res.headers["x-money"] }); });
     });
     req.on("error", reject);
     req.end(data);
@@ -51,6 +51,7 @@ test("every answer comes without money there, and with it on me.", async (t) => 
   for (const path of ["/bookings", "/bookings/alerts", `/bookings/${b.id}`, `/bookings/${b.bookingNumber}`, "/dashboard", "/food-items", "/tables", "/settings"]) {
     const full = await withMoney("GET", path), bare = await noMoney("GET", path);
     assert.deepEqual([full.status, bare.status], [200, 200], path);
+    assert.deepEqual([full.money, bare.money], ["shown", "hidden"], `${path}: the app is told`);
     assert.match(full.text, MONEY, `${path}: me. has it`);
     assert.doesNotMatch(bare.text, MONEY, path);
   }
@@ -71,6 +72,7 @@ test("the document and the payments, which are money, are refused there", async 
     const res = await noMoney(method, `/bookings/${b.id}/${path}`, body);
     assert.deepEqual([res.status, res.body.code], [403, "NO_MONEY_HERE"], `${method} ${path}`);
     assert.match(res.body.message, /[א-ת]/);
+    assert.equal(res.money, "hidden");
   }
   assert.deepEqual((await withMoney("GET", `/bookings/${b.id}/payments`)).body.payments, []);
 });

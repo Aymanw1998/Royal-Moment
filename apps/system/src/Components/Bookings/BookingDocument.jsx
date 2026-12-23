@@ -2,10 +2,13 @@
 // sign by pen, or to sign in the PDF itself), and record the signature here -
 // by hand on the printed document, or on screen - with its date (today unless
 // changed). The PDF then shows the signature (or "signed by hand") and the date.
+// At the address without money there is no PDF (it has the amounts), and so no
+// signing on screen either: only recording a signature made by hand.
 import { useRef, useState } from "react";
 import { getBookingDocument } from "../../WebServer/services/bookings";
 import { formatShortDate, todayIL } from "../../utils/dates";
 import { formatMoney } from "../../utils/money";
+import { moneyShown } from "../../utils/moneyShown";
 import { Field, Notice } from "./BookingParts";
 import s from "./Bookings.module.css";
 
@@ -70,7 +73,7 @@ function SignForm({ booking, save, cancel, busy }) {
   };
   return <div className={s.stack}>
     <div className={s.grid}>
-      <Field label="סוג החתימה" options={METHODS} value={method} onChange={(e) => { setMethod(e.target.value); setDrawn(false); setMissing(null); }} />
+      <Field label="סוג החתימה" options={moneyShown() ? METHODS : { manual: METHODS.manual }} value={method} onChange={(e) => { setMethod(e.target.value); setDrawn(false); setMissing(null); }} />
       <Field label="תאריך החתימה" type="date" max={today} value={date} onChange={(e) => { setDate(e.target.value); setMissing(null); }} />
     </div>
     {method === "screen" && <>
@@ -89,6 +92,7 @@ function SignForm({ booking, save, cancel, busy }) {
 }
 
 export default function BookingDocument({ booking, run, busy, close, error, reload }) {
+  const money = moneyShown();
   const [signing, setSigning] = useState(false);
   const [problem, setProblem] = useState(null);
   const [opening, setOpening] = useState(false);
@@ -118,14 +122,15 @@ export default function BookingDocument({ booking, run, busy, close, error, relo
     } finally { setOpening(false); }
   };
   return <section className={s.card}>
-    <h2>מסמך לחתימת הלקוח</h2>
+    <h2>{money ? "מסמך לחתימת הלקוח" : "חתימת הלקוח"}</h2>
     <p>{sig ? (sig.method === "manual" ? "נחתם ידנית בתאריך " : "נחתם במסך " + (sig.signerName ? "על ידי " + sig.signerName + " " : "") + "בתאריך ") + formatShortDate(sig.date)
       : cancelled ? "האירוע בוטל, ולכן אין צורך בחתימה"
+      : !money ? "טרם נחתם. אפשר לרשום כאן חתימה ידנית על מסמך מודפס"
       : "טרם נחתם. אפשר להדפיס ולחתום בעט, לשלוח ללקוח את ה-PDF כדי שיחתום בתוכו, או לחתום כאן"}</p>
     {signing
       ? <SignForm booking={booking} busy={busy} cancel={() => setSigning(false)} save={(body) => run("post", "/signature", body)} />
       : <div className={s.actions}>
-        <button type="button" className={s.primary} disabled={opening} onClick={openPdf}>{opening ? "מכין את המסמך…" : "פתיחת PDF"}</button>
+        {money && <button type="button" className={s.primary} disabled={opening} onClick={openPdf}>{opening ? "מכין את המסמך…" : "פתיחת PDF"}</button>}
         {!cancelled && <button type="button" className={s.secondary} onClick={() => setSigning(true)}>{sig ? "חתימה מחדש" : "חתימה"}</button>}
         <button type="button" className={s.secondary} onClick={close}>סגירה</button>
       </div>}

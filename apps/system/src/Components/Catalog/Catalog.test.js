@@ -63,8 +63,8 @@ test("the list: title, items with ₪ prices, live refresh, search ignoring case
 test("an empty list explains and offers to add; add goes to the new form", async () => {
   mockApi.list.mockResolvedValue([]);
   await open("/food-items");
-  expect(text()).toContain("עדיין אין פריטים בתפריט");
-  await click(byText(view.container, "הוספת פריט").closest("button"));
+  expect(text()).toContain("עדיין אין מנות בתפריט");
+  await click(byText(view.container, "הוספת סוג מנה").closest("button"));
   expect(location.pathname).toBe("/food-items/new");
 });
 
@@ -103,7 +103,7 @@ test("an item that is gone says so", async () => {
 test("new item: required description and a valid price, then saves in agorot and opens it", async () => {
   mockApi.create.mockResolvedValue({ ...ITEMS[0], id: "d".repeat(24), description: "קינוח", unitPrice: 2250 });
   const q = await open("/food-items/new");
-  expect(q("h1").textContent).toBe("פריט חדש בתפריט");
+  expect(q("h1").textContent).toBe("מנה חדשה בתפריט");
   await click(byText(view.container, "שמירה").closest("button"));
   expect(mockApi.create).not.toHaveBeenCalled();
   expect(q("[name=description]").getAttribute("aria-invalid")).toBe("true");

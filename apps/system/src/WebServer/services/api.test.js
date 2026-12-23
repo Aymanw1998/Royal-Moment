@@ -146,3 +146,14 @@ test("a hall root chose that no longer exists is forgotten and the request goes 
   expect(seen).toEqual(['a'.repeat(24), '']);
   expect(hallChoice.get()).toBe('');
 });
+
+test('every answer, a refusal too, says whether this address shows money', async () => {
+  const { moneyShown, noteMoney } = require('../../utils/moneyShown');
+  api.defaults.adapter = async (config) => ({ config, status: 200, data: {}, headers: { 'x-money': 'hidden' } });
+  await api.get('/x');
+  expect(moneyShown()).toBe(false);
+  api.defaults.adapter = (config) => Promise.reject({ config, response: { status: 403, data: {}, headers: { 'x-money': 'shown' } } });
+  await api.get('/x').catch(() => {});
+  expect(moneyShown()).toBe(true);
+  noteMoney({ 'x-money': 'shown' });
+});

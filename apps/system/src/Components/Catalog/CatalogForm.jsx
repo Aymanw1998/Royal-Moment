@@ -12,6 +12,7 @@ import useReloadOnUnblock from "../../locks/useReloadOnUnblock";
 import { toast } from "../../ALERT/SystemToasts";
 import { setUnsavedChanges } from "../../utils/unsavedChanges";
 import { moneyInput, parseMoney } from "../../utils/money";
+import { moneyShown } from "../../utils/moneyShown";
 import RequiredMark from "../UI/RequiredMark";
 import styles from "./Catalog.module.css";
 
@@ -21,6 +22,7 @@ export default function CatalogForm({ catalog, editing = false }) {
   const { t } = useI18n();
   const w = (key) => t(`catalog.${catalog.words}.${key}`);
   const { id } = useParams();
+  const money = moneyShown(); // without it no price is asked or sent; the server keeps the stored one
   const navigate = useNavigate();
   const service = useMemo(() => catalogApi(catalog.api), [catalog.api]);
   const lock = useItemLock(editing ? `${catalog.lockKind}:${id}` : null);
@@ -63,15 +65,16 @@ export default function CatalogForm({ catalog, editing = false }) {
     const unitPrice = parseMoney(values.unitPrice);
     const found = {};
     if (!description) found.description = t("catalog.requiredDescription");
-    if (unitPrice === null) found.unitPrice = t("catalog.invalidPrice");
+    if (money && unitPrice === null) found.unitPrice = t("catalog.invalidPrice");
     setErrors(found);
     if (Object.keys(found).length) return;
+    const input = money ? { description, unitPrice } : { description };
     setSaving(true);
     setNotice(null);
     try {
       const saved = editing
-        ? await service.update(id, { description, unitPrice, baseVersion: opened?.updatedAt })
-        : await service.create({ description, unitPrice });
+        ? await service.update(id, { ...input, baseVersion: opened?.updatedAt })
+        : await service.create(input);
       markDirty(false);
       toast.success(t("catalog.saved"));
       navigate(`${catalog.path}/${saved.id}`, { replace: true });
@@ -118,7 +121,7 @@ export default function CatalogForm({ catalog, editing = false }) {
           {errors.description && <p id="catalog-description-error" className={styles.fieldError}>{errors.description}</p>}
         </div>
 
-        <div className={styles.field}>
+        {money && <div className={styles.field}>
           <label htmlFor="catalog-unitPrice">{t("catalog.unitPrice")}<RequiredMark /></label>
           <div className={styles.money}>
             <span aria-hidden="true">₪</span>
@@ -126,7 +129,7 @@ export default function CatalogForm({ catalog, editing = false }) {
           </div>
           <p className={styles.hint}>{t("catalog.priceHint")}</p>
           {errors.unitPrice && <p id="catalog-unitPrice-error" className={styles.fieldError}>{errors.unitPrice}</p>}
-        </div>
+        </div>}
         </ReadOnlyArea>
 
         <div className={styles.formActions}>

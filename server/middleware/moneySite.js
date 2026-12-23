@@ -24,6 +24,8 @@ function strip(value) {
 }
 
 function withoutMoney(req, res, next) {
+  // The app hides its money fields by this word (apps/system utils/moneyShown).
+  res.set("X-Money", req.hideMoney ? "hidden" : "shown");
   if (!req.hideMoney) return next();
   if (req.body && typeof req.body === "object") req.body = strip(req.body);
   for (const key of Object.keys(req.query)) if (MONEY_KEY.test(key)) delete req.query[key];

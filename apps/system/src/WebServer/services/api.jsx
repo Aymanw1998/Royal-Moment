@@ -2,6 +2,7 @@
 // the CRA dev server proxies /api to the local server ("proxy" in
 // package.json), in production the server serves the app and /api together.
 import axios from 'axios';
+import { noteMoney } from '../../utils/moneyShown';
 import { singleFlight } from '../utils/singleFlight';
 import { clearApiCache } from '../../pwa/clearApiCache';
 import { dropDevicePush } from '../../pwa/pushOptIn';
@@ -106,8 +107,9 @@ function flushQueue(err) {
 }
 
 api.interceptors.response.use(
-  (res) => res,
+  (res) => { noteMoney(res.headers); return res; },
   async (error) => {
+    noteMoney(error?.response?.headers);
     const original = error?.config || {};
     const status = error?.response?.status;
     const code = error?.response?.data?.code || '';

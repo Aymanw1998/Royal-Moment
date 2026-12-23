@@ -11,10 +11,11 @@ const app = {
     settings: "הגדרות",
     open: "פתיחת התפריט",
     close: "סגירת התפריט",
-    tagline: "מערכת ניהול אירועים",
+    tagline: "",
   },
   bell: {
     label: "התראות: {upcoming} אירועים קרובים, {unpaid} לא שולמו במלואם",
+    labelUpcoming: "התראות: {upcoming} אירועים קרובים",
     title: "התראות",
     upcoming: "אירועים קרובים",
     unpaid: "אירועים שעברו ולא שולמו במלואם",

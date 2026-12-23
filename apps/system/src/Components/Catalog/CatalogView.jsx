@@ -8,6 +8,7 @@ import useLiveRefresh from "../../locks/useLiveRefresh";
 import { useConfirm } from "../Provides/ConfirmContext";
 import { toast } from "../../ALERT/SystemToasts";
 import { formatMoney } from "../../utils/money";
+import { moneyShown } from "../../utils/moneyShown";
 import Icon from "../UI/Icon";
 import styles from "./Catalog.module.css";
 
@@ -70,7 +71,7 @@ export default function CatalogView({ catalog }) {
         <div className={styles.recordBody}>
           <h1 className={styles.title}>{item.description}</h1>
           <dl className={styles.facts}>
-            <div><dt>{t("catalog.unitPrice")}</dt><dd className="price">{formatMoney(item.unitPrice)}</dd></div>
+            {moneyShown() && <div><dt>{t("catalog.unitPrice")}</dt><dd className="price">{formatMoney(item.unitPrice)}</dd></div>}
             {item.updatedAt && <div><dt>{t("catalog.updated")}</dt><dd>{formatWhen(item.updatedAt)}</dd></div>}
           </dl>
         </div>

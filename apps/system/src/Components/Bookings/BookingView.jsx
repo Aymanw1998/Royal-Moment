@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { bookingAction, getBooking } from "../../WebServer/services/bookings";
 import { formatShortDate, todayIL } from "../../utils/dates";
 import { formatMoney, moneyInput, parseMoney } from "../../utils/money";
+import { moneyShown } from "../../utils/moneyShown";
 import useLiveRefresh from "../../locks/useLiveRefresh";
 import { ask } from "../Provides/confirmBus";
 import { Detail, Field, Notice, Summary, discounts, methods, oldMethods, types, paid, sections, statuses } from "./BookingParts";
@@ -13,7 +14,8 @@ import s from "./Bookings.module.css";
 
 function ActionForm({ booking, action, close, run, error, busy, reload }) {
   const { payment, cancel } = action;
-  const [values, set] = useState(() => cancel ? { reason: "", retainedAmount: moneyInput(Math.max(0, booking.summary.paidNet)) } :
+  const money = moneyShown();
+  const [values, set] = useState(() => cancel ? !money ? { reason: "" } : { reason: "", retainedAmount: moneyInput(Math.max(0, booking.summary.paidNet)) } :
     { type: booking.status === "cancelled" ? "refund" : "deposit", method: "credit", paymentDate: todayIL(), ...payment,
       dueDate: payment?.dueDate || "", amount: payment ? moneyInput(payment.amount) : "" });
   const field = (key) => ({ name: key, value: values[key] ?? "", onChange: (e) => set({ ...values, [key]: e.target.value }) });
@@ -26,6 +28,7 @@ function ActionForm({ booking, action, close, run, error, busy, reload }) {
   const submit = async (e) => {
     setValidation(null);
     e.preventDefault();
+    if (cancel && !money) return run("post", "/cancel", values);
     if (cancel) {
       const retainedAmount = parseMoney(values.retainedAmount);
       if (retainedAmount === null) return setValidation(new Error("יש להזין סכום תקין בשקלים"));
@@ -39,7 +42,7 @@ function ActionForm({ booking, action, close, run, error, busy, reload }) {
     <div className={s.grid}>
       {cancel ? <>
         <Field label="סיבת הביטול" {...field("reason")} />
-        <Field label="סכום שנשאר לעסק (₪)" required inputMode="decimal" {...field("retainedAmount")} />
+        {money && <Field label="סכום שנשאר לעסק (₪)" required inputMode="decimal" {...field("retainedAmount")} />}
       </> : <>
         <Field label="סוג תשלום" required options={paymentTypes} {...field("type")} />
         <Field label="אמצעי תשלום" required options={methodOptions} {...field("method")} />
@@ -79,7 +82,8 @@ export default function BookingView() {
   }, [matches, ref, shown, navigate]);
   useLiveRefresh(["booking", "payment"], () => { if (!action && !busy) load(); });
   if (!matches) return error ? <Notice error={error} reload={load} /> : <p>בטעינה…</p>;
-  const { booking: b, payments } = data;
+  const money = moneyShown();
+  const { booking: b, payments = [] } = data;
   const id = b.id;
   const { event = {}, customer = {} } = b;
   const pricing = b.pricing || {};
@@ -104,16 +108,16 @@ export default function BookingView() {
     <div className={s.head}><h1>אירוע {b.bookingNumber} · {customer.fullName}</h1><Link to="/bookings">כל האירועים</Link></div>
     <div className={s.card}>
       <div className={s.head}><h2>{event.typeName || "אירוע"} · {event.date ? formatShortDate(event.date) : "טרם נקבע תאריך"} <bdi>{event.startTime}–{event.endTime}</bdi></h2>
-        <strong><BookingStatus status={b.status}>{statuses[b.status]}</BookingStatus> {b.pastDate && "· עבר התאריך"} · {paid[b.paymentStatus]}</strong></div>
-      <Summary summary={b.summary} compact />
-      {cancelled && <p>סכום שנשאר לעסק {formatMoney(b.cancellation?.retainedAmount)} · {b.cancelReason}</p>}
+        <strong><BookingStatus status={b.status}>{statuses[b.status]}</BookingStatus> {b.pastDate && "· עבר התאריך"} {money && <>· {paid[b.paymentStatus]}</>}</strong></div>
+      {money && <Summary summary={b.summary} compact />}
+      {cancelled && <p>{money && <>סכום שנשאר לעסק {formatMoney(b.cancellation?.retainedAmount)} · </>}{b.cancelReason}</p>}
       {!action && <div className={s.actions}>
         <Link className={s.primary} to={bookingPath(b, "/edit")}>עריכה</Link>
-        <button className={s.secondary} disabled={busy} onClick={() => start({})}>{cancelled ? "רישום החזר" : "רישום תשלום"}</button>
+        {money && <button className={s.secondary} disabled={busy} onClick={() => start({})}>{cancelled ? "רישום החזר" : "רישום תשלום"}</button>}
         {/* Only approved or draft: one button to the other (both after a cancellation). */}
         {b.status !== "completed" && b.status !== "approved" && <button className={s.primary} disabled={busy} onClick={() => run("put", "/status", { status: "approved" })}>אישור הזמנה</button>}
         {b.status !== "completed" && b.status !== "draft" && <button className={s.secondary} disabled={busy} onClick={() => run("put", "/status", { status: "draft" })}>העברה לטיוטה</button>}
-        <button className={s.secondary} onClick={() => start({ document: true })}>מסמך (לחתימת לקוח)</button>
+        <button className={s.secondary} onClick={() => start({ document: true })}>{money ? "מסמך (לחתימת לקוח)" : "חתימת לקוח"}</button>
         {!cancelled && b.status !== "completed" && <button className={s.secondary} onClick={() => start({ cancel: true })}>ביטול אירוע</button>}
         <button className={s.danger} disabled={busy} onClick={remove}>מחיקה</button>
       </div>}
@@ -121,7 +125,7 @@ export default function BookingView() {
     </div>
     {action?.document && <BookingDocument booking={b} run={run} busy={busy} close={close} error={error} reload={close} />}
     {action && !action.document && <ActionForm action={action} booking={b} run={run} busy={busy} close={close} error={error} reload={close} />}
-    <section className={s.card}><h2>תשלומים</h2>
+    {money && <section className={s.card}><h2>תשלומים</h2>
       {!payments.length && <p className={s.muted}>טרם נרשמו תשלומים</p>}
       {payments.map((p) => <div key={p.id} className={s.head}>
         <div><strong>#{p.paymentNumber} · {types[p.type]} · {formatMoney(p.amount)}</strong>
@@ -133,9 +137,9 @@ export default function BookingView() {
             if (await ask("delete", { message: "למחוק תשלום בסך " + formatMoney(p.amount) + "?" })) run("delete", "/payments/" + p.id);
           }}>מחיקת תשלום</button></div>}
       </div>)}
-    </section>
+    </section>}
     {/* The details as in the form, large and not editable. */}
-    <div className={s.editor}>
+    <div className={money ? s.editor : undefined}>
       <div className={s.stack}>
         <section className={s.card}><h2>פרטי הלקוח</h2><div className={s.grid}>
           <Detail label="שם מלא">{customer.fullName}</Detail>
@@ -154,19 +158,19 @@ export default function BookingView() {
         {Object.entries(sections).map(([k, title]) => b[k]?.length ? <section key={k} className={s.card}><h2>{title}</h2>
           {b[k].map((l, i) => <div key={i} className={s.viewLine}>
             <Detail label="תיאור">{l.description}</Detail><Detail label="כמות">{l.quantity}</Detail>
-            <Detail label="מחיר ליחידה"><bdi>{formatMoney(l.unitPrice)}</bdi></Detail><Detail label="סה״כ"><bdi>{formatMoney(l.lineTotal)}</bdi></Detail>
+            {money && <><Detail label="מחיר ליחידה"><bdi>{formatMoney(l.unitPrice)}</bdi></Detail><Detail label="סה״כ"><bdi>{formatMoney(l.lineTotal)}</bdi></Detail></>}
           </div>)}</section> : null)}
-        <section className={s.card}><h2>מחיר ומע״מ</h2><div className={s.grid}>
+        {money && <section className={s.card}><h2>מחיר ומע״מ</h2><div className={s.grid}>
           <Detail label="מחיר אולם"><bdi>{formatMoney(pricing.hallPrice || 0)}</bdi></Detail>
           <Detail label="סוג הנחה">{discounts[pricing.discountType || "none"]}</Detail>
           {pricing.discountType && pricing.discountType !== "none" && <Detail label={discounts[pricing.discountType]}>
             <bdi>{pricing.discountType === "percent" ? pricing.discountValue + "%" : formatMoney(pricing.discountValue)}</bdi></Detail>}
           <Detail label="שיעור מע״מ"><bdi>{pricing.vatRate !== undefined ? pricing.vatRate + "%" : ""}</bdi></Detail>
           <Detail label="המחיר כולל מע״מ">{pricing.vatIncluded ? "כן" : "לא"}</Detail>
-        </div></section>
+        </div></section>}
         <section className={s.card}><h2>הערות</h2><div className={s.value}>{b.terms?.notes?.trim() || "אין"}</div></section>
       </div>
-      <aside className={s.card}><h2>סיכום כספי</h2><Summary summary={b.summary} /></aside>
+      {money && <aside className={s.card}><h2>סיכום כספי</h2><Summary summary={b.summary} /></aside>}
     </div>
   </div>;
 }

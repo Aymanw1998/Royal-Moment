@@ -5,6 +5,7 @@ import { catalogApi } from "../../WebServer/services/catalog";
 import { getSettings } from "../../WebServer/services/settings";
 import { confirmLeave, setUnsavedChanges } from "../../utils/unsavedChanges";
 import { formatMoney, moneyInput, parseMoney } from "../../utils/money";
+import { moneyShown } from "../../utils/moneyShown";
 import { computeBooking } from "../../shared/bookingMath";
 import useItemLock from "../../locks/useItemLock";
 import LockedScreen from "../../locks/LockedScreen";
@@ -42,7 +43,8 @@ export function whenError(event, previous, now = new Date()) {
 const newRequest = () => window.crypto?.randomUUID?.() || Date.now() + "-" + Math.random();
 
 function startForm(booking, config, date) {
-  const fresh = { hallPrice: config.hallPrice || 0, vatRate: config.vat.rate, vatIncluded: config.vat.included, discountType: "none", discountValue: 0 };
+  const vat = config.vat || {}; // not sent at the address without money
+  const fresh = { hallPrice: config.hallPrice || 0, vatRate: vat.rate, vatIncluded: vat.included, discountType: "none", discountValue: 0 };
   const data = booking || { customer: {}, event: { date }, terms: {}, pricing: fresh };
   // A booking stored without some parts (older records) opens with empty ones.
   const { customer = {}, event = {}, terms = {} } = data;
@@ -51,6 +53,13 @@ function startForm(booking, config, date) {
     discountValue: pricing.discountType === "percent" ? pricing.discountValue : moneyInput(pricing.discountValue) } };
   for (const k of kinds) value[k] = (data[k] || []).map((l) => ({ ...l, unitPrice: moneyInput(l.unitPrice) }));
   return value;
+}
+
+// What is sent from the address without money: no price at all. The server keeps
+// the stored prices, or takes the catalog's.
+function withoutPrices({ pricing, ...input }) {
+  for (const k of kinds) input[k] = input[k].map(({ unitPrice, ...line }) => line);
+  return input;
 }
 
 export function bookingInput(values) {
@@ -65,11 +74,12 @@ export function bookingInput(values) {
 }
 
 function Lines({ title, lines, catalog, change, locked }) {
+  const money = moneyShown();
   const add = (item) => change([...lines, { catalogId: item?.id, description: item?.description || "", quantity: 1, unitPrice: moneyInput(item?.unitPrice) }]);
   return <fieldset disabled={locked} className={s.card}>
     <div className={s.head}><h2>{title}</h2>
       <button type="button" className={s.secondary} onClick={() => add()}>＋ שורה</button></div>
-    {catalog && <Field label={"בחירה מהקטלוג · " + title} value="" options={{ "": "בחירת פריט", ...Object.fromEntries(catalog.map((c) => [c.id, c.description + " · " + formatMoney(c.unitPrice)])) }}
+    {catalog && <Field label={"בחירה מהקטלוג · " + title} value="" options={{ "": "בחירת פריט", ...Object.fromEntries(catalog.map((c) => [c.id, c.description + (money ? " · " + formatMoney(c.unitPrice) : "")])) }}
       onChange={(e) => {
         const item = catalog.find((entry) => entry.id === e.target.value);
         if (!item) return;
@@ -79,10 +89,10 @@ function Lines({ title, lines, catalog, change, locked }) {
       }} />}
     {lines.map((line, index) => {
       const field = (key) => ({ value: line[key], onChange: (e) => change(lines.map((l, i) => i === index ? { ...l, [key]: e.target.value } : l)) });
-      return <div className={s.line} key={index}>
+      return <div className={money ? s.line : `${s.line} ${s.lineBare}`} key={index}>
         <Field label="תיאור" {...field("description")} /><Field label="כמות" type="number" min={1} {...field("quantity")} />
-        <Field label="מחיר ליחידה (₪)" inputMode="decimal" {...field("unitPrice")} />
-        <bdi>{formatMoney(line.quantity * parseMoney(line.unitPrice))}</bdi>
+        {money && <><Field label="מחיר ליחידה (₪)" inputMode="decimal" {...field("unitPrice")} />
+          <bdi>{formatMoney(line.quantity * parseMoney(line.unitPrice))}</bdi></>}
         <button type="button" className={s.secondary} onClick={() => change(lines.filter((_, i) => i !== index))}>הסרה</button>
       </div>;
     })}
@@ -118,6 +128,7 @@ export default function BookingForm({ id = null }) {
   if (id && lock.status === "blocked") return <LockedScreen holder={lock.holder} />;
   if (!values || (id && lock.status === "loading")) return error ? <Notice error={error} reload={load} /> : <p>בטעינה…</p>;
 
+  const money = moneyShown();
   const { booking, config, payments } = context;
   const locked = ["completed", "cancelled"].includes(booking?.status);
   const update = (key, value) => { setUnsavedChanges(true); set({ ...values, [key]: value }); };
@@ -145,7 +156,7 @@ export default function BookingForm({ id = null }) {
     setBusy(true);
     try {
       const status = locked ? booking.status : draft ? "draft" : "approved";
-      const result = await saveBooking(id, { ...input, ...(id ? { status, baseVersion: booking.updatedAt } : { draft, requestId }) });
+      const result = await saveBooking(id, { ...(money ? input : withoutPrices(input)), ...(id ? { status, baseVersion: booking.updatedAt } : { draft, requestId }) });
       setUnsavedChanges(false);
       navigate(bookingPath(result.booking), { replace: true });
     } catch (err) { fail(err); setBusy(false); }
@@ -175,19 +186,19 @@ export default function BookingForm({ id = null }) {
           <Field label="שעת סיום *" type="time" disabled={locked} {...field("event", "endTime")} />
         </div></section>
         {kinds.map((k) => <Lines key={k} title={sections[k]} lines={values[k]} catalog={context[k]} locked={locked} change={(rows) => update(k, rows)} />)}
-        <fieldset disabled={locked} className={s.card}><h2>מחיר ומע״מ</h2><div className={s.grid}>
+        {money && <fieldset disabled={locked} className={s.card}><h2>מחיר ומע״מ</h2><div className={s.grid}>
           <Field label="מחיר אולם (₪)" inputMode="decimal" {...field("pricing", "hallPrice")} />
           <Field label="סוג הנחה" options={discounts} value={values.pricing.discountType}
             onChange={(e) => update("pricing", { ...values.pricing, discountType: e.target.value, discountValue: "0" })} />
           {values.pricing.discountType !== "none" && <Field label={discounts[values.pricing.discountType]} inputMode="decimal" {...field("pricing", "discountValue")} />}
           <Field label="שיעור מע״מ (%)" type="number" min="0" max="100" {...field("pricing", "vatRate")} />
           <label><input type="checkbox" checked={values.pricing.vatIncluded} onChange={(e) => update("pricing", { ...values.pricing, vatIncluded: e.target.checked })} /> המחיר כולל מע״מ</label>
-        </div></fieldset>
+        </div></fieldset>}
         <section className={s.card}><h2>הערות</h2>{Object.entries(terms).map(([key, label]) =>
           <Field key={key} label={label} multiline {...field("terms", key)} />)}</section>
       </div>
-      <aside className={s.card}><h2>סיכום כספי</h2>
-        {totals && <Summary summary={totals.summary} />}
+      <aside className={s.card}><h2>{money ? "סיכום כספי" : "שמירת האירוע"}</h2>
+        {money && totals && <Summary summary={totals.summary} />}
         <Notice error={mathError || error} reload={load} />
         <button className={s.primary} type="submit">{busy ? "בשמירה…" : locked ? "שמירת אירוע" : "אישור הזמנה"}</button>
         {!locked && <button className={s.secondary} type="button" onClick={() => submit(true)}>שמירת טיוטה</button>}

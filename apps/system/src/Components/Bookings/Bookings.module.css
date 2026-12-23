@@ -21,6 +21,7 @@
 .editor { display: grid; grid-template-columns: minmax(0,1fr) minmax(275px, 28%); gap: var(--space-4); align-items: start; }
 .editor aside { position: sticky; top: var(--space-4); }
 .line { display: grid; grid-template-columns: minmax(110px,2fr) minmax(64px,.7fr) minmax(90px,1fr) auto auto; align-items: end; gap: var(--space-2); }
+.lineBare { grid-template-columns: minmax(110px,3fr) minmax(64px,.7fr) auto; }
 .details { white-space: pre-wrap; }
 .muted { color: var(--color-text-secondary); font-size: var(--fs-sm); }
 @media (max-width: 1050px) { .editor { grid-template-columns: minmax(0,1fr); } .editor aside { position: static; } }

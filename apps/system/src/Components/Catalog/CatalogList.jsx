@@ -6,6 +6,7 @@ import { useI18n } from "../../i18n/I18nContext";
 import { catalogApi } from "../../WebServer/services/catalog";
 import useLiveRefresh from "../../locks/useLiveRefresh";
 import { formatMoney, parseMoney } from "../../utils/money";
+import { moneyShown } from "../../utils/moneyShown";
 import FilterDialog from "../UI/FilterDialog";
 import { SearchField, SortField } from "../UI/ListTools";
 import EmptyState from "../UI/EmptyState";
@@ -19,6 +20,7 @@ export default function CatalogList({ catalog }) {
   const { t } = useI18n();
   const w = (key, vars) => t(`catalog.${catalog.words}.${key}`, vars);
   const navigate = useNavigate();
+  const money = moneyShown();
   const service = useMemo(() => catalogApi(catalog.api), [catalog.api]);
   const [items, setItems] = useState(null);
   const [error, setError] = useState("");
@@ -70,25 +72,25 @@ export default function CatalogList({ catalog }) {
       {!items && !error && <div className={styles.card} aria-busy="true"><p className={styles.muted}>{t("common.loading")}</p></div>}
 
       {items && items.length === 0 && (
-        <div className={styles.card}><EmptyState icon={catalog.icon} title={w("empty")} hint={w("emptyHint")} action={add} /></div>
+        <div className={styles.card}><EmptyState icon={catalog.icon} title={w("empty")} hint={money ? w("emptyHint") : undefined} action={add} /></div>
       )}
 
       {items && items.length > 0 && (
         <section className={`${styles.card} ${table.host}`}>
           <div className={styles.tools}>
             <SearchField label={t("catalog.search")} placeholder={t("catalog.search")} value={query} onChange={setQuery} />
-            <SortField label={t("common.list.sort")} value={filters.sort} onChange={(sort) => setFilters({ ...filters, sort })}
+            {money && <><SortField label={t("common.list.sort")} value={filters.sort} onChange={(sort) => setFilters({ ...filters, sort })}
               options={Object.fromEntries(["name", "price", "-price"].map((k) => [k, t(`common.list.sorts.${k}`)]))} />
             <FilterDialog count={chosen} onClear={() => setFilters({ ...NO_FILTER, sort: filters.sort })}>
               <label className={styles.filterField}>{t("common.list.minPrice")}<input name="minPrice" inputMode="decimal" dir="ltr" value={filters.minPrice} onChange={setFilter("minPrice")} /></label>
               <label className={styles.filterField}>{t("common.list.maxPrice")}<input name="maxPrice" inputMode="decimal" dir="ltr" value={filters.maxPrice} onChange={setFilter("maxPrice")} /></label>
-            </FilterDialog>
+            </FilterDialog></>}
           </div>
           {shown.length === 0
             ? <p className={styles.muted}>{t("catalog.noResults")}</p>
             : (
               <div className={table.wrap}><div className={table.scroll}><table className={table.table}>
-                <thead><tr><th scope="col">{t("catalog.description")}</th><th scope="col" className={`${table.num} ${styles.priceCol}`}>{t("catalog.unitPrice")}</th></tr></thead>
+                <thead><tr><th scope="col">{t("catalog.description")}</th>{money && <th scope="col" className={`${table.num} ${styles.priceCol}`}>{t("catalog.unitPrice")}</th>}</tr></thead>
                 <tbody>
                   {shown.map((item) => (
                     <tr key={item.id} className={table.clickable} onClick={() => navigate(`${catalog.path}/${item.id}`)}>
@@ -97,7 +99,7 @@ export default function CatalogList({ catalog }) {
                           {item.description}
                         </button>
                       </td>
-                      <td data-label={t("catalog.unitPrice")} className={`${table.num} ${styles.priceCol} price`}>{formatMoney(item.unitPrice)}</td>
+                      {money && <td data-label={t("catalog.unitPrice")} className={`${table.num} ${styles.priceCol} price`}>{formatMoney(item.unitPrice)}</td>}
                     </tr>
                   ))}
                 </tbody>

@@ -12,15 +12,17 @@ import HallDetails from './HallDetails';
 import NotifyChoices from './NotifyChoices';
 import { ask } from '../Provides/confirmBus';
 import { getUnsavedChanges, setUnsavedChanges } from '../../utils/unsavedChanges';
+import { moneyShown } from '../../utils/moneyShown';
 import styles from './SettingsPage.module.css';
 
 // The hall's details come first; the page still opens on my account.
-const TABS = ['hall', 'account', 'money', 'reminders'];
+const ALL_TABS = ['hall', 'account', 'money', 'reminders'];
 const BUSINESS_TABS = new Set(['money', 'reminders']);
 
 export default function SettingsPage() {
   const { t } = useI18n();
   const [params, setParams] = useSearchParams();
+  const TABS = moneyShown() ? ALL_TABS : ALL_TABS.filter((tab) => tab !== 'money');
   const requested = params.get('tab');
   const current = TABS.includes(requested) ? requested : 'account';
   // Unsaved edits are reported where the menu sees them too (utils/unsavedChanges).

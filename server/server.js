@@ -106,7 +106,7 @@ function createApp() {
   const corsOptions = {
     origin: true, // the guard above already refused unknown origins
     credentials: true,
-    exposedHeaders: ['X-Sign-Fields'], // the document route says when its sign fields are missing
+    exposedHeaders: ['X-Sign-Fields', 'X-Money'], // the document route says when its sign fields are missing
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS', 'PATCH'],
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
   };
