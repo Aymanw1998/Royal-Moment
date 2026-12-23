@@ -83,3 +83,18 @@ test("the arrows are drawings pointing outward: a typed < or > is mirrored by th
   expect(goes(prev)[1]).toBeGreaterThan(0); // the right-hand button points right
   expect(goes(next)[1]).toBeLessThan(0); // the left-hand button points left
 });
+
+test("the month and the year are picked in the title itself, between the arrows, left to right: MM/YYYY", async () => {
+  const h = await open();
+  const nav = view.container.querySelector("button[aria-label='החודש הקודם']").parentElement;
+  const picker = nav.children[1];
+  expect(picker.getAttribute("dir")).toBe("ltr");
+  expect([...picker.children].map((el) => (el.tagName === "SELECT" ? el.value : el.textContent))).toEqual(["12", "/", "2026"]);
+  expect(view.container.querySelectorAll("select")).toHaveLength(2); // shown once, not again beside it
+  const { act } = require("react");
+  const [month, year] = picker.querySelectorAll("select");
+  await act(async () => { month.value = "05"; month.dispatchEvent(new Event("change", { bubbles: true })); });
+  expect(h.onMonthChange).toHaveBeenLastCalledWith("2026-05");
+  await act(async () => { year.value = "2030"; year.dispatchEvent(new Event("change", { bubbles: true })); });
+  expect(h.onMonthChange).toHaveBeenLastCalledWith("2030-12");
+});

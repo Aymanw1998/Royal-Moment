@@ -29,24 +29,28 @@ export default function MonthCalendar({ month, events = [], today, selected, onS
   return (
     <section className={styles.calendar} aria-label={t("home.calendar.label")}>
       <header className={styles.top}>
+        <h2 className="sr-only" aria-label={monthTitle(month)}>{title}</h2>
         <div className={styles.nav}>
           <button type="button" className={styles.arrow} aria-label={t("home.calendar.prev")} onClick={() => onMonthChange(shiftMonth(month, -1))}>
             <Icon name="chevron_right" size={22} strokeWidth={2.2} />
           </button>
-          <h2 className={styles.title} aria-label={monthTitle(month)}>{title}</h2>
+          {/* The title itself is where the month and year are picked: MM/YYYY. */}
+          <div className={styles.picker} dir="ltr">
+            <select aria-label={t("home.calendar.month")} className={styles.year} value={month.slice(5, 7)}
+              onChange={(e) => onMonthChange(`${month.slice(0, 4)}-${e.target.value}`)}>
+              {MONTHS.map((m) => <option key={m} value={m}>{m}</option>)}
+            </select>
+            <span aria-hidden="true">/</span>
+            <select aria-label={t("home.calendar.year")} className={styles.year} value={year}
+              onChange={(e) => onMonthChange(`${e.target.value}${month.slice(4)}`)}>
+              {years.map((y) => <option key={y} value={y}>{y}</option>)}
+            </select>
+          </div>
           <button type="button" className={styles.arrow} aria-label={t("home.calendar.next")} onClick={() => onMonthChange(shiftMonth(month, 1))}>
             <Icon name="chevron_left" size={22} strokeWidth={2.2} />
           </button>
         </div>
         <div className={styles.tools}>
-          <select aria-label={t("home.calendar.month")} className={styles.year} value={month.slice(5, 7)}
-            onChange={(e) => onMonthChange(`${month.slice(0, 4)}-${e.target.value}`)}>
-            {MONTHS.map((m) => <option key={m} value={m}>{m}</option>)}
-          </select>
-          <select aria-label={t("home.calendar.year")} className={styles.year} value={year}
-            onChange={(e) => onMonthChange(`${e.target.value}${month.slice(4)}`)}>
-            {years.map((y) => <option key={y} value={y}>{y}</option>)}
-          </select>
           <button type="button" className={styles.today} onClick={() => { onMonthChange(today.slice(0, 7)); onSelect(today); }}>
             {t("home.calendar.today")}
           </button>
