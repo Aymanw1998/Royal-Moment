@@ -29,7 +29,7 @@ test("an active user with a bcrypt password and ID number", async (t) => {
   assert.equal(row.email, "");
   assert.equal(row.active, true);
   assert.equal(row.credentialVersion, 0);
-  assert.deepEqual(row.notify, { push: true, email: false });
+  assert.deepEqual(row.notify, { push: true, emailOff: false });
   assert.notEqual(row.password, good.password);
   assert.equal(await bcrypt.compare(good.password, row.password), true);
 });

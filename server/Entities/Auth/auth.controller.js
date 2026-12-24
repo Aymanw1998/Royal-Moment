@@ -20,6 +20,7 @@ const { sessionMatches, startSession, rotateSession, endSession, endAllSessions 
 const { generateOtp6 } = require("../../utils/otp");
 const { validTz } = require("../../utils/tz");
 const { normalizePreferences } = require("../../utils/preferences");
+const { notifyChoice } = require("../../utils/notifyChoice");
 const { logWithSource } = require("../../middleware/logger");
 const { recordLogin } = require("../Logins/login.controller");
 
@@ -44,8 +45,8 @@ const normalizeEmail = (value) => text(value).trim().toLowerCase();
 const strongEnough = (password) => text(password).length >= MIN_PASSWORD;
 const resetHash = (userId, code) => sha256(`${userId}:${code}`);
 
-// What the client may know about a user. notify: push on unless turned off,
-// email only when turned on (it also needs an address).
+// What the client may know about a user. notify: push and email are
+// on unless turned off (email also needs an address).
 const publicUser = (user) => ({
   id: String(user._id ?? user.id),
   phone: String(user.phone || ""),
@@ -58,7 +59,7 @@ const publicUser = (user) => ({
   gender: String(user.gender || ""),
   city: String(user.city || ""),
   street: String(user.street || ""),
-  notify: { push: user.notify?.push !== false, email: user.notify?.email === true },
+  notify: notifyChoice(user),
   preferences: normalizePreferences(user.preferences),
 });
 

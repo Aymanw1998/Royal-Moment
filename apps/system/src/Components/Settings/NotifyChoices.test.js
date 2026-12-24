@@ -43,8 +43,9 @@ test("the email choice is a hall manager's only: not an employee's, not root's",
 });
 
 test("email without an address: disabled, with a hint; a refusal is shown", async () => {
-  getMe.mockResolvedValue({ email: "", notify: { push: true, email: false } });
+  getMe.mockResolvedValue({ email: "", notify: { push: true, email: true } });
   const q = await open();
+  expect(q("input[name=notify-email]").checked).toBe(false);
   expect(q("input[name=notify-email]").disabled).toBe(true);
   expect(view.container.textContent).toContain("כדי לקבל תזכורות באימייל יש להוסיף כתובת אימייל");
   saveNotify.mockRejectedValue(new Error("לא הצלחנו לשמור. נסו שוב"));

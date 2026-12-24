@@ -22,7 +22,7 @@ async function createAdminUser({ users, input, systemAdmin = false, extra = {} }
       email: "", ...checked.value, ...(systemAdmin ? { systemAdmin: true } : extra),
       password: await bcrypt.hash(String(input.password), BCRYPT_COST),
       active: true, credentialVersion: 0, passwordChangedAt: new Date(),
-      notify: { push: true, email: false },
+      notify: { push: true, emailOff: false },
     });
     return { ok: true, user };
   } catch (err) {

@@ -10,7 +10,7 @@ const H = "a".repeat(24);
 test("a new user: the defaults, the names stored as firstname/lastname and read back as firstName/lastName; unknown fields dropped", async (t) => {
   if (!db.available(t)) return;
   const made = await UserModelDef.create({ tz: "000000018", firstName: "דנה", lastName: "כהן", phone: "0501234567", email: "", password: "hash", active: true,
-    passwordChangedAt: new Date(), notify: { push: true, email: false }, hallId: H, role: "employee", hacker: true });
+    passwordChangedAt: new Date(), notify: { push: true, emailOff: false }, hallId: H, role: "employee", hacker: true });
   assert.equal(typeof made._id, "string");
   assert.equal(made.firstName, "דנה");
   assert.equal(made.lastName, "כהן");

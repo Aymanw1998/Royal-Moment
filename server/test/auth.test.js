@@ -14,7 +14,7 @@ const DANA_ID = "d".repeat(24);
 const TZ = "123456782";
 const PHONE = "0501234567";
 const DEFAULT_PREFERENCES = { preset: "cream-gold", primary: "", accent: "", mode: "light", textSize: "normal" };
-const PUBLIC_DANA = { id: DANA_ID, phone: PHONE, tz: TZ, firstName: "דנה", lastName: "כהן", email: "dana@example.com", birth_date: "1990-05-01", gender: "נקבה", city: "חיפה", street: "הרצל 1", notify: { push: true, email: false }, preferences: DEFAULT_PREFERENCES };
+const PUBLIC_DANA = { id: DANA_ID, phone: PHONE, tz: TZ, firstName: "דנה", lastName: "כהן", email: "dana@example.com", birth_date: "1990-05-01", gender: "נקבה", city: "חיפה", street: "הרצל 1", notify: { push: true, email: true }, preferences: DEFAULT_PREFERENCES };
 const PASSWORD = "Correct-Horse-1";
 const BAD_CREDENTIALS = "פרטי ההתחברות שגויים";
 const hash = bcrypt.hashSync(PASSWORD, 4);
@@ -352,13 +352,13 @@ test("login: a user without an ID number cannot sign in by phone", async (t) => 
   } finally { server.close(); }
 });
 
-test("publicUser: stored preferences are normalized, notify defaults to push only", async (t) => {
+test("publicUser: stored preferences are normalized, notify is on unless turned off", async (t) => {
   if (!app.available(t)) return;
-  const { server, login } = await startApp([{ ...dana(), preferences: { preset: "black-gold", mode: "dark", primary: "nope" }, notify: { email: true } }]);
+  const { server, login } = await startApp([{ ...dana(), preferences: { preset: "black-gold", mode: "dark", primary: "nope" }, notify: { push: false, emailOff: true } }]);
   try {
     const { user } = (await login()).body;
     assert.deepEqual(user.preferences, { preset: "black-gold", primary: "", accent: "", mode: "dark", textSize: "normal" });
-    assert.deepEqual(user.notify, { push: true, email: true });
+    assert.deepEqual(user.notify, { push: false, email: false });
   } finally { server.close(); }
 });
 

@@ -90,14 +90,14 @@ test("a new event and a new payment: to the hall's other users, not to whoever s
   ]);
 });
 
-test("e-mail: the reminder goes to the hall's managers who chose it, each on their own; one that fails stops nothing", async (t) => {
+test("e-mail: the reminder goes to the hall's managers by default, each on their own; one that fails stops nothing", async (t) => {
   if (!app.available(t)) return;
   const out = [];
   const mail = { configured: () => true, send: async (to, message) => { out.push({ to, ...message }); if (to === "ma@example.com") throw new Error("down"); } };
   const rows = { [A]: [booking({ customer: { fullName: "<b>כהן</b>", phone: "+972501234567" } })], [B]: [booking({ _id: "k2", bookingNumber: 111111 })] };
-  const both = { push: true, email: true };
-  const { alerts, sent } = await setup({ rows, mail, users: { ma: { email: "ma@example.com", notify: both }, mb: { email: "mb@example.com", notify: both },
-    ea: { email: "ea@example.com", notify: both }, root: { email: "root@example.com", notify: both } } });
+  const old = { push: true, email: false }; // as users were created before; never their own choice
+  const { alerts, sent } = await setup({ rows, mail, users: { ma: { email: "ma@example.com", notify: old }, mb: { email: "mb@example.com" },
+    ea: { email: "ea@example.com" }, root: { email: "root@example.com" } } });
   await alerts.runReminders();
   assert.deepEqual(out.map((m) => m.to).sort(), ["ma@example.com", "mb@example.com"], "not an employee, not root");
   assert.equal(sent.length, 2, "the phones as before");
@@ -110,14 +110,14 @@ test("e-mail: the reminder goes to the hall's managers who chose it, each on the
   assert.equal(out.length, 2, "once only, and a new event is for the phones");
 });
 
-test("the user's choices: no e-mail unless chosen or without SMTP; phone notifications turned off are not sent", async (t) => {
+test("the user's choices: no e-mail once turned off or without SMTP; phone notifications turned off are not sent", async (t) => {
   if (!app.available(t)) return;
   const out = [];
   const send = async (to) => { out.push(to); };
-  const first = await setup({ mail: { configured: () => true, send }, users: { ma: { email: "ma@example.com", notify: { push: false, email: false } } } });
+  const first = await setup({ mail: { configured: () => true, send }, users: { ma: { email: "ma@example.com", notify: { push: false, emailOff: true } } } });
   await first.alerts.runReminders();
   assert.deepEqual(first.sent.map((s) => s.ids).sort(), [["ea"], ["mb"]]);
-  const second = await setup({ mail: { configured: () => false, send }, users: { ma: { email: "ma@example.com", notify: { push: true, email: true } } } });
+  const second = await setup({ mail: { configured: () => false, send }, users: { ma: { email: "ma@example.com" } } });
   await second.alerts.runReminders();
   assert.deepEqual(out, []);
 });

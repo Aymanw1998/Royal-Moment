@@ -33,7 +33,7 @@ export default function NotifyChoices() {
     }
   };
   const manager = !isStoredRoot() && getStoredRole() === "manager"; // the server sends to managers only
-  const notify = me.notify || { push: true, email: false };
+  const notify = me.notify || { push: true, email: true };
 
   return (
     <div className={styles.field}>
@@ -43,7 +43,7 @@ export default function NotifyChoices() {
         {t("settings.notify.push")}
       </label>
       {manager && <label className={styles.check}>
-        <input name="notify-email" type="checkbox" checked={notify.email} disabled={saving || !me.email}
+        <input name="notify-email" type="checkbox" checked={notify.email && !!me.email} disabled={saving || !me.email}
           onChange={(e) => change("email", e.target.checked)} />
         {t("settings.notify.email")}
       </label>}

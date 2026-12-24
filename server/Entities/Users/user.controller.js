@@ -177,7 +177,7 @@ const create = guard("create", async (req, res) => {
       email: "", ...checked.value,
       password: await bcrypt.hash(String(req.body.password), BCRYPT_COST),
       active: true, credentialVersion: 0, passwordChangedAt: now(),
-      notify: { push: true, email: false },
+      notify: { push: true, emailOff: false },
       hallId: String(req.hallId), role: "employee",
     });
     changed(user._id, req);

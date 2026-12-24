@@ -28,7 +28,7 @@ const userSchema = new mongoose.Schema({
   role: { type: String, enum: ["manager", "employee"] },
   systemAdmin: { type: Boolean },
   active: { type: Boolean },
-  notify: { push: Boolean, email: Boolean },
+  notify: { push: Boolean, emailOff: Boolean }, // read by utils/notifyChoice
   preferences: { type: mongoose.Schema.Types.Mixed },
   credentialVersion: { type: Number, default: 0 },
   passwordChangedAt: { type: Date },

@@ -1,7 +1,7 @@
 // Phone notifications of each hall (design: docs/superpowers/specs/2026-12-22-hall-alerts-design.md):
 //   - a reminder before an approved event, on the hall's reminder days, at 09:00
 //     Israel time, with what is still owed; each one once (reminder_log). Also
-//     by e-mail to the hall's managers who chose it in their settings;
+//     by e-mail to the hall's managers, unless turned off in their settings;
 //   - a new event (saved approved, or a draft approved);
 //   - a new payment (not a refund).
 // They go to the hall's active users (never another hall's, never root); the
@@ -11,6 +11,7 @@
 const { computeBooking } = require("../../shared/bookingMath");
 const { israelNow, addDays } = require("../utils/israelTime");
 const { esc } = require("./bookingDocument");
+const { notifyChoice } = require("../utils/notifyChoice");
 const { showPhone } = require("../utils/phone");
 
 const SEND_AT = "09:00";
@@ -46,7 +47,7 @@ function createHallAlerts({ push, mail = null, users, halls, bookings, payments,
   async function send(hallId, exceptId, payload) {
     try {
       const ids = (await usersOf(hallId))
-        .filter((u) => u.notify?.push !== false && String(u._id) !== String(exceptId || ""))
+        .filter((u) => notifyChoice(u).push && String(u._id) !== String(exceptId || ""))
         .map((u) => String(u._id));
       if (ids.length) await push.sendToUsers(ids, payload);
     } catch (err) {
@@ -59,7 +60,7 @@ function createHallAlerts({ push, mail = null, users, halls, bookings, payments,
   async function email(hallId, message) {
     try {
       if (!mail?.configured()) return;
-      const to = (await usersOf(hallId)).filter((u) => u.role === "manager" && u.notify?.email === true && u.email).map((u) => u.email);
+      const to = (await usersOf(hallId)).filter((u) => u.role === "manager" && notifyChoice(u).email && u.email).map((u) => u.email);
       for (const address of new Set(to)) {
         await mail.send(address, message).catch((err) => log("reminder e-mail failed:", err?.code || err?.name || "error"));
       }

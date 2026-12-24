@@ -1,12 +1,13 @@
 const { logWithSource } = require("../../middleware/logger");
 const { normalizePreferences } = require("../../utils/preferences");
 const { validateUser, findConflict, conflictFromDuplicate } = require("../Users/user.controller");
+const { notifyChoice, storedChoice } = require("../../utils/notifyChoice");
 const { UserModelDef: users } = require("../Users/user.model");
 
 // The signed-in user's own choices: the look, the notifications, the details
 // (never the ID number).
 const SERVER_ERROR = { ok: false, code: "SERVER_ERROR", message: "אירעה שגיאה בלתי צפויה. נסו שוב" };
-const EMAIL_REQUIRED = { ok: false, code: "EMAIL_REQUIRED", message: "כדי לקבל התראות באימייל יש להוסיף כתובת אימייל" };
+const EMAIL_REQUIRED = { ok: false, code: "EMAIL_REQUIRED", message: "כדי לקבל תזכורות באימייל יש להוסיף כתובת אימייל" };
 const INVALID = { ok: false, code: "INVALID", message: "ערך לא תקין" };
 
 const guard = (name, fn) => async (req, res) => {
@@ -26,14 +27,14 @@ const savePreferences = guard("savePreferences", async (req, res) => {
 });
 
 const notify = guard("notify", async (req, res) => {
-  const current = { push: req.actor.notify?.push !== false, email: req.actor.notify?.email === true };
+  const current = notifyChoice(req.actor);
   const body = req.body || {};
   for (const key of ["push", "email"]) {
     if (body[key] !== undefined && typeof body[key] !== "boolean") return res.status(400).json(INVALID);
   }
   const choice = { push: body.push ?? current.push, email: body.email ?? current.email };
-  if (choice.email && !req.actor.email) return res.status(400).json(EMAIL_REQUIRED);
-  await users.update(req.actor.id, { notify: choice });
+  if (body.email === true && !req.actor.email) return res.status(400).json(EMAIL_REQUIRED);
+  await users.update(req.actor.id, { notify: storedChoice(choice) });
   return res.status(200).json({ ok: true, notify: choice });
 });
 

@@ -29,11 +29,14 @@ test("notify: push and email switches; email needs an address", async (t) => {
   const refused = await app.call("PUT", "/api/me/notify", { as: dana, body: { push: false, email: true } });
   assert.equal(refused.status, 400);
   assert.equal(refused.body.code, "EMAIL_REQUIRED");
-  assert.equal(refused.body.message, "כדי לקבל התראות באימייל יש להוסיף כתובת אימייל");
+  assert.equal(refused.body.message, "כדי לקבל תזכורות באימייל יש להוסיף כתובת אימייל");
   const ok = await app.call("PUT", "/api/me/notify", { as: dana, body: { push: false, email: false } });
   assert.deepEqual(ok.body.notify, { push: false, email: false });
-  assert.deepEqual((await stored(dana._id)).notify, { push: false, email: false });
+  assert.deepEqual((await stored(dana._id)).notify, { push: false, emailOff: true });
   assert.equal((await app.call("PUT", "/api/me/notify", { as: dana, body: { push: "yes" } })).status, 400);
+
+  const fresh = await signedIn();
+  assert.deepEqual((await app.call("PUT", "/api/me/notify", { as: fresh, body: { push: false } })).body.notify, { push: false, email: true }, "e-mail is on by default; no address does not block the phone choice");
 
   const withMail = await signedIn({ email: "d@example.com" });
   assert.deepEqual((await app.call("PUT", "/api/me/notify", { as: withMail, body: { push: true, email: true } })).body.notify, { push: true, email: true });
