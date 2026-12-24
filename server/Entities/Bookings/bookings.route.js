@@ -7,6 +7,9 @@
 //   PUT    /:id/status          { baseVersion, status } -> { ok, booking }
 //   POST   /:id/cancel          { baseVersion, reason, retainedAmount } -> { ok, booking }
 //   GET    /:id/document        the document to sign, a PDF
+//   POST   /:id/document/email  { to } -> { ok } (the same PDF, by e-mail)
+//   GET    /:id/production      the sheet for the kitchen and staff, a PDF without prices
+//   GET    /:id/history         -> { ok, history } (who changed what and when, the latest first)
 //   POST   /:id/signature       { baseVersion, method, image?, signerName?, accepted?, date } -> { ok, booking }
 //   DELETE /:id                 -> { ok } (into the recycle bin)
 // A booking's payments:
@@ -17,6 +20,7 @@
 const express = require("express");
 const { protectHall } = require("../../middleware/loadActor");
 const { refuseMoney } = require("../../middleware/moneySite");
+const { rateLimit } = require("../../middleware/rateLimit");
 const bookings = require("./booking.controller");
 const payments = require("../Payments/payment.controller");
 
@@ -35,6 +39,9 @@ router.put("/:id", bookings.update);
 router.put("/:id/status", bookings.setStatus);
 router.post("/:id/cancel", bookings.cancel);
 router.get("/:id/document", refuseMoney, bookings.document);
+router.post("/:id/document/email", refuseMoney, rateLimit({ scope: "document-email", windowMs: 15 * 60 * 1000, max: 30, keyFn: (req) => req.actor.id }), bookings.emailDocument);
+router.get("/:id/production", bookings.production);
+router.get("/:id/history", bookings.history);
 router.post("/:id/signature", bookings.sign);
 router.delete("/:id", bookings.remove);
 

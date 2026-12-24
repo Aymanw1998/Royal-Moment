@@ -7,6 +7,7 @@ import { useI18n } from '../../i18n/I18nContext';
 import logo from '../../images/logo.png';
 import Icon from '../UI/Icon';
 import { confirmLeave, needsLeaveConfirm } from '../../utils/unsavedChanges';
+import { moneyShown } from '../../utils/moneyShown';
 import { useSessionRole } from '../../utils/useSessionRole';
 import styles from './NavigationMenu.module.css';
 
@@ -16,18 +17,20 @@ const LINKS = [
   { to: '/food-items', key: 'app.nav.foodItems', icon: 'kitchen' },
   { to: '/tables', key: 'app.nav.tables', icon: 'layout_grid' },
   { to: '/event-types', key: 'app.nav.eventTypes', icon: 'category' },
+  { to: '/reports', key: 'app.nav.reports', icon: 'report', money: true },
   { to: '/users', key: 'app.nav.users', icon: 'users_group' },
+  { to: '/trash', key: 'app.nav.trash', icon: 'trash' },
   { to: '/settings', key: 'app.nav.settings', icon: 'settings' },
 ];
-// Root before choosing a hall: the halls list only.
-const ROOT_LINKS = [{ to: '/halls', key: 'halls.nav', icon: 'building' }];
+// Root before choosing a hall: what belongs to the whole system.
+const ROOT_LINKS = [{ to: '/halls', key: 'halls.nav', icon: 'building' }, { to: '/logins', key: 'logins.title', icon: 'history' }];
 
 // logo: the hall's own logo ('' = the system's).
 export default function NavigationMenu({ open = false, onClose = () => {}, pathname = '', logo: hallLogo = '' }) {
   const { t } = useI18n();
   const navigate = useNavigate();
   const { root, role, hallId } = useSessionRole();
-  const links = root && !hallId ? ROOT_LINKS : LINKS.filter((link) => !(link.to === '/users' && !root && role === 'employee'));
+  const links = root && !hallId ? ROOT_LINKS : LINKS.filter((link) => (!link.money || moneyShown()) && !(link.to === '/users' && !root && role === 'employee'));
   // A page change closes the menu on a phone (the latest onClose, not a new effect per render).
   const closeRef = useRef(onClose);
   closeRef.current = onClose;

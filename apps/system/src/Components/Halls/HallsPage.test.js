@@ -31,6 +31,7 @@ const app = async (path, element) => {
           <Route element={<HallGate />}>
             <Route path="/halls" element={<><HallsPage /><Where /></>} />
             <Route path="/users" element={<p>users page</p>} />
+            <Route path="/logins" element={<p>logins page</p>} />
             <Route path="/" element={<><p>home page</p><Where /></>} />
           </Route>
         </Routes>
@@ -58,7 +59,7 @@ test("root with no hall chosen is sent to the halls list from any page; the menu
   await app("/", <NavigationMenu />);
   expect(where()).toBe("/halls");
   const links = [...view.container.querySelectorAll("nav a")].map((a) => a.textContent);
-  expect(links).toEqual(["אולמות"]);
+  expect(links).toEqual(["אולמות", "היסטוריית כניסות"]);
 });
 
 test("the list: tabs of active and inactive halls, a search, the manager and the number of events", async () => {
@@ -128,6 +129,20 @@ test("the hall header goes on every request while a hall is chosen", async () =>
   expect(hallHeader()).toEqual({});
   hallChoice.enter("a1", "אולם אור");
   expect(hallHeader()).toEqual({ "X-Hall-Id": "a1" });
+});
+
+test("the sign-in history is root's only; the reports are not offered at the address without money", async () => {
+  rememberSessionUser({ id: "e", role: "manager" });
+  const { noteMoney } = require("../../utils/moneyShown");
+  noteMoney({ "x-money": "hidden" });
+  try {
+    await app("/logins", <NavigationMenu />);
+    expect(where()).toBe("/");
+    const links = [...view.container.querySelectorAll("nav a")].map((a) => a.textContent);
+    expect(links).not.toContain("דוחות");
+    expect(links).not.toContain("היסטוריית כניסות");
+    expect(links).toContain("סל מחזור");
+  } finally { noteMoney({ "x-money": "shown" }); }
 });
 
 test("an employee sees no users link, and /users and /halls go home", async () => {

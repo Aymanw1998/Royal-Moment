@@ -1,0 +1,8 @@
+/* The report: ready periods, and short lists of name and amount. */
+.presets { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.presets button[aria-pressed="true"] { background: var(--color-hover); border-color: var(--color-gold); color: var(--color-gold-dark); }
+.breakdowns { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); align-items: start; }
+.rows { margin: 0; display: grid; }
+.rows > div { display: flex; justify-content: space-between; gap: var(--space-3); padding: 10px 0; border-bottom: 1px solid var(--color-border); }
+.rows > div:last-child { border-bottom: 0; }
+.rows dd { margin: 0; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }

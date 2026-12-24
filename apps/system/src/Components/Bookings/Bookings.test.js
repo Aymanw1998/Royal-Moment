@@ -343,13 +343,14 @@ test("the event page: every detail as in the form, large and not editable; no du
   for (const h of ["פרטי הלקוח", "פרטי האירוע", "תפריט אוכל", "מחיר ומע״מ", "הערות"]) expect(byText(view.container, h)).toBeTruthy();
   const value = (label) => byText(view.container, label).nextElementSibling.textContent;
   expect(value("שם מלא")).toBe("משפחת קודקס");
-  expect(value("טלפון נוסף")).toBe("04-812-3456");
+  expect(value("טלפון נוסף")).toBe("04-812-3456חיוג"); // with its call button
   expect(value("כתובת")).toBe("חיפה");
   expect(value("סוג אירוע")).toBe("חתונה");
   expect(value("תאריך")).toBe("14.01.2027");
   expect(value("שעת התחלה")).toBe("19:00");
   expect(value("שעת סיום")).toBe("01:00");
   expect(byText(view.container, "הערות מיוחדות")).toBeNull();
+  expect(view.container.textContent).not.toContain("לקוח קבוע"); // the customer note from before
   expect(value("סוג הנחה")).toBe("אחוזים");
   expect(value("שיעור מע״מ")).toBe("18%");
   expect(value("המחיר כולל מע״מ")).toBe("כן");

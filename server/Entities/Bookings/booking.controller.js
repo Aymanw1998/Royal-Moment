@@ -9,18 +9,29 @@ const { normalizeBooking, canTransition, lockedView, daysOf, neighbourDays, over
   withTotals, withPayments, TAKES_TIME, isDate, signedView, toClient } = require("../../services/bookings");
 const { phoneMatches } = require("../../utils/phone");
 const { israelNow } = require("../../utils/israelTime");
+const { shownName, SYSTEM_ACTOR_NAME } = require("../../utils/actor");
 const { addSignatureFields } = require("../../services/signatureFields");
 const { documentHtml, logoDataUrl } = require("../../services/bookingDocument");
+const { productionHtml } = require("../../services/productionSheet");
+const { documentEmail } = require("../../services/documentEmail");
+const { changesOf, historyView } = require("../../services/bookingHistory");
 const { renderReportPdf } = require("../../services/renderReportPdf");
 const { paymentList } = require("../Payments/payment.controller");
 const { Refusal, refuse, invalid, route } = require("../../middleware/refusal");
 const { pricedLines } = require("../../middleware/moneySite");
 
 // ---- the safe writes --------------------------------------------------------
-function bookingWrites({ model, payments, slots, holderOf, notify = () => {}, now = () => new Date() }) {
+function bookingWrites({ model, payments, slots, holderOf, history = null, notify = () => {}, now = () => new Date() }) {
   const view = (doc) => toClient(doc, now());
   function tell(id, kind = "booking") {
     try { notify(kind, String(id)); } catch { /* best effort */ }
+  }
+  // One line in the booking's history, after the change itself; a line that
+  // cannot be written is logged and never fails what was already saved.
+  async function record(actor, id, action, changes = []) {
+    try {
+      await history?.add({ bookingId: String(id), at: now(), action, by: shownName(actor), byId: String(actor?.id || ""), ...(changes.length && { changes }) });
+    } catch (err) { logWithSource("Bookings.history", err); }
   }
   async function load(id) {
     const doc = await model.findById(id);
@@ -44,14 +55,18 @@ function bookingWrites({ model, payments, slots, holderOf, notify = () => {}, no
       return fn(req, res, current, await payments.listFor(id));
     });
   });
-  async function save(req, current, patch, rows) {
+  // action: what is being done, for the history; changes: its lines, when they
+  // are not the difference between the two versions (a payment).
+  async function save(req, current, patch, rows, action = "updated", changes = null) {
     const doc = withTotals({ ...current, ...patch, ...editorStamp(req), updatedAt: nextStamp(current, now().getTime()) }, rows);
     const saved = await model.replace(current._id, current, doc);
     if (!saved) throw new Refusal(409, staleAnswer(await model.findById(current._id), view));
     tell(current._id);
+    const lines = changes || changesOf(current, saved);
+    if (lines.length || action !== "updated") await record(req.actor, current._id, action, lines);
     return view(saved);
   }
-  return { write, load, view, save, tell, underLock, now };
+  return { write, load, view, save, tell, record, underLock, now };
 }
 
 // ---- the list, the bell ----------------------------------------------------
@@ -127,7 +142,7 @@ function createBookingController(deps) {
   const alertOf = (name) => (...args) => { try { Promise.resolve(deps.alert?.[name]?.(...args)).catch(() => {}); } catch { /* best effort */ } };
   const alert = { bookingCreated: alertOf("bookingCreated"), paymentAdded: alertOf("paymentAdded") };
   const operations = bookingWrites(deps);
-  const { load, write, save, view, underLock, tell, now } = operations;
+  const { load, write, save, view, underLock, tell, record, now } = operations;
 
   async function checkOverlap(doc) {
     const candidates = await model.takingTime(neighbourDays(doc.event), doc._id);
@@ -154,6 +169,7 @@ function createBookingController(deps) {
       try {
         const saved = await model.create({ ...value, bookingNumber: random() });
         tell(saved._id);
+        await record(req.actor, saved._id, "created");
         if (saved.status === "approved") alert.bookingCreated(saved, req.actor.id);
         return res.status(201).json({ ok: true, booking: view(saved) });
       } catch (err) {
@@ -180,6 +196,25 @@ function createBookingController(deps) {
     return priced;
   }
 
+  // An HTML page as a PDF; what went wrong is said in words.
+  async function printed(html) {
+    try { return await renderPdf({ html }); } catch (err) {
+      if (err.code === "PDF_UNAVAILABLE") refuse(503, "PDF_UNAVAILABLE", "לא ניתן להפיק PDF בשרת כרגע. פנו למי שמתחזק את המערכת");
+      return refuse(500, "PDF_FAILED", "הפקת המסמך נכשלה, נסו שוב");
+    }
+  }
+  const sendPdf = (res, pdf, name) => res.set({ "Content-Type": "application/pdf", "Content-Disposition": `inline; filename="${name}"`, "Cache-Control": "no-store" });
+  // The customer's document. Not signed in the system yet: it can be signed in
+  // the PDF itself. If the fields cannot be added, it still comes, to sign by pen.
+  async function documentPdf(booking) {
+    const pdf = await printed(documentHtml(booking, await payments.listFor(String(booking._id)), { logo: await logo(), hall: await hall(), now: now() }));
+    if (booking.signature) return { pdf, fieldsMissing: false };
+    try { return { pdf: await addFields(pdf), fieldsMissing: false }; } catch (err) {
+      logWithSource("Bookings.document fields", err);
+      return { pdf, fieldsMissing: true };
+    }
+  }
+
   const badStatus = () => refuse(409, "BAD_STATUS", "אי אפשר לשנות את סטטוס האירוע לפעולה זו");
   const edit = (statusOnly) => write(async (req, res, current, rows) => {
     const body = statusOnly ? req.body || {} : await withPrices(req, current);
@@ -189,7 +224,7 @@ function createBookingController(deps) {
     if (changing && current.status === "cancelled" && !statusOnly) badStatus();
     if (statusOnly && current.status === "cancelled" && status === "draft" && !current.event.date) {
       const restored = { status, cancellation: null, cancelReason: null, cancelledAt: null };
-      return res.json({ ok: true, booking: await save(req, current, restored, rows) });
+      return res.json({ ok: true, booking: await save(req, current, restored, rows, "status") });
     }
     const config = { ...await settings.get() };
     const input = statusOnly ? current : { ...current, ...body, pricing: { ...current.pricing, ...body.pricing }, terms: { ...current.terms, ...body.terms } };
@@ -200,13 +235,14 @@ function createBookingController(deps) {
     const checked = normalizeBooking(input, { draft: status === "draft" || status === "cancelled", settings: config, now: now(), previous: current.event });
     if (!checked.ok) invalid(checked.field, checked.message);
     const patch = { ...checked.value, status };
+    if (current.customer?.notes) patch.customer.notes = current.customer.notes; // from before: an edit does not erase it
     if (!TAKES_TIME.includes(current.status) && lockedView(current) !== lockedView(patch)) {
       refuse(409, "LOCKED_FIELDS", "לא ניתן לשנות מחירים, פריטים או מועד באירוע שהושלם או בוטל");
     }
     if (changing && current.status === "cancelled") Object.assign(patch, { cancellation: null, cancelReason: null, cancelledAt: null });
     if (current.signature && signedView(current) !== signedView({ ...current, ...patch })) patch.signature = null;
     await reserve({ ...patch, _id: current._id }, async () => {
-      const booking = await save(req, current, patch, rows);
+      const booking = await save(req, current, patch, rows, changing ? "status" : "updated");
       if (current.status === "draft" && status === "approved") alert.bookingCreated({ ...current, ...patch }, req.actor.id);
       res.json({ ok: true, booking });
     });
@@ -251,30 +287,42 @@ function createBookingController(deps) {
       if (typeof reason !== "string" || reason.length > 4000) invalid("reason", "סיבת הביטול לא תקינה");
       if (!Number.isSafeInteger(retainedAmount) || retainedAmount < 0) invalid("retainedAmount", "הסכום שנשאר לעסק אינו תקין");
       const patch = { status: "cancelled", cancelReason: reason, cancelledAt: now(), cancellation: { retainedAmount } };
-      res.json({ ok: true, booking: await save(req, current, patch, rows) });
+      res.json({ ok: true, booking: await save(req, current, patch, rows, "cancelled") });
     }),
     // The document for the customer to sign, as a PDF.
     document: route(async (req, res) => {
       const booking = await load(req.params.id);
-      const html = documentHtml(booking, await payments.listFor(String(booking._id)), { logo: await logo(), hall: await hall(), now: now() });
-      let pdf, fieldsMissing = false;
-      try {
-        pdf = await renderPdf({ html });
-        // Not signed in the system yet: the customer can sign in the PDF itself.
-        // If the fields cannot be added, the document still comes, to sign by pen.
-        if (!booking.signature) {
-          try { pdf = await addFields(pdf); } catch (err) {
-            fieldsMissing = true;
-            logWithSource("Bookings.document fields", err);
-          }
-        }
-      } catch (err) {
-        if (err.code === "PDF_UNAVAILABLE") refuse(503, "PDF_UNAVAILABLE", "לא ניתן להפיק PDF בשרת כרגע. פנו למי שמתחזק את המערכת");
-        refuse(500, "PDF_FAILED", "הפקת המסמך נכשלה, נסו שוב");
-      }
-      res.set({ "Content-Type": "application/pdf", "Content-Disposition": `inline; filename="event-${booking.bookingNumber}.pdf"`, "Cache-Control": "no-store" });
+      const { pdf, fieldsMissing } = await documentPdf(booking);
+      sendPdf(res, pdf, `event-${booking.bookingNumber}.pdf`);
       if (fieldsMissing) res.set("X-Sign-Fields", "missing"); // the screen says so
       res.send(pdf);
+    }),
+    // The same document, sent to the customer by e-mail.
+    emailDocument: route(async (req, res) => {
+      const to = String(req.body?.to ?? "").trim();
+      if (to.length > 200 || !/^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/.test(to)) invalid("to", "יש להזין כתובת אימייל תקינה");
+      const booking = await load(req.params.id);
+      if (booking.status === "cancelled") refuse(409, "CANCELLED", "האירוע בוטל, ולכן המסמך לא נשלח");
+      if (!deps.mail.configured()) refuse(503, "MAIL_UNAVAILABLE", "שליחת מיילים לא הוגדרה בשרת. פנו למי שמתחזק את המערכת");
+      const { pdf } = await documentPdf(booking);
+      try {
+        await deps.mail.send({ address: to }, documentEmail(booking, { hall: await hall(), pdf }));
+      } catch (err) {
+        logWithSource("Bookings.emailDocument", err);
+        refuse(502, "MAIL_FAILED", "המייל לא נשלח. בדקו את הכתובת ונסו שוב");
+      }
+      await record(req.actor, booking._id, "emailed", [{ label: "נשלח אל", from: "", to }]);
+      res.json({ ok: true });
+    }),
+    // What the kitchen and the staff need, without money.
+    production: route(async (req, res) => {
+      const booking = await load(req.params.id);
+      const pdf = await printed(productionHtml(booking, { logo: await logo(), hall: await hall(), now: now() }));
+      sendPdf(res, pdf, `production-${booking.bookingNumber}.pdf`).send(pdf);
+    }),
+    history: route(async (req, res) => {
+      const booking = await load(req.params.id);
+      res.json({ ok: true, history: historyView(await deps.history.listFor(booking._id), { hideMoney: req.hideMoney }) });
     }),
     // The customer signed: by hand on the printed document ("manual"), or on
     // screen ("screen", a PNG kept with the event), on a date (today or before).
@@ -292,7 +340,7 @@ function createBookingController(deps) {
       if (!isDate(date)) invalid("date", "יש להזין תאריך חתימה תקין");
       if (date > israelNow(now()).date) invalid("date", "תאריך החתימה לא יכול להיות אחרי היום");
       const signature = { method, ...(method === "screen" ? { image, signerName: name } : {}), date, signedAt: now().toISOString(), signedBy: req.actor.id };
-      res.json({ ok: true, booking: await save(req, current, { signature }, rows) });
+      res.json({ ok: true, booking: await save(req, current, { signature }, rows, "signed", [{ label: "תאריך החתימה", from: "", to: date.split("-").reverse().join(".") + (method === "manual" ? " (ידנית)" : ` (במסך, ${name})`) }]) });
     }),
     remove: write(async (req, res, current, rows) => {
       if (rows.length) refuse(409, "HAS_PAYMENTS", "לאירוע יש תשלומים. אפשר לבטל אותו, אך אי אפשר למחוק אותו");
@@ -302,15 +350,17 @@ function createBookingController(deps) {
       try { removed = await model.remove(current._id, current); } finally { if (!removed) await bin.drop(binId); }
       if (!removed) refuse(409, "STALE", "האירוע השתנה, יש לרענן את הדף");
       tell(current._id);
+      await record(req.actor, current._id, "deleted");
       res.json({ ok: true });
     }),
     update: edit(false),
     setStatus: edit(true),
     trashHooks: {
-      async restore(entry) {
+      async restore(entry, req) {
         try {
           await reserve(entry.data, () => model.restore(entry.data));
           tell(entry.refId);
+          await record(req?.actor, entry.refId, "restored");
           return { ok: true };
         } catch (err) {
           if (err instanceof Refusal) return { status: err.status, ...err.body };
@@ -318,7 +368,8 @@ function createBookingController(deps) {
           throw err;
         }
       },
-      async purge() { return { failed: 0 }; },
+      // Deleted for good: its history goes with it.
+      async purge(entry) { await deps.history?.removeFor(entry.refId); return { failed: 0 }; },
     },
 
     // For the payments (payment.controller): the same writes and alerts.
@@ -369,6 +420,11 @@ function depsOf(hallId) {
       foodItems: () => require("../Catalog/catalog.model").FoodItemModel.forHall(hallId).list(),
       tables: () => require("../Catalog/catalog.model").TableModel.forHall(hallId).list(),
     },
+    history: require("./history.model").HistoryModelDef.forHall(hallId),
+    mail: {
+      configured: () => require("../../utils/sendEmail").smtpConfigured(),
+      send: (...args) => require("../../utils/sendEmail").sendEmail(...args),
+    },
     logo: () => logoOf(hallId),
     hall: () => HallModelDef.findById(hallId),
     alert: {
@@ -406,12 +462,16 @@ require("../../services/recycleBin").registerTrashKind("booking", {
 async function prepareBookings() {
   const { BookingModelDef } = require("./booking.model");
   const { PaymentModelDef } = require("../Payments/payment.model");
+  const { HistoryModelDef } = require("./history.model");
   const { ensureSlotIndexes } = require("../../services/dateSlots");
   const { holderOf } = require("../../middleware/lockGuard");
   const { notifyChange } = require("../../services/liveHub");
   const { completeFinished } = require("../../services/bookings");
-  await Promise.all([ensureSlotIndexes(), BookingModelDef.ensureIndexes(), PaymentModelDef.ensureIndexes()]);
-  const complete = () => completeFinished({ model: BookingModelDef, holderOf, notify: notifyChange })
+  await Promise.all([ensureSlotIndexes(), BookingModelDef.ensureIndexes(), PaymentModelDef.ensureIndexes(), HistoryModelDef.ensureIndexes()]);
+  const complete = () => completeFinished({
+    model: BookingModelDef, holderOf, notify: notifyChange,
+    record: (before, after) => HistoryModelDef.forHall(before.hallId).add({ bookingId: before._id, at: new Date(), action: "status", by: SYSTEM_ACTOR_NAME, changes: changesOf(before, after) }),
+  })
     .catch((err) => logWithSource("Bookings.complete", err));
   complete(); // at start too: old pending events become approved at once
   require("node-cron").schedule("*/15 * * * *", complete, { noOverlap: true });
@@ -420,6 +480,7 @@ async function prepareBookings() {
 module.exports = {
   list: inRequestHall("list"), alerts: inRequestHall("alerts"), get: inRequestHall("get"), create: inRequestHall("create"),
   update: inRequestHall("update"), setStatus: inRequestHall("setStatus"), cancel: inRequestHall("cancel"),
-  document: inRequestHall("document"), sign: inRequestHall("sign"), remove: inRequestHall("remove"),
+  document: inRequestHall("document"), emailDocument: inRequestHall("emailDocument"),
+  production: inRequestHall("production"), history: inRequestHall("history"), sign: inRequestHall("sign"), remove: inRequestHall("remove"),
   inHall, bookingNumbers, bookingWrites, hallLogoFor, prepareBookings,
 };

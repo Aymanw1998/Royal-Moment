@@ -1,6 +1,7 @@
 // The payments of a booking: the input check, and list, add, change, delete.
 const { isDate } = require("../../services/bookings");
 const { route, refuse, invalid } = require("../../middleware/refusal");
+const { paymentChanges } = require("../../services/bookingHistory");
 const { PAYMENT_METHODS, OLD_PAYMENT_METHODS } = require("../../services/businessSettings");
 
 function paymentInput(body, booking, old) {
@@ -51,7 +52,8 @@ function createPaymentController(payments, { write, load, save, tell, now, alert
     if (payment) next.push(payment);
     let booking;
     try {
-      booking = await save(req, current, { lastPaymentNumber: adding ? number + 1 : number }, next);
+      booking = await save(req, current, { lastPaymentNumber: adding ? number + 1 : number }, next,
+        adding ? "payment_added" : deleting ? "payment_deleted" : "payment_updated", paymentChanges(old, payment));
     } catch (error) {
       await undo();
       throw error;

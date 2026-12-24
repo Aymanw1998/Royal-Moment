@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { bookingAction, getBooking } from "../../WebServer/services/bookings";
+import { bookingAction, getBooking, getProductionSheet } from "../../WebServer/services/bookings";
 import { formatShortDate, todayIL } from "../../utils/dates";
-import { showPhone } from "../../utils/phone";
+import { openPdf } from "../../utils/openFile";
 import { formatMoney, moneyInput, parseMoney } from "../../utils/money";
 import { moneyShown } from "../../utils/moneyShown";
 import useLiveRefresh from "../../locks/useLiveRefresh";
@@ -11,6 +11,8 @@ import { Detail, Field, Notice, Summary, discounts, methods, oldMethods, types, 
 import { bookingPath, isBookingId } from "../../utils/bookingPath";
 import BookingStatus from "./BookingStatus";
 import BookingDocument from "./BookingDocument";
+import BookingHistory from "./BookingHistory";
+import ContactPhone from "./ContactPhone";
 import useFormErrors from "../../utils/useFormErrors";
 import { cancelErrors, paymentErrors } from "./bookingChecks";
 import s from "./Bookings.module.css";
@@ -107,6 +109,13 @@ export default function BookingView() {
   const remove = async () => {
     if (await ask("trash", { message: "להעביר את אירוע " + b.bookingNumber + " של " + customer.fullName + " לסל המחזור?" })) run("delete", "");
   };
+  const production = async () => {
+    fail(null);
+    setBusy(true);
+    try { await openPdf(() => getProductionSheet(id), `production-${b.bookingNumber}.pdf`); }
+    catch (err) { fail(err); }
+    finally { setBusy(false); }
+  };
   const start = (form) => { fail(null); open(form); };
   return <div className={s.page}>
     <div className={s.head}><h1>אירוע {b.bookingNumber} · {customer.fullName}</h1><Link to="/bookings">כל האירועים</Link></div>
@@ -122,6 +131,7 @@ export default function BookingView() {
         {b.status !== "completed" && b.status !== "approved" && <button className={s.primary} disabled={busy} onClick={() => run("put", "/status", { status: "approved" })}>אישור הזמנה</button>}
         {b.status !== "completed" && b.status !== "draft" && <button className={s.secondary} disabled={busy} onClick={() => run("put", "/status", { status: "draft" })}>העברה לטיוטה</button>}
         <button className={s.secondary} onClick={() => start({ document: true })}>{money ? "מסמך (לחתימת לקוח)" : "חתימת לקוח"}</button>
+        <button className={s.secondary} disabled={busy} onClick={production}>דף הפקה</button>
         {!cancelled && b.status !== "completed" && <button className={s.secondary} onClick={() => start({ cancel: true })}>ביטול אירוע</button>}
         <button className={s.danger} disabled={busy} onClick={remove}>מחיקה</button>
       </div>}
@@ -147,11 +157,10 @@ export default function BookingView() {
       <div className={s.stack}>
         <section className={s.card}><h2>פרטי הלקוח</h2><div className={s.grid}>
           <Detail label="שם מלא">{customer.fullName}</Detail>
-          <Detail label="טלפון"><bdi>{showPhone(customer.phone)}</bdi></Detail>
-          <Detail label="טלפון נוסף"><bdi>{showPhone(customer.phone2)}</bdi></Detail>
+          <Detail label="טלפון"><ContactPhone phone={customer.phone} booking={b} /></Detail>
+          <Detail label="טלפון נוסף"><ContactPhone phone={customer.phone2} booking={b} /></Detail>
           <Detail label="כתובת">{customer.address}</Detail>
           <Detail label="אימייל"><bdi>{customer.email}</bdi></Detail>
-          <Detail label="הערות ללקוח במערכת">{customer.notes}</Detail>
         </div></section>
         <section className={s.card}><h2>פרטי האירוע</h2><div className={s.grid}>
           <Detail label="סוג אירוע">{event.typeName}</Detail>
@@ -176,5 +185,6 @@ export default function BookingView() {
       </div>
       {money && <aside className={s.card}><h2>סיכום כספי</h2><Summary summary={b.summary} /></aside>}
     </div>
+    <BookingHistory id={id} version={b.updatedAt} />
   </div>;
 }

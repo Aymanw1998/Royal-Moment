@@ -5,11 +5,12 @@
 // At the address without money there is no PDF (it has the amounts), and so no
 // signing on screen either: only recording a signature made by hand.
 import { useRef, useState } from "react";
-import { getBookingDocument } from "../../WebServer/services/bookings";
+import { emailBookingDocument, getBookingDocument } from "../../WebServer/services/bookings";
 import { formatShortDate, todayIL } from "../../utils/dates";
 import { formatMoney } from "../../utils/money";
 import { moneyShown } from "../../utils/moneyShown";
-import { textError } from "../../utils/fieldChecks";
+import { emailError, textError } from "../../utils/fieldChecks";
+import { openPdf } from "../../utils/openFile";
 import useFormErrors from "../../utils/useFormErrors";
 import FieldError from "../UI/FieldError";
 import { Field, Notice } from "./BookingParts";
@@ -97,35 +98,57 @@ function SignForm({ booking, save, cancel, busy }) {
   </div>;
 }
 
+// Sends the PDF to the customer: to the address in the event, or another one.
+function EmailForm({ booking, close, sent }) {
+  const [to, setTo] = useState(booking.customer?.email || "");
+  const [sending, setSending] = useState(false);
+  const [problem, setProblem] = useState(null);
+  const form = useFormErrors({ to: emailError(to, { optional: false }) });
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!form.validate()) return;
+    setProblem(null);
+    setSending(true);
+    try {
+      await emailBookingDocument(booking.id, to.trim());
+      sent(to.trim());
+    } catch (err) {
+      if (!form.refuse(err)) setProblem(err);
+      setSending(false);
+    }
+  };
+  return <form className={s.stack} onSubmit={submit} noValidate>
+    <Field label="שליחה לכתובת" required type="email" dir="ltr" maxLength={200} {...form.field("to")} error={form.errors.to} value={to} onChange={(e) => { form.touch("to"); setTo(e.target.value); }} />
+    <Notice error={problem} />
+    <div className={s.actions}>
+      <button className={s.primary} disabled={sending}>{sending ? "שולח…" : "שליחת המסמך"}</button>
+      <button type="button" className={s.secondary} disabled={sending} onClick={close}>ביטול</button>
+    </div>
+  </form>;
+}
+
 export default function BookingDocument({ booking, run, busy, close, error, reload }) {
   const money = moneyShown();
   const [signing, setSigning] = useState(false);
   const [problem, setProblem] = useState(null);
   const [opening, setOpening] = useState(false);
   const [noFields, setNoFields] = useState(false);
+  const [mailing, setMailing] = useState(false);
+  const [sentTo, setSentTo] = useState("");
   const sig = booking.signature;
   const cancelled = booking.status === "cancelled";
-  const openPdf = async () => {
+  const open = async () => {
     setProblem(null);
     setNoFields(false);
     setOpening(true);
-    const tab = window.open("", "_blank"); // opened now, while the click still counts
     try {
-      const { blob, fieldsMissing } = await getBookingDocument(booking.id);
-      setNoFields(fieldsMissing);
-      const url = URL.createObjectURL(blob);
-      if (tab) tab.location = url + "#view=FitH"; // fitted to the width, not the viewer's own guess
-
-      else {
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = `event-${booking.bookingNumber}.pdf`;
-        link.click();
-      }
-    } catch (err) {
-      tab?.close();
-      setProblem(err);
-    } finally { setOpening(false); }
+      await openPdf(async () => {
+        const { blob, fieldsMissing } = await getBookingDocument(booking.id);
+        setNoFields(fieldsMissing);
+        return blob;
+      }, `event-${booking.bookingNumber}.pdf`);
+    } catch (err) { setProblem(err); }
+    finally { setOpening(false); }
   };
   return <section className={s.card}>
     <h2>{money ? "מסמך לחתימת הלקוח" : "חתימת הלקוח"}</h2>
@@ -135,11 +158,14 @@ export default function BookingDocument({ booking, run, busy, close, error, relo
       : "טרם נחתם. אפשר להדפיס ולחתום בעט, לשלוח ללקוח את ה-PDF כדי שיחתום בתוכו, או לחתום כאן"}</p>
     {signing
       ? <SignForm booking={booking} busy={busy} cancel={() => setSigning(false)} save={(body) => run("post", "/signature", body)} />
+      : mailing ? <EmailForm booking={booking} close={() => setMailing(false)} sent={(to) => { setMailing(false); setSentTo(to); }} />
       : <div className={s.actions}>
-        {money && <button type="button" className={s.primary} disabled={opening} onClick={openPdf}>{opening ? "מכין את המסמך…" : "פתיחת PDF"}</button>}
+        {money && <button type="button" className={s.primary} disabled={opening} onClick={open}>{opening ? "מכין את המסמך…" : "פתיחת PDF"}</button>}
+        {money && !cancelled && <button type="button" className={s.secondary} onClick={() => { setSentTo(""); setProblem(null); setMailing(true); }}>שליחה במייל</button>}
         {!cancelled && <button type="button" className={s.secondary} onClick={() => setSigning(true)}>{sig ? "חתימה מחדש" : "חתימה"}</button>}
         <button type="button" className={s.secondary} onClick={close}>סגירה</button>
       </div>}
+    {sentTo && <p role="status">המסמך נשלח אל <bdi>{sentTo}</bdi></p>}
     {noFields && <p role="status" className={s.muted}>במסמך הזה אין שדות חתימה. אפשר להדפיס ולחתום בעט, או לחתום כאן</p>}
     <Notice error={problem || error} reload={reload} />
   </section>;

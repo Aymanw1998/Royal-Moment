@@ -67,10 +67,10 @@ test("the menu: the logo and the pages with the current one marked; sign-out is 
   const nav = q("nav[aria-label='תפריט ראשי']");
   expect(nav.querySelector("img[alt='ROYAL MOMENT']")).not.toBeNull();
   const links = [...nav.querySelectorAll("a")];
-  expect(links.map((a) => a.textContent)).toEqual(["דף הבית", "אירועים", "תפריט אוכל", "סוגי שולחנות", "סוגי אירועים", "משתמשים", "הגדרות"]);
-  expect(links[6].getAttribute("aria-current")).toBe("page");
+  expect(links.map((a) => a.textContent)).toEqual(["דף הבית", "אירועים", "תפריט אוכל", "סוגי שולחנות", "סוגי אירועים", "דוחות", "משתמשים", "סל מחזור", "הגדרות"]);
+  expect(links[8].getAttribute("aria-current")).toBe("page");
   expect(links.map((l) => l.querySelector("svg").getAttribute("data-icon")))
-    .toEqual(["home", "calendar_event", "kitchen", "layout_grid", "category", "users_group", "settings"]);
+    .toEqual(["home", "calendar_event", "kitchen", "layout_grid", "category", "report", "users_group", "trash", "settings"]);
   expect(links.every((l) => l.querySelector("svg path").getAttribute("d"))).toBe(true);
   expect(links[0].getAttribute("aria-current")).toBeNull();
   expect(nav.textContent).not.toContain("התנתקות");

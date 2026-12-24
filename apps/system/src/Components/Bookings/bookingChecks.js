@@ -47,7 +47,6 @@ export function bookingErrors({ customer, event, pricing, terms, ...lists }, { d
     "customer.phone2": phoneError(customer.phone2, { optional: true }),
     "customer.address": textError(customer.address, "כתובת", { max: 200, optional: true }),
     "customer.email": emailError(customer.email),
-    "customer.notes": textError(customer.notes, "הערות", NOTES),
     "event.typeId": draft || event.typeId ? "" : "יש לבחור סוג אירוע",
     ...whenErrors(event, previous),
   };

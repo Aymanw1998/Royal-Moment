@@ -21,6 +21,7 @@ const { generateOtp6 } = require("../../utils/otp");
 const { validTz } = require("../../utils/tz");
 const { normalizePreferences } = require("../../utils/preferences");
 const { logWithSource } = require("../../middleware/logger");
+const { recordLogin } = require("../Logins/login.controller");
 
 const BCRYPT_COST = 10;
 const MIN_PASSWORD = 8;
@@ -92,9 +93,13 @@ const login = guard("login", async (req, res) => {
   const user = tz && password ? await users.findOne({ tz }) : null;
   if (!user || user.active !== true) {
     await bcrypt.compare(password || "x", DUMMY_HASH);
+    if (user) await recordLogin(req, user, "inactive", now());
     return res.status(401).json(BAD_CREDENTIALS);
   }
-  if (isLocked(user, now())) return res.status(423).json(LOCKED);
+  if (isLocked(user, now())) {
+    await recordLogin(req, user, "locked", now());
+    return res.status(423).json(LOCKED);
+  }
   // A user of a closed hall (or of none) is told so, after the password is checked below.
   const hallClosed = async () => {
     if (user.systemAdmin === true) return false;
@@ -106,12 +111,17 @@ const login = guard("login", async (req, res) => {
     if (user.lockedAt) await users.update(user._id, afterSuccess());
     const counted = await users.incrementFailures(user._id);
     const { lockedAt } = afterFailureCount(counted?.failedLoginCount, { now: now() });
+    await recordLogin(req, user, "wrong_password", now());
     if (!lockedAt) return res.status(401).json(BAD_CREDENTIALS);
     await users.update(user._id, { lockedAt });
     return res.status(423).json(LOCKED);
   }
-  if (await hallClosed()) return res.status(401).json({ ok: false, code: "HALL_INACTIVE", message: "האולם אינו פעיל" });
+  if (await hallClosed()) {
+    await recordLogin(req, user, "hall_inactive", now());
+    return res.status(401).json({ ok: false, code: "HALL_INACTIVE", message: "האולם אינו פעיל" });
+  }
   const fresh = await users.update(user._id, afterSuccess());
+  await recordLogin(req, user, "ok", now());
   return res.status(200).json(await issueSession(res, fresh || user));
 });
 

@@ -16,6 +16,9 @@ import CatalogRoutes from '../Catalog/CatalogRoutes';
 import EventTypesPage from '../EventTypes/EventTypesPage';
 import UsersPage from '../Users/UsersPage';
 import HallsPage from '../Halls/HallsPage';
+import TrashPage from '../Trash/TrashPage';
+import ReportsPage from '../Reports/ReportsPage';
+import LoginsPage from '../Logins/LoginsPage';
 import HallGate from './HallGate';
 
 export default function AppRoutes() {
@@ -29,6 +32,9 @@ export default function AppRoutes() {
         <Route element={<Layout />}>
          <Route element={<HallGate />}>
           <Route path="/halls" element={<HallsPage />} />
+          <Route path="/logins" element={<LoginsPage />} />
+          <Route path="/reports" element={<ReportsPage />} />
+          <Route path="/trash" element={<TrashPage />} />
           <Route path="/" element={<HomePage />} />
           <Route path="/bookings" element={<BookingsList />} />
           <Route path="/bookings/new" element={<BookingForm />} />

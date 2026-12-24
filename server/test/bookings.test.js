@@ -120,7 +120,7 @@ test("create: number, type name, settings snapshot, computed summary; text store
   if (!app.available(t)) return;
   const { server, call, changes, dana } = await startApp({ numbers: [482913] });
   try {
-    const res = await create(call, full({ customer: { notes: "<b>vip</b>" } }));
+    const res = await create(call, full({ customer: { address: "<b>vip</b>", notes: "x" } }));
     assert.equal(res.status, 201);
     const b = res.body.booking;
     assert.equal(b.bookingNumber, 482913);
@@ -131,9 +131,24 @@ test("create: number, type name, settings snapshot, computed summary; text store
     assert.equal(b.summary.total, 250 * 12000 + 25 * 15000);
     assert.equal(b.foodItems[0].lineTotal, 3000000);
     assert.equal(b.paymentStatus, "unpaid");
-    assert.equal(b.customer.notes, "<b>vip</b>");
+    assert.equal(b.customer.address, "<b>vip</b>");
+    assert.equal("notes" in b.customer, false, "there is one note, in terms");
     assert.equal(b.createdBy, dana._id);
     assert.deepEqual(changes, [["booking", b.id]]);
+  } finally { server.close(); }
+});
+
+test("the customer note from before: an edit neither changes nor erases it", async (t) => {
+  if (!app.available(t)) return;
+  const { server, call } = await startApp({});
+  try {
+    const { id, updatedAt } = (await create(call, full())).body.booking;
+    await Booking.collection.updateOne({ _id: oid(id) }, { $set: { "customer.notes": "לקוח קבוע" } });
+    const res = await call("PUT", `/${id}`, { ...full({ customer: { address: "חיפה", notes: "אחר" } }), baseVersion: updatedAt });
+    assert.equal(res.status, 200);
+    const { customer } = await Booking.findById(id).lean();
+    assert.equal(customer.address, "חיפה");
+    assert.equal(customer.notes, "לקוח קבוע");
   } finally { server.close(); }
 });
 

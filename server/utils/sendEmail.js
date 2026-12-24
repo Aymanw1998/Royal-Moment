@@ -14,9 +14,9 @@ const smtpConfigured = () => Boolean(process.env.SMTP_SERVER && process.env.SMTP
 
 // Any message of the system. Without SMTP settings it throws: the caller
 // decides whether that matters (a reset code does; a notification is skipped).
-const sendEmail = async (to, { subject, html, text }) => {
+const sendEmail = async (to, { subject, html, text, attachments }) => {
   if (!smtpConfigured()) throw new Error("SMTP is not configured");
-  await delivery.sendMail({ from: process.env.SMTP_FROM, to, subject, html, text });
+  await delivery.sendMail({ from: process.env.SMTP_FROM, to, subject, html, text, ...(attachments && { attachments }) });
 };
 
 // The password reset code (Entities/Auth/auth.controller.js). Valid for minutes.

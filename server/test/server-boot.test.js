@@ -32,7 +32,7 @@ test("only the routes built so far are mounted", () => {
   const mounted = createApp()._router.stack
     .filter((layer) => layer.name === "router")
     .map((layer) => layer.regexp.source.replace(/\\\//g, "/").replace(/^\^/, "").replace(/\/\?\(\?=\/\|\$\)$/, ""));
-  assert.deepEqual(mounted.sort(), ["/api/auth", "/api/bookings", "/api/dashboard", "/api/food-items", "/api/hall", "/api/halls", "/api/live", "/api/locks", "/api/me", "/api/push", "/api/settings", "/api/tables", "/api/trash", "/api/users"]);
+  assert.deepEqual(mounted.sort(), ["/api/auth", "/api/bookings", "/api/dashboard", "/api/food-items", "/api/hall", "/api/halls", "/api/live", "/api/locks", "/api/logins", "/api/me", "/api/push", "/api/reports", "/api/settings", "/api/tables", "/api/trash", "/api/users"]);
 });
 
 test("removed routes are gone", async () => {

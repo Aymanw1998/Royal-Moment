@@ -147,6 +147,8 @@ function createApp() {
   app.use('/api/food-items', foodItemsRouter);
   app.use('/api/bookings', require('./Entities/Bookings/bookings.route'));
   app.use('/api/tables', tablesRouter);
+  app.use('/api/reports', require('./Entities/Reports/reports.route'));
+  app.use('/api/logins', require('./Entities/Logins/logins.route'));
   app.use('/api/me', require('./Entities/Me/me.route'));
   app.use('/api/hall', require('./Entities/Halls/halls.route').hallRouter);
   app.use('/api/halls', require('./Entities/Halls/halls.route').hallsRouter);
@@ -168,6 +170,7 @@ const INDEXES = [
   ['PushSubscriptions', () => require('./Entities/Push/push.model').ensurePushSubscriptionIndexes()],
   ['FoodItems', () => require('./Entities/Catalog/catalog.model').FoodItemModel.ensureIndexes()],
   ['Tables', () => require('./Entities/Catalog/catalog.model').TableModel.ensureIndexes()],
+  ['Logins', () => require('./Entities/Logins/login.model').ensureLoginIndexes()],
   ['ErrorLog', () => require('./utils/errorLog').ensureErrorLogIndexes()],
 ];
 

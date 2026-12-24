@@ -160,7 +160,6 @@ export default function BookingForm({ id = null }) {
           <Field label="טלפון" required type="tel" {...field("customer", "phone")} />
           <Field label="טלפון נוסף" type="tel" {...field("customer", "phone2")} />
           <Field label="כתובת" {...field("customer", "address")} /><Field label="אימייל" type="email" {...field("customer", "email")} />
-          <Field label="הערות ללקוח במערכת" {...field("customer", "notes")} />
         </div></section>
         <section className={s.card}><h2>פרטי האירוע</h2><div className={s.grid}>
           <Field label="סוג אירוע" required options={{ "": "בחירת אירוע", ...types }} {...field("event", "typeId")} />

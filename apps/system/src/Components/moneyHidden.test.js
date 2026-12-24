@@ -45,6 +45,7 @@ const open = async (path) => {
     <Route path="/food-items/*" element={<CatalogRoutes kind="food-items" />} />
     <Route path="/settings" element={<SettingsPage />} /><Route path="/bell" element={<AlertsBell />} />
   </Routes></MemoryRouter></ConfirmProvider></I18nProvider>);
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 5)); }); // the lists load on a timer
   await settle();
 };
 beforeEach(() => {

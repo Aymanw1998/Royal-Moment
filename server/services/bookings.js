@@ -106,7 +106,6 @@ function normalizeBooking(body = {}, { draft = false, settings = {}, now = null,
       phone2: phone("customer.phone2", c.phone2, { required: false, label: "הטלפון הנוסף" }),
       address: text("customer.address", c.address, { label: "הכתובת" }),
       email: text("customer.email", c.email, { label: "האימייל" }),
-      notes: text("customer.notes", c.notes, { label: "ההערות", max: MAX_TEXT }),
     };
     if (customer.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customer.email)) throw new Invalid("customer.email", "האימייל לא תקין");
 
@@ -208,7 +207,7 @@ function toClient(doc, now = new Date()) {
 }
 
 // The job: approved bookings whose end passed become completed. Nothing else.
-async function completeFinished({ model, now = () => new Date(), holderOf = async () => null, notify = () => {} }) {
+async function completeFinished({ model, now = () => new Date(), holderOf = async () => null, notify = () => {}, record = async () => {} }) {
   let done = 0;
   for (const b of await model.list()) {
     // A pending one (no longer a status) becomes approved, or completed if it has ended.
@@ -218,7 +217,10 @@ async function completeFinished({ model, now = () => new Date(), holderOf = asyn
     const hall = b.hallId ? String(b.hallId) : "";
     if (await holderOf(`${hall ? hall + ":" : ""}booking:${b._id}`, null)) continue; // someone is editing it: next run
     const saved = await model.replace(b._id, b, { ...(ended ? { status: "completed", completedAt: now() } : { status: "approved" }), updatedAt: new Date(Math.max(now().getTime(), new Date(b.updatedAt || 0).getTime() + 1)) });
-    if (saved) { done += 1; try { notify("booking", String(b._id), hall); } catch { /* best effort */ } }
+    if (!saved) continue;
+    done += 1;
+    try { notify("booking", String(b._id), hall); } catch { /* best effort */ }
+    if (ended) await Promise.resolve(record(b, saved)).catch(() => {}); // the history line never stops the job
   }
   return done;
 }

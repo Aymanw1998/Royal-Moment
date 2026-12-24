@@ -135,4 +135,5 @@ async function logoDataUrl() {
   return logoUrl;
 }
 
-module.exports = { documentHtml, logoDataUrl };
+// esc, day, israel, fontFaces, hallBlock, CSS: also for the staff's sheet (services/productionSheet).
+module.exports = { documentHtml, logoDataUrl, esc, day, israel, fontFaces, hallBlock, CSS };

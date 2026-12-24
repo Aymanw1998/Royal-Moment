@@ -13,8 +13,10 @@ import app from "./strings/app.he";
 import home from "./strings/home.he";
 import catalog from "./strings/catalog.he";
 import halls from "./strings/halls.he";
+import trash from "./strings/trash.he";
+import logins from "./strings/logins.he";
 
-const dictionary = { common, auth, settings, locks, app, home, catalog, halls };
+const dictionary = { common, auth, settings, locks, app, home, catalog, halls, trash, logins };
 
 const readPath = (key) => String(key).split(".").reduce(
   (value, part) => (value && Object.prototype.hasOwnProperty.call(value, part) ? value[part] : undefined),

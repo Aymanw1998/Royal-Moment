@@ -36,6 +36,13 @@ export function formatDateHe(day) {
   return `יום ${app.weekdays[d.getUTCDay()]}, ${d.getUTCDate()} ${app.months[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 }
 
+const IL_TIME = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Jerusalem", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+// A moment (ISO) in Israel: "21.12.2026 19:05"
+export function formatDateTime(value) {
+  const at = new Date(value);
+  return Number.isNaN(at.getTime()) ? "" : `${formatShortDate(todayIL(at))} ${IL_TIME.format(at)}`;
+}
+
 // "21.12.2026"
 export const formatShortDate = (day) => day.split("-").reverse().join(".");
 

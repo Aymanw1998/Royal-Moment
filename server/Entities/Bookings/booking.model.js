@@ -22,7 +22,8 @@ const bookingSchema = new Schema({
   requestId: { type: String },
   status: { type: String, required: true, enum: [...STATUSES, "pending"] },
   customer: {
-    fullName: String, phone: String, phone2: String, address: String, email: String, notes: String,
+    fullName: String, phone: String, phone2: String, address: String, email: String,
+    notes: String, // from before: kept, no longer written or shown
   },
   event: {
     typeId: String, typeName: String, date: String, startTime: String, endTime: String,

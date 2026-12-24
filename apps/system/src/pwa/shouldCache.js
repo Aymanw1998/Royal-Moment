@@ -9,6 +9,8 @@ const NEVER = [
   /^\/api\/locks(\/|$)/i, // a lock's holder must always be read live
   /^\/api\/push(\/|$)/i, // the phone notifications switch must always be read live
   /\/documents\/[^/]+\/download$/i,
+  /^\/api\/(logins|reports|trash)(\/|$)/i, // always as they are now
+  /^\/api\/bookings\/[^/]+\/(document|production|history)$/i, // files, and who did what
   /^\/api\/hall(\/|$)/i, // the hall's details and logo: always the hall's own, read live
 ];
 
