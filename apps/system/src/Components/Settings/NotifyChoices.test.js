@@ -13,7 +13,7 @@ const open = async () => {
   await settle();
   return (sel) => view.container.querySelector(sel);
 };
-beforeEach(() => jest.resetAllMocks());
+beforeEach(() => { jest.resetAllMocks(); window.localStorage.setItem("user_role", "manager"); window.localStorage.removeItem("user_root"); });
 afterEach(async () => { await view.unmount(); });
 
 test("shows the user's choices and saves a change", async () => {
@@ -28,11 +28,25 @@ test("shows the user's choices and saves a change", async () => {
   expect(q("input[name=notify-email]").checked).toBe(true);
 });
 
+test("the email choice is a hall manager's only: not an employee's, not root's", async () => {
+  getMe.mockResolvedValue({ email: "", notify: { push: true, email: false } });
+  window.localStorage.setItem("user_role", "employee");
+  let q = await open();
+  expect(q("input[name=notify-push]")).not.toBeNull();
+  expect(q("input[name=notify-email]")).toBeNull();
+  expect(view.container.textContent).not.toContain("אימייל");
+  await view.unmount();
+  window.localStorage.setItem("user_role", "manager");
+  window.localStorage.setItem("user_root", "1");
+  q = await open();
+  expect(q("input[name=notify-email]")).toBeNull();
+});
+
 test("email without an address: disabled, with a hint; a refusal is shown", async () => {
   getMe.mockResolvedValue({ email: "", notify: { push: true, email: false } });
   const q = await open();
   expect(q("input[name=notify-email]").disabled).toBe(true);
-  expect(view.container.textContent).toContain("כדי לקבל התראות באימייל יש להוסיף כתובת אימייל");
+  expect(view.container.textContent).toContain("כדי לקבל תזכורות באימייל יש להוסיף כתובת אימייל");
   saveNotify.mockRejectedValue(new Error("לא הצלחנו לשמור. נסו שוב"));
   await click(q("input[name=notify-push]"));
   await settle();
